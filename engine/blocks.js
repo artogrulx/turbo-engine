@@ -17,7 +17,13 @@
     'spruce_log', 'spruce_log_top', 'spruce_leaves', 'planks', 'cobble', 'mossy_cobble',
     'glass', 'bricks', 'coal_ore', 'iron_ore', 'bedrock', 'snow', 'snow_side',
     'stone_bricks', 'birch_planks', 'crafting_table_top', 'crafting_table_side', 'furnace_top', 'furnace_side', 'diamond_ore', 'lava', 'obsidian',
-    'ashstone', 'emberstone', 'cinderbrick', 'portal', 'gate_top', 'gate_side', 'gate_eye_top', 'void_gate', 'voidstone', 'ash_ore'
+    'ashstone', 'emberstone', 'cinderbrick', 'portal', 'gate_top', 'gate_side', 'gate_eye_top', 'void_gate', 'voidstone', 'ash_ore',
+    // the "everything" update: storage, farming, wool, light, doors, beds, metals, Ashlands variety
+    'chest_top', 'chest_side', 'bookshelf', 'wool_white', 'wool_red', 'wool_blue', 'wool_yellow', 'wool_green', 'wool_black',
+    'hay_top', 'hay_side', 'pumpkin_top', 'pumpkin_side', 'melon_top', 'melon_side', 'glowlamp', 'scaffold', 'keg_top', 'keg_side',
+    'farmland', 'gold_ore', 'gold_block', 'iron_block', 'diamond_block', 'coal_block', 'sandstone_top', 'sandstone_side',
+    'door', 'door_open', 'bed_top', 'bed_side', 'spruce_planks', 'jade_ore', 'jade_block', 'duskstone', 'dusk_bricks', 'gilded_dusk',
+    'cinder_sand', 'searing_rock', 'ember_stem', 'ember_stem_top', 'ember_cap', 'ember_planks', 'mossy_stone_bricks', 'smooth_stone'
   ];
   const T = {};
   TILES.forEach((n, i) => { T[n] = i; });
@@ -31,7 +37,13 @@
     PLANKS: 13, COBBLE: 14, MOSSY_COBBLE: 15, GLASS: 16, BRICKS: 17, COAL_ORE: 18, IRON_ORE: 19,
     BEDROCK: 20, SNOW: 21, STONE_BRICKS: 22, BIRCH_PLANKS: 23,
     CRAFTING_TABLE: 24, FURNACE: 25, DIAMOND_ORE: 26, LAVA: 27, OBSIDIAN: 28,
-    ASHSTONE: 29, EMBERSTONE: 30, CINDERBRICK: 31, PORTAL: 32, GATE_FRAME: 33, GATE_EYE: 34, VOID_GATE: 35, VOIDSTONE: 36, ASH_ORE: 37   // block ids below 64 are reserved for blocks (the multiplayer server accepts them all)
+    ASHSTONE: 29, EMBERSTONE: 30, CINDERBRICK: 31, PORTAL: 32, GATE_FRAME: 33, GATE_EYE: 34, VOID_GATE: 35, VOIDSTONE: 36, ASH_ORE: 37,
+    CHEST: 38, BOOKSHELF: 39, WOOL_WHITE: 40, WOOL_RED: 41, WOOL_BLUE: 42, WOOL_YELLOW: 43, WOOL_GREEN: 44, WOOL_BLACK: 45,
+    HAY_BALE: 46, PUMPKIN: 47, MELON: 48, GLOWLAMP: 49, SCAFFOLD: 50, BLAST_KEG: 51, FARMLAND: 52, GOLD_ORE: 53, GOLD_BLOCK: 54,
+    IRON_BLOCK: 55, DIAMOND_BLOCK: 56, COAL_BLOCK: 57, SANDSTONE: 58, DOOR: 59, DOOR_OPEN: 60, BED: 61, SPRUCE_PLANKS: 62,
+    JADE_ORE: 63, JADE_BLOCK: 64, DUSKSTONE: 65, DUSK_BRICKS: 66, GILDED_DUSK: 67, CINDER_SAND: 68, SEARING_ROCK: 69,
+    EMBER_STEM: 70, EMBER_CAP: 71, EMBER_PLANKS: 72, MOSSY_STONE_BRICKS: 73, SMOOTH_STONE: 74
+    // block ids below 100 are reserved for blocks (the multiplayer server accepts them all); items start at 100
   };
 
   const defs = [];
@@ -85,12 +97,56 @@
   def(B.VOID_GATE, 'void_gate', 'Void Gate', { solid: false, opaque: false, cutout: true, hardness: Infinity, tiles: [T.void_gate, T.void_gate, T.void_gate], drop: 0, glow: true, noItem: true, color: [60, 20, 110] });
   def(B.ASH_ORE, 'ash_ore', 'Ember Ore', { hardness: 3.2, tiles: [T.ash_ore, T.ash_ore, T.ash_ore], color: [190, 100, 60] });
   def(B.VOIDSTONE, 'voidstone', 'Voidstone', { hardness: 1.6, tiles: [T.voidstone, T.voidstone, T.voidstone], color: [226, 222, 160] });
+  const all = (t) => [t, t, t];
+  // storage and furniture (right-click to use: see interaction.js / main.js)
+  def(B.CHEST, 'chest', 'Chest', { hardness: 1.0, tiles: [T.chest_top, T.chest_top, T.chest_side], sound: 'wood', color: [160, 112, 54] });
+  def(B.BOOKSHELF, 'bookshelf', 'Bookshelf', { hardness: 0.8, tiles: [T.planks, T.planks, T.bookshelf], sound: 'wood', color: [140, 96, 60] });
+  def(B.WOOL_WHITE, 'wool_white', 'White Wool', { hardness: 0.4, tiles: all(T.wool_white), sound: 'grass', color: [234, 234, 228] });
+  def(B.WOOL_RED, 'wool_red', 'Red Wool', { hardness: 0.4, tiles: all(T.wool_red), sound: 'grass', color: [176, 46, 40] });
+  def(B.WOOL_BLUE, 'wool_blue', 'Blue Wool', { hardness: 0.4, tiles: all(T.wool_blue), sound: 'grass', color: [52, 70, 168] });
+  def(B.WOOL_YELLOW, 'wool_yellow', 'Yellow Wool', { hardness: 0.4, tiles: all(T.wool_yellow), sound: 'grass', color: [240, 196, 40] });
+  def(B.WOOL_GREEN, 'wool_green', 'Green Wool', { hardness: 0.4, tiles: all(T.wool_green), sound: 'grass', color: [84, 120, 40] });
+  def(B.WOOL_BLACK, 'wool_black', 'Black Wool', { hardness: 0.4, tiles: all(T.wool_black), sound: 'grass', color: [34, 32, 38] });
+  // farming
+  def(B.HAY_BALE, 'hay_bale', 'Hay Bale', { hardness: 0.3, tiles: [T.hay_top, T.hay_top, T.hay_side], sound: 'grass', color: [196, 162, 48] });
+  def(B.PUMPKIN, 'pumpkin', 'Pumpkin', { hardness: 0.5, tiles: [T.pumpkin_top, T.pumpkin_top, T.pumpkin_side], sound: 'wood', color: [214, 120, 30] });
+  def(B.MELON, 'melon', 'Melon', { hardness: 0.5, tiles: [T.melon_top, T.melon_top, T.melon_side], sound: 'wood', color: [96, 150, 40] });
+  def(B.FARMLAND, 'farmland', 'Farmland', { hardness: 0.4, tiles: [T.farmland, T.dirt, T.dirt], drop: B.DIRT, sound: 'gravel', color: [92, 62, 40] });
+  // light, climbing, explosives, doors and beds
+  def(B.GLOWLAMP, 'glowlamp', 'Glowlamp', { hardness: 0.4, tiles: all(T.glowlamp), glow: true, sound: 'glass', color: [255, 214, 130] });
+  def(B.SCAFFOLD, 'scaffold', 'Scaffolding', { solid: false, opaque: false, cutout: true, climb: true, hardness: 0.1, tiles: all(T.scaffold), sound: 'wood', color: [196, 166, 96] });
+  def(B.BLAST_KEG, 'blast_keg', 'Blast Keg', { hardness: 0.1, tiles: [T.keg_top, T.keg_top, T.keg_side], sound: 'grass', color: [190, 60, 44] });
+  def(B.DOOR, 'door', 'Door', { opaque: false, cutout: true, hardness: 1.0, tiles: [T.planks, T.planks, T.door], sound: 'wood', color: [150, 112, 66] });
+  def(B.DOOR_OPEN, 'door_open', 'Open Door', { solid: false, opaque: false, cutout: true, hardness: 1.0, tiles: [T.planks, T.planks, T.door_open], drop: B.DOOR, noItem: true, sound: 'wood', color: [150, 112, 66] });
+  def(B.BED, 'bed', 'Bed', { hardness: 0.4, tiles: [T.bed_top, T.planks, T.bed_side], sound: 'grass', color: [190, 50, 50] });
+  // metals, gems and stone variants
+  def(B.GOLD_ORE, 'gold_ore', 'Gold Ore', { hardness: 2.4, tiles: all(T.gold_ore), color: [196, 170, 90] });
+  def(B.GOLD_BLOCK, 'gold_block', 'Block of Gold', { hardness: 2.5, tiles: all(T.gold_block), color: [250, 210, 60] });
+  def(B.IRON_BLOCK, 'iron_block', 'Block of Iron', { hardness: 3.0, tiles: all(T.iron_block), color: [220, 222, 228] });
+  def(B.DIAMOND_BLOCK, 'diamond_block', 'Block of Diamond', { hardness: 3.4, tiles: all(T.diamond_block), color: [100, 230, 230] });
+  def(B.COAL_BLOCK, 'coal_block', 'Block of Coal', { hardness: 2.2, tiles: all(T.coal_block), color: [30, 30, 34] });
+  def(B.JADE_ORE, 'jade_ore', 'Jade Ore', { hardness: 2.6, tiles: all(T.jade_ore), color: [90, 170, 110] });
+  def(B.JADE_BLOCK, 'jade_block', 'Block of Jade', { hardness: 3.0, tiles: all(T.jade_block), color: [60, 200, 120] });
+  def(B.SANDSTONE, 'sandstone', 'Sandstone', { hardness: 1.0, tiles: [T.sandstone_top, T.sandstone_top, T.sandstone_side], color: [216, 200, 150] });
+  def(B.SPRUCE_PLANKS, 'spruce_planks', 'Spruce Planks', { hardness: 0.8, tiles: all(T.spruce_planks), sound: 'wood', color: [112, 82, 50] });
+  def(B.MOSSY_STONE_BRICKS, 'mossy_stone_bricks', 'Mossy Stone Bricks', { hardness: 1.5, tiles: all(T.mossy_stone_bricks), color: [108, 122, 100] });
+  def(B.SMOOTH_STONE, 'smooth_stone', 'Smooth Stone', { hardness: 1.5, tiles: all(T.smooth_stone), color: [160, 160, 162] });
+  // the Ashlands' bastions, ash fields and ember groves
+  def(B.DUSKSTONE, 'duskstone', 'Duskstone', { hardness: 1.5, tiles: all(T.duskstone), color: [44, 40, 48] });
+  def(B.DUSK_BRICKS, 'dusk_bricks', 'Dusk Bricks', { hardness: 1.6, tiles: all(T.dusk_bricks), color: [52, 46, 56] });
+  def(B.GILDED_DUSK, 'gilded_dusk', 'Gilded Duskstone', { hardness: 1.6, tiles: all(T.gilded_dusk), color: [120, 96, 50] });
+  def(B.CINDER_SAND, 'cinder_sand', 'Cinder Sand', { hardness: 0.45, tiles: all(T.cinder_sand), sound: 'sand', slow: true, color: [82, 62, 52] });
+  def(B.SEARING_ROCK, 'searing_rock', 'Searing Rock', { hardness: 0.9, tiles: all(T.searing_rock), glow: true, hot: true, color: [150, 60, 30] });
+  def(B.EMBER_STEM, 'ember_stem', 'Ember Stem', { hardness: 0.9, tiles: [T.ember_stem_top, T.ember_stem_top, T.ember_stem], sound: 'wood', color: [130, 40, 50] });
+  def(B.EMBER_CAP, 'ember_cap', 'Ember Cap', { hardness: 0.3, tiles: all(T.ember_cap), glow: true, sound: 'grass', color: [200, 60, 40] });
+  def(B.EMBER_PLANKS, 'ember_planks', 'Ember Planks', { hardness: 0.8, tiles: all(T.ember_planks), sound: 'wood', color: [128, 50, 62] });
 
   // Fast lookup tables. Face order everywhere: 0:+X 1:-X 2:+Y 3:-Y 4:+Z 5:-Z
   const SOLID = new Uint8Array(256), OPAQUE = new Uint8Array(256), CUTOUT = new Uint8Array(256);
   const AO_OCC = new Uint8Array(256), TINT = new Uint8Array(256), SUPPORTS_PLANT = new Uint8Array(256);
   const HARD = new Float32Array(256), TILE = new Int16Array(256 * 6);
-  const LIQUID = new Uint8Array(256), GLOW = new Uint8Array(256);   // liquids can be walked into; glowing faces ignore shade and stay lit at night
+  const LIQUID = new Uint8Array(256), GLOW = new Uint8Array(256);
+  const CLIMB = new Uint8Array(256), SLOW = new Uint8Array(256), HOT = new Uint8Array(256);   // scaffolding, cinder sand, searing rock   // liquids can be walked into; glowing faces ignore shade and stay lit at night
   const TOOL = new Uint8Array(256), LEVEL = new Uint8Array(256);   // preferred tool kind (1 pickaxe, 2 axe, 3 shovel) and the tool tier needed for a drop; filled in by crafting.js
   for (const d of defs) {
     if (!d) continue;
@@ -100,16 +156,18 @@
     AO_OCC[d.id] = d.solid && !d.liquid && (d.opaque || d.tint === 2) ? 1 : 0; // leaves also shade
     LIQUID[d.id] = d.liquid ? 1 : 0;
     GLOW[d.id] = d.glow ? 1 : 0;
+    CLIMB[d.id] = d.climb ? 1 : 0; SLOW[d.id] = d.slow ? 1 : 0; HOT[d.id] = d.hot ? 1 : 0;
     TINT[d.id] = d.tint;
     HARD[d.id] = d.hardness;
     for (let f = 0; f < 6; f++) TILE[d.id * 6 + f] = f === 2 ? d.tiles[0] : f === 3 ? d.tiles[1] : d.tiles[2];
   }
   SUPPORTS_PLANT[B.GRASS] = 1; SUPPORTS_PLANT[B.DIRT] = 1; SUPPORTS_PLANT[B.SAND] = 2; SUPPORTS_PLANT[B.SNOW] = 1;
+  SUPPORTS_PLANT[B.FARMLAND] = 3;   // farmland grows crops (and anything else that grows on dirt)
 
   OM.TILES = TILES;
   OM.T = T;
   OM.B = B;
-  OM.Blocks = { defs, SOLID, OPAQUE, CUTOUT, AO_OCC, TINT, HARD, TILE, SUPPORTS_PLANT, TOOL, LEVEL, LIQUID, GLOW };
+  OM.Blocks = { defs, SOLID, OPAQUE, CUTOUT, AO_OCC, TINT, HARD, TILE, SUPPORTS_PLANT, TOOL, LEVEL, LIQUID, GLOW, CLIMB, SLOW, HOT };
 
   // ---------------------------------------------------------------------------
   // Plants (decorations that live on top of soil blocks; no collision)
@@ -117,18 +175,18 @@
   const P = {
     NONE: 0, GRASS: 1, TALL_GRASS: 2, FERN: 3, POPPY: 4, DANDELION: 5, CORNFLOWER: 6, DAISY: 7,
     ALLIUM: 8, TULIP_ORANGE: 9, TULIP_PINK: 10, LAVENDER: 11, BUTTERCUP: 12, BLUEBELL: 13,
-    REED: 14, MUSHROOM_RED: 15, MUSHROOM_BROWN: 16
+    REED: 14, MUSHROOM_RED: 15, MUSHROOM_BROWN: 16, GRAIN_0: 17, GRAIN_1: 18, GRAIN_2: 19, GRAIN_3: 20
   };
   const PLANT_TILES = [
     'p_grass', 'p_tallgrass', 'p_fern', 'p_poppy', 'p_dandelion', 'p_cornflower', 'p_daisy', 'p_allium',
     'p_tulip_orange', 'p_tulip_pink', 'p_lavender', 'p_buttercup', 'p_bluebell', 'p_reed',
-    'p_mushroom_red', 'p_mushroom_brown'
+    'p_mushroom_red', 'p_mushroom_brown', 'p_grain0', 'p_grain1', 'p_grain2', 'p_grain3'
   ];
   const plantDefs = [];
   function plant(id, key, name, o) {
     plantDefs[id] = Object.assign({
       id, key, name, tile: id - 1, h: [0.5, 0.8], w: 0.62, quads: 2, wind: 1,
-      flower: false, color: [255, 255, 255], item: false, tint: false, sand: false
+      flower: false, color: [255, 255, 255], item: false, tint: false, sand: false, crop: -1
     }, o);
   }
   plant(P.GRASS, 'grass', 'Grass', { h: [0.42, 0.78], w: 0.95, wind: 1.0, tint: true });
@@ -147,6 +205,11 @@
   plant(P.REED, 'reed', 'Cattail', { h: [1.35, 2.05], w: 0.85, wind: 0.9, item: true, sand: true });
   plant(P.MUSHROOM_RED, 'mushroom_red', 'Red Mushroom', { h: [0.32, 0.46], w: 0.5, wind: 0, item: true });
   plant(P.MUSHROOM_BROWN, 'mushroom_brown', 'Brown Mushroom', { h: [0.3, 0.44], w: 0.5, wind: 0, item: true });
+  // grain: a crop on farmland that grows through four stages (see engine/survival.js)
+  plant(P.GRAIN_0, 'grain0', 'Grain Sprouts', { h: [0.22, 0.28], w: 0.9, wind: 0.5, crop: 0 });
+  plant(P.GRAIN_1, 'grain1', 'Young Grain', { h: [0.45, 0.55], w: 0.9, wind: 0.7, crop: 1 });
+  plant(P.GRAIN_2, 'grain2', 'Growing Grain', { h: [0.7, 0.8], w: 0.9, wind: 0.8, crop: 2 });
+  plant(P.GRAIN_3, 'grain3', 'Ripe Grain', { h: [0.92, 1.0], w: 0.9, wind: 0.9, crop: 3 });
 
   const FLOWER_TYPES = plantDefs.filter((d) => d && d.flower).map((d) => d.id);
   const layoutOut = { x: 0, y: 0, z: 0, h: 0, rot: 0 };

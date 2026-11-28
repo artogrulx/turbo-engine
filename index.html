@@ -6,7 +6,7 @@
   <title>Open Meadow</title>
   <meta name="description" content="Open Meadow — a living voxel meadow you can explore, dig and build in, right in the browser.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2379553a'/%3E%3Crect width='16' height='6' rx='2' fill='%2367b43e'/%3E%3Crect y='5' width='16' height='2' fill='%234f8a30'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=c114bc11b7">
+  <link rel="stylesheet" href="style.css?v=eebb0b580d">
 </head>
 <body>
   <noscript><div class="noscript">Open Meadow needs JavaScript enabled.</div></noscript>
@@ -18,6 +18,7 @@
   <div id="lava-overlay"></div>
   <div id="fire-overlay"></div>
   <div id="damage-overlay"></div>
+  <div id="sleep-overlay"></div>
 
   <!-- In-game HUD (never receives clicks) -->
   <div id="hud" class="hidden">
@@ -35,7 +36,10 @@
     <div id="mob-bar" class="hidden"><span id="mob-name"></span><div class="mob-track"><i id="mob-hp"></i></div></div>
     <div id="status">
       <div id="hearts"><i class="heart full"></i><i class="heart full"></i><i class="heart full"></i><i class="heart full"></i><i class="heart full"></i><i class="heart full"></i><i class="heart full"></i><i class="heart full"></i><i class="heart full"></i><i class="heart full"></i></div>
-      <div id="bubbles" class="hidden"><i class="bubble"></i><i class="bubble"></i><i class="bubble"></i><i class="bubble"></i><i class="bubble"></i><i class="bubble"></i><i class="bubble"></i><i class="bubble"></i><i class="bubble"></i><i class="bubble"></i></div>
+      <div class="status-right">
+        <div id="bubbles" class="hidden"><i class="bubble"></i><i class="bubble"></i><i class="bubble"></i><i class="bubble"></i><i class="bubble"></i><i class="bubble"></i><i class="bubble"></i><i class="bubble"></i><i class="bubble"></i><i class="bubble"></i></div>
+        <div id="hunger" title="Food"><i class="drum full"></i><i class="drum full"></i><i class="drum full"></i><i class="drum full"></i><i class="drum full"></i><i class="drum full"></i><i class="drum full"></i><i class="drum full"></i><i class="drum full"></i><i class="drum full"></i></div>
+      </div>
     </div>
     <div id="hotbar"></div>
     <pre id="debug" class="hidden"></pre>
@@ -66,6 +70,7 @@
           </div>
         </div>
         <div id="craft-area" class="craft-area">
+          <div id="armor-col" class="armor-col" title="Armour: head, body, legs, feet"></div>
           <div id="craft-grid" class="craft-grid"></div>
           <div class="craft-arrow" aria-hidden="true"></div>
           <div id="craft-result" class="slot result-slot" title="Crafting result"></div>
@@ -79,6 +84,14 @@
           <div id="furn-prog" class="prog" title="Smelting progress"><i></i></div>
           <div id="furn-out" class="slot result-slot" title="Result"></div>
         </div>
+        <div id="chest-area" class="chest-area hidden">
+          <div id="chest-grid" class="slot-grid"></div>
+        </div>
+        <div id="trade-area" class="trade-area hidden">
+          <p id="trade-tip" class="muted"></p>
+          <div class="inv-label">Trades — click one to buy it with what you carry</div>
+          <div id="trade-list" class="trade-list"></div>
+        </div>
         <div class="inv-label">Storage</div>
         <div id="inv-main" class="slot-grid"></div>
         <div class="inv-label">Hotbar</div>
@@ -89,6 +102,12 @@
         </div>
       </div>
       <div id="recipe-panel" class="panel recipe-panel hidden"></div>
+      <div id="creative-panel" class="panel creative-panel hidden">
+        <h2>Creative</h2>
+        <input id="creative-search" type="search" placeholder="Search items…" autocomplete="off" spellcheck="false">
+        <div id="creative-grid" class="creative-grid"></div>
+        <p class="muted">Click for a full stack · right-click for one · Shift+click to drop it in your bag · the bin deletes what you hold.</p>
+      </div>
     </div>
     <div id="inv-tooltip"></div>
     <div id="cursor-stack" class="slot cursor"><img class="slot-icon" alt="" draggable="false"><span class="slot-count"></span></div>
@@ -122,6 +141,7 @@
       <div class="menu-buttons">
         <button id="btn-start" class="btn primary" type="button">Start Game</button>
         <button id="btn-new" class="btn" type="button">New World</button>
+        <button id="btn-menu-mode" class="btn" type="button" title="Switch between survival and creative">Game Mode: Survival</button>
         <button id="btn-multiplayer" class="btn" type="button">Multiplayer</button>
         <button id="btn-leave-mp" class="btn hidden" type="button">Leave Multiplayer</button>
         <div class="btn-row" id="menu-backup-row">
@@ -147,6 +167,7 @@
           <button id="btn-pause-settings" class="btn" type="button">Settings</button>
           <button id="btn-pause-controls" class="btn" type="button">Controls</button>
         </div>
+        <button id="btn-mode" class="btn" type="button" title="Switch between survival and creative">Game Mode: Survival</button>
         <button id="btn-save" class="btn" type="button">Save World</button>
         <div class="btn-row" id="pause-backup-row">
           <button id="btn-export" class="btn" type="button" title="Download your world as a backup file">Export World</button>
@@ -212,11 +233,12 @@
       <div class="controls-grid">
         <kbd>W A S D</kbd><span>Walk</span>
         <kbd>Shift</kbd><span>Sprint (or double-tap W)</span>
-        <kbd>Space</kbd><span>Jump · swim up · climb out of water</span>
+        <kbd>Space</kbd><span>Jump · swim up · climb out of water · in creative, double-tap to fly (Space up, C down)</span>
         <kbd>C</kbd><span>Crouch (won't walk off edges) · dive</span>
         <kbd>Mouse</kbd><span>Look around (arrow keys also work)</span>
         <kbd>Left click</kbd><span>Hold to mine a block, click to pick a flower</span>
-        <kbd>Right click</kbd><span>Place block / flower · use bucket · open a crafting table or furnace (crouch to build against it)</span>
+        <kbd>Right click</kbd><span>Place block / flower · use bucket · open a crafting table, furnace or chest · sleep in a bed · open a door · trade with a villager · shear a woolhorn (crouch to build against things instead)</span>
+        <kbd>Right click (items)</kbd><span>Eat food when hungry · put on armour · till grass with a hoe · plant seeds on farmland · bone dust grows crops · hold to draw a bow, let go to shoot · igniter lights portals and blast kegs</span>
         <kbd>Middle click</kbd><span>Pick the block you are looking at</span>
         <kbd>1 – 9 · Wheel</kbd><span>Choose hotbar slot</span>
         <kbd>E</kbd><span>Open / close inventory and the 2×2 crafting grid (Recipes button lists every recipe)</span>
@@ -291,26 +313,27 @@
     window.OPEN_MEADOW_CONFIG = { "server": "" };
   </script>
 
-  <script src="engine/noise.js?v=c114bc11b7"></script>
-  <script src="engine/blocks.js?v=c114bc11b7"></script>
-  <script src="engine/crafting.js?v=c114bc11b7"></script>
-  <script src="engine/textures.js?v=c114bc11b7"></script>
-  <script src="engine/terrain.js?v=c114bc11b7"></script>
-  <script src="engine/realms.js?v=c114bc11b7"></script>
-  <script src="engine/mesher.js?v=c114bc11b7"></script>
-  <script src="engine/world.js?v=c114bc11b7"></script>
-  <script src="engine/water.js?v=c114bc11b7"></script>
-  <script src="engine/sky.js?v=c114bc11b7"></script>
-  <script src="engine/nature.js?v=c114bc11b7"></script>
-  <script src="engine/wildlife.js?v=c114bc11b7"></script>
-  <script src="engine/player.js?v=c114bc11b7"></script>
-  <script src="engine/mobs.js?v=c114bc11b7"></script>
-  <script src="engine/interaction.js?v=c114bc11b7"></script>
-  <script src="engine/audio.js?v=c114bc11b7"></script>
-  <script src="engine/net.js?v=c114bc11b7"></script>
-  <script src="engine/remote.js?v=c114bc11b7"></script>
-  <script src="engine/mpui.js?v=c114bc11b7"></script>
-  <script src="inventory.js?v=c114bc11b7"></script>
-  <script src="main.js?v=c114bc11b7"></script>
+  <script src="engine/noise.js?v=eebb0b580d"></script>
+  <script src="engine/blocks.js?v=eebb0b580d"></script>
+  <script src="engine/crafting.js?v=eebb0b580d"></script>
+  <script src="engine/survival.js?v=eebb0b580d"></script>
+  <script src="engine/textures.js?v=eebb0b580d"></script>
+  <script src="engine/terrain.js?v=eebb0b580d"></script>
+  <script src="engine/realms.js?v=eebb0b580d"></script>
+  <script src="engine/mesher.js?v=eebb0b580d"></script>
+  <script src="engine/world.js?v=eebb0b580d"></script>
+  <script src="engine/water.js?v=eebb0b580d"></script>
+  <script src="engine/sky.js?v=eebb0b580d"></script>
+  <script src="engine/nature.js?v=eebb0b580d"></script>
+  <script src="engine/wildlife.js?v=eebb0b580d"></script>
+  <script src="engine/player.js?v=eebb0b580d"></script>
+  <script src="engine/mobs.js?v=eebb0b580d"></script>
+  <script src="engine/interaction.js?v=eebb0b580d"></script>
+  <script src="engine/audio.js?v=eebb0b580d"></script>
+  <script src="engine/net.js?v=eebb0b580d"></script>
+  <script src="engine/remote.js?v=eebb0b580d"></script>
+  <script src="engine/mpui.js?v=eebb0b580d"></script>
+  <script src="inventory.js?v=eebb0b580d"></script>
+  <script src="main.js?v=eebb0b580d"></script>
 </body>
 </html>

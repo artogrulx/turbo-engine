@@ -23,11 +23,12 @@ You need a recent desktop browser with WebGL2 and an internet connection on firs
 | --- | --- |
 | `W` `A` `S` `D` | Walk |
 | `Shift` (or double-tap `W`) | Sprint |
-| `Space` | Jump · swim up · climb out of water |
+| `Space` | Jump · swim up · climb out of water and up scaffolding · in creative, double-tap to fly (`Space` rises, `C` sinks) |
 | `C` | Crouch (you won't walk off edges) · dive |
 | Mouse | Look around (arrow keys also work) |
 | Left click | Hold to mine a block · click to pick a flower |
-| Right click | Place a block or flower · use the bucket · open a crafting table or furnace (crouch to build against one) · light a portal with the igniter · talk to a villager |
+| Right click | Place a block or flower · use the bucket · open a crafting table, furnace or chest · sleep in a bed · open a door · trade with a villager · shear a woolhorn (crouch to build against these instead) |
+| Right click with an item | Eat food · put on armour · till with a hoe · plant seeds on farmland · bone dust grows a crop · hold to draw a bow, let go to shoot · light a portal or a blast keg with the igniter |
 | Middle click | Pick the block you are looking at |
 | `1`–`9` · mouse wheel | Choose hotbar slot |
 | `E` | Open / close the inventory (with a 2×2 crafting grid and a recipe book) |
@@ -60,7 +61,19 @@ The meadow is only the first world. There is a way through the whole thing, and 
 7. **The Void Gate.** The vault holds a ring of eight gate frames, some already sealed. Right-click the bare ones with seeker eyes; when all eight are sealed the gate in the middle opens.
 8. **The Void Isle.** A floating island ringed by obsidian pillars, and **the Starwyrm**. Fall or die there and you wake on the arrival platform with the dragon still hurt. Defeat it for the ending and a gate home.
 
-Villages stand on flat ground — plank-and-log houses around a lantern plaza, some with a crafting table or a furnace indoors — and villagers give hints about the next step. Furnaces and portals work in single-player worlds; in a multiplayer room creatures, furnaces and portal travel stay on your own machine.
+Furnaces, chests and portals work in single-player worlds; in a multiplayer room creatures, furnaces, chest contents, crop growth and portal travel stay on your own machine.
+
+## Survival and everything else
+
+- **Game modes.** *Game Mode* on the title and pause menus switches between **Survival** and **Creative**. Creative: nothing hurts you and you never get hungry, creatures leave you alone, double-tap `Space` to fly, blocks break with one click and never run out, and the inventory gets a searchable picker with every item (click for a stack, right-click for one, `Shift`+click straight into the bag). The mode is saved with the world, and New World starts in the last mode you chose.
+- **Hunger.** A food bar beside the hearts empties as you move about (faster when sprinting). Health only comes back while you are well fed, and an empty bar slowly hurts. Eat bread, roast meat, apples, melon slices, pumpkin pie or a gilded apple (right-click).
+- **Farming.** Till grass or dirt with a hoe, plant grain seeds (found in tall grass) and the grain grows through four stages in about three minutes; bone dust makes it grow a stage at once. Village farms are already planted. Pumpkins and melons grow wild in patches.
+- **Armour.** Hide, gold, iron, diamond and emberforged helmets, chestplates, leggings and boots. Worn armour (four slots in the inventory, or right-click a piece) softens blows from creatures, arrows and blasts — up to 80% for a full diamond set — and wears down as it does.
+- **Archery.** A bow (sticks and silk thread) and arrows (flint, stick, feather). The longer you draw, the further and harder the shot.
+- **Building blocks.** Chests (27 slots), doors, beds (sleep through the night and wake there after dying), scaffolding you can climb, bookshelves, six colours of wool, hay bales, glowlamps, sandstone, smooth stone, mossy stone bricks, blocks of iron, gold, diamond, coal and jade, spruce and ember planks, and **blast kegs** (light one with the igniter and stand back). 97 crafting recipes and 9 furnace recipes in all — the Recipes button lists them.
+- **More creatures** (original designs): rattlebones (archers), thicket weavers (climb walls), bog jellies (split when slain), bog hexers (throw hex bolts), woolhorns (shear them for wool) and snouters in the meadow; ashen reavers around the bastions, ember blobs and ash wraiths in the Ashlands. Iron-fisted **village sentinels** fight anything hostile that comes near a village.
+- **Villages** have houses with doors, beds, lamps, crafting tables, furnaces, bookshelves and the odd chest of supplies, a roofed well in the plaza, farms with water channels, hay and pumpkins. Villagers are farmers, smiths, librarians or butchers: right-click one to trade for **jade** (and hear a tip about the adventure). Jade ore also hides in the hills.
+- **Treasure.** Buried dungeons (mossy rooms deep underground) and duskstone **bastions** in the Ashlands hold chests of loot — iron, gold, diamonds, armour, gilded apples. The Ashlands also have cinder-sand fields that slow you down, searing rock that burns unless you creep across it, and groves of glowing ember caps.
 
 **Backups.** *Export World* (title menu and pause menu) downloads your whole save — every realm's changes, inventory, furnaces and progress — as a JSON file; *Import World* replaces your world with one.
 
@@ -80,10 +93,11 @@ inventory.js      inventory model and its UI
 engine/
   noise.js        seeded random numbers, hashing, simplex noise
   blocks.js       block, plant and item definitions plus fast lookup tables
-  crafting.js     recipes, tool tiers and harvest levels, smelting and the furnace (pure rules, no DOM)
+  crafting.js     items, recipes, tool and armour tiers, harvest levels, smelting and the furnace (pure rules, no DOM)
+  survival.js     chests and their loot, growing crops, villager trades (pure rules, no DOM)
   textures.js     procedural textures: blocks, plants, water normals, wings, inventory icons
-  terrain.js      world generator: terrain, trees, plants, springs, ore, lava lakes, villages, buried vaults, spawn search
-  realms.js       the Ashlands and Void Isle generators, portal frames, shrines, travel helpers
+  terrain.js      world generator: terrain, trees, plants, springs, ore, lava lakes, villages and farms, dungeons, buried vaults, spawn search
+  realms.js       the Ashlands (citadels, bastions, groves) and Void Isle generators, portal frames, shrines, travel helpers
   mobs.js         creatures: models, physics, behaviours, combat, projectiles, spawning
   mesher.js       chunk -> geometry (face culling, ambient occlusion, sky light)
   world.js        chunk storage and streaming, player edits, ray casting, grass spread
@@ -91,7 +105,7 @@ engine/
   sky.js          day/night cycle, sky dome, sun and moon, shadows, fog
   nature.js       grass and flower meshes with GPU wind, pollen particles
   wildlife.js     butterflies and bees
-  player.js       AABB physics, swimming, lava, health and breath
+  player.js       AABB physics, swimming, climbing, flying (creative), lava, health, hunger, armour and breath
   interaction.js  targeting, mining, placing, bucket, held item, particles
   audio.js        synthesised sound effects and ambience
 ```
@@ -108,7 +122,9 @@ engine/
 - Water has no pressure — it won't climb back up a U-shaped channel.
 - There are no caves yet, and leaves don't decay when you cut a tree down.
 - Mined blocks and creature loot go straight into your inventory instead of dropping as items.
-- Realms, creatures and furnaces are not synchronised between players: portals refuse to work in multiplayer rooms.
+- Glowlamps and emberstone glow themselves but don't light up the blocks around them (there is no block light yet), and doors are one block per piece (stack two for a doorway).
+- Not every vanilla block, creature or system exists — there is no redstone, no potions, no enchanting, no boats or horses. The creatures and blocks that are here are original designs.
+- Realms, creatures, furnaces, chest contents and crop growth are not synchronised between players: portals refuse to work in multiplayer rooms.
 - Saves live in `localStorage` (roughly 5 MB per site).
 - Frame rate on integrated graphics may need a lower render distance or shadows turned down.
 

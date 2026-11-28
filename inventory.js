@@ -6,6 +6,7 @@
  *   - crafting: a 2x2 grid in the inventory and a 3x3 grid at a crafting table, both with a result slot
  *     (the rules live in engine/crafting.js)
  *   - furnace screen: input / fuel / output slots with a flame and a progress arrow
+ *   - four armour slots (inventory screen), a 27-slot chest screen and a villager trading screen
  *   - a recipe book listing every crafting and smelting recipe
  * The inventory never touches pointer lock itself; main.js owns that. */
 (function () {
@@ -14,7 +15,8 @@
   const HOTBAR = 9, TOTAL = 36;
   // Where each grid's cells sit inside the 3x3 that the recipe matcher looks at.
   const GRID_CELLS = { inv: [0, 1, 3, 4], table: [0, 1, 2, 3, 4, 5, 6, 7, 8] };
-  const TITLES = { inv: 'Inventory', table: 'Crafting Table', furnace: 'Furnace' };
+  const TITLES = { inv: 'Inventory', table: 'Crafting Table', furnace: 'Furnace', chest: 'Chest', trade: 'Trading' };
+  const ARMOR_NAMES = ['Head', 'Body', 'Legs', 'Feet'];
 
   const copy = (s, n) => { const c = { id: s.id, count: n === undefined ? s.count : n }; if (s.dmg) c.dmg = s.dmg; return c; };
   const encode = (s) => (s ? (s.dmg ? [s.id, s.count, s.dmg] : [s.id, s.count]) : 0);
@@ -26,7 +28,11 @@
       this.selected = 0;
       this.cursor = null;
       this.isOpen = false;
-      this.mode = 'inv';                                     // 'inv' | 'table' | 'furnace'
+      this.mode = 'inv';                                     // 'inv' | 'table' | 'furnace' | 'chest' | 'trade'
+      this.armor = [null, null, null, null];                 // head, body, legs, feet
+      this.chest = null;                                     // the OM.Chests chest shown in chest mode
+      this.trader = null;                                    // { profession, tip } in trade mode
+      this.creative = false;                                 // creative mode: a picker with every item sits beside the inventory
       this.grids = { inv: new Array(4).fill(null), table: new Array(9).fill(null) };
       this.furnace = null;                                   // the OM.Crafting.Furnace shown in furnace mode
       this.hovered = null;                                   // { area, index } under the pointer
@@ -34,7 +40,7 @@
       this.notify = null;                                    // (text) => void, set by main.js
       this.nameTimer = 0;
       this.hotbarEls = [];
-      this.els = { inv: new Array(TOTAL), craft: [], furn: [], result: null };
+      this.els = { inv: new Array(TOTAL), craft: [], furn: [], result: null, armor: [], chest: [] };
       this.recipesBuilt = false;
       this.buildDOM();
       this.render();
@@ -83,6 +89,18 @@
       for (let i = 0; i < HOTBAR; i++) { const el = this.makeSlot('inv', i); d.bar.appendChild(el); this.els.inv[i] = el; }
       this.decorate(d.cursor);
       if (d.craftResult) { d.craftResult.dataset.area = 'result'; d.craftResult.dataset.index = '0'; this.decorate(d.craftResult); this.els.result = d.craftResult; }
+      if (d.armor) {
+        d.armor.innerHTML = '';
+        for (let i = 0; i < 4; i++) { const el = this.makeSlot('armor', i, 'armor-slot'); el.title = ARMOR_NAMES[i]; el.dataset.label = ARMOR_NAMES[i]; d.armor.appendChild(el); this.els.armor.push(el); }
+      }
+      if (d.chestGrid) {
+        d.chestGrid.innerHTML = '';
+        for (let i = 0; i < 27; i++) { const el = this.makeSlot('chest', i); d.chestGrid.appendChild(el); this.els.chest.push(el); }
+      }
+      if (d.tradeList) d.tradeList.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-offer]');
+        if (b && this.isOpen && this.mode === 'trade') { e.preventDefault(); this.trade(Number(b.dataset.offer)); }
+      });
       [d.furnIn, d.furnFuel, d.furnOut].forEach((el, i) => {
         if (!el) return;
         el.dataset.area = 'furn'; el.dataset.index = String(i);
@@ -108,6 +126,16 @@
       });
       d.screen.addEventListener('mouseleave', () => { this.hovered = null; this.showTooltip(null); });
       if (d.sortBtn) d.sortBtn.addEventListener('click', (e) => { e.preventDefault(); this.sort(); });
+      if (d.creativePanel) {
+        d.creativePanel.addEventListener('mousedown', (e) => {
+          const el = e.target.closest('[data-item]');
+          if (!el || !this.isOpen) return;
+          e.preventDefault();
+          this.pickCreative(Number(el.dataset.item), e.shiftKey, e.button === 2);
+        });
+        d.creativePanel.addEventListener('contextmenu', (e) => e.preventDefault());
+        if (d.creativeSearch) d.creativeSearch.addEventListener('input', () => this.filterCreative(d.creativeSearch.value));
+      }
       if (d.recipesBtn) d.recipesBtn.addEventListener('click', (e) => { e.preventDefault(); this.toggleRecipes(); });
     }
     buildCraftGrid() {
@@ -126,6 +154,8 @@
       if (h.area === 'inv') return this.els.inv[h.index];
       if (h.area === 'craft') return this.els.craft[h.index];
       if (h.area === 'furn') return this.els.furn[h.index];
+      if (h.area === 'armor') return this.els.armor[h.index];
+      if (h.area === 'chest') return this.els.chest[h.index];
       return this.els.result;
     }
     showTooltip(stack, el) {
@@ -170,7 +200,10 @@
       }
       if (this.isOpen) {
         for (let i = 0; i < TOTAL; i++) this.renderSlot(this.els.inv[i], this.slots[i]);
+        for (let i = 0; i < 4; i++) this.renderSlot(this.els.armor[i], this.armor[i]);
         if (this.mode === 'furnace') this.renderFurnace();
+        else if (this.mode === 'chest') { for (let i = 0; i < 27; i++) this.renderSlot(this.els.chest[i], this.chest ? this.chest.slots[i] : null); }
+        else if (this.mode === 'trade') this.renderTrades();
         else {
           const g = this.grid();
           for (let i = 0; i < g.length; i++) this.renderSlot(this.els.craft[i], g[i]);
@@ -197,7 +230,7 @@
     // ------------------------------------------------------------ crafting model
     grid() { return this.grids[this.mode === 'table' ? 'table' : 'inv']; }
     craftResult() {
-      if (this.mode === 'furnace') return null;
+      if (this.mode !== 'inv' && this.mode !== 'table') return null;
       const cells = new Array(9).fill(null), map = GRID_CELLS[this.mode === 'table' ? 'table' : 'inv'];
       this.grid().forEach((s, i) => { cells[map[i]] = s; });
       return OM.Crafting.find(cells);
@@ -206,6 +239,8 @@
       if (area === 'inv') return this.slots[i] || null;
       if (area === 'craft') return this.grid()[i] || null;
       if (area === 'furn') return this.furnace ? this.furnace.slots[i] || null : null;
+      if (area === 'armor') return this.armor[i] || null;
+      if (area === 'chest') return this.chest ? this.chest.slots[i] || null : null;
       if (area === 'result') return this.craftResult();
       return null;
     }
@@ -213,10 +248,13 @@
       if (area === 'inv') this.slots[i] = s;
       else if (area === 'craft') this.grid()[i] = s;
       else if (area === 'furn' && this.furnace) this.furnace.slots[i] = s;
+      else if (area === 'armor') this.armor[i] = s;
+      else if (area === 'chest' && this.chest) this.chest.slots[i] = s;
     }
-    /** Furnace slots only take what belongs there; the output slot only gives. */
+    /** Furnace slots only take what belongs there; armour slots only their own piece; the output slot only gives. */
     accepts(area, i, id) {
       if (area === 'furn') { const C = OM.Crafting; return i === 0 ? C.SMELT.has(id) : i === 1 ? C.FUEL.has(id) : false; }
+      if (area === 'armor') { const d = OM.Items.get(id); return !!d && d.kind === 'armor' && d.slot === i; }
       return area !== 'result';
     }
     consumeGrid() {
@@ -288,6 +326,27 @@
       this.render();
       return broke;
     }
+    /** Each worn piece takes `n` wear from a blow; returns the names of pieces that broke. */
+    wearArmor(n) {
+      const broke = [];
+      for (let i = 0; i < 4; i++) {
+        const s = this.armor[i], d = s ? OM.Items.get(s.id) : null;
+        if (!d || !d.dur) continue;
+        s.dmg = (s.dmg || 0) + n;
+        if (s.dmg >= d.dur) { this.armor[i] = null; broke.push(d.name); }
+      }
+      if (broke.length || this.isOpen) this.render();
+      return broke;
+    }
+    /** Right-clicking with an armour piece in hand puts it on (swapping with what was worn). */
+    equipSelected() {
+      const s = this.slots[this.selected], d = s ? OM.Items.get(s.id) : null;
+      if (!d || d.kind !== 'armor') return false;
+      this.slots[this.selected] = this.armor[d.slot];
+      this.armor[d.slot] = s;
+      this.render();
+      return true;
+    }
     select(i) {
       i = ((i % HOTBAR) + HOTBAR) % HOTBAR;
       if (i === this.selected) return;
@@ -329,6 +388,7 @@
     leftClick(area, i, shift) {
       const s = this.stackAt(area, i), c = this.cursor;
       if (shift) { if (s) this.quickMove(area, i); return; }
+      if (area === 'armor' && c && c.count > 1) return;
       if (area === 'furn' && i === 2) {                      // the furnace output only gives
         if (s && !c) { this.cursor = s; this.put(area, i, null); }
         else if (s && c && c.id === s.id && this.maxOf(c.id) > 1 && c.count + s.count <= this.maxOf(c.id)) { c.count += s.count; this.put(area, i, null); }
@@ -365,14 +425,14 @@
       }
       this.render();
     }
-    moveInto(stack, from, to) {
-      const max = this.maxOf(stack.id);
+    moveInto(stack, from, to, arr) {
+      const list = arr || this.slots, max = this.maxOf(stack.id);
       for (let i = from; i < to && stack.count > 0; i++) {
-        const s = this.slots[i];
+        const s = list[i];
         if (s && s.id === stack.id && !s.dmg && !stack.dmg && s.count < max) { const k = Math.min(stack.count, max - s.count); s.count += k; stack.count -= k; }
       }
       for (let i = from; i < to && stack.count > 0; i++) {
-        if (!this.slots[i]) { this.slots[i] = copy(stack); stack.count = 0; }
+        if (!list[i]) { list[i] = copy(stack); stack.count = 0; }
       }
     }
     /** Moves a furnace-bound item (something to smelt, or fuel) from the bag into the open furnace. */
@@ -395,6 +455,15 @@
       if (!s) return;
       if (area === 'inv') {
         if (this.mode === 'furnace' && this.toFurnace(i)) return;
+        const d = OM.Items.get(s.id);
+        if (this.mode === 'chest' && this.chest) {                       // bag -> chest
+          this.slots[i] = null;
+          this.moveInto(s, 0, 27, this.chest.slots);
+          if (s.count > 0) this.slots[i] = s;
+          this.render();
+          return;
+        }
+        if (d && d.kind === 'armor' && !this.armor[d.slot]) { this.armor[d.slot] = s; this.slots[i] = null; this.render(); return; }
         this.slots[i] = null;
         if (i < HOTBAR) this.moveInto(s, HOTBAR, TOTAL); else this.moveInto(s, 0, HOTBAR);
         if (s.count > 0) {
@@ -411,7 +480,7 @@
     }
     swapWithHotbar(n) {
       const h = this.hovered;
-      if (!h || n < 0 || n >= HOTBAR || h.area === 'result' || (h.area === 'inv' && h.index === n)) return;
+      if (!h || n < 0 || n >= HOTBAR || h.area === 'result' || h.area === 'armor' || (h.area === 'inv' && h.index === n)) return;
       const a = this.stackAt(h.area, h.index), b = this.slots[n];
       if (b && !this.accepts(h.area, h.index, b.id)) return;
       this.put(h.area, h.index, b);
@@ -436,6 +505,90 @@
       keep.sort((a, b) => a.id - b.id);
       for (const s of keep) { if (k < TOTAL) this.slots[k++] = s; else this.moveInto(s, 0, TOTAL); }
       this.render();
+    }
+
+    // ------------------------------------------------------------ creative picker
+    buildCreative() {
+      const d = this.dom;
+      if (this.creativeBuilt || !d.creativeGrid) return;
+      this.creativeBuilt = true;
+      d.creativeGrid.innerHTML = '';
+      for (const def of OM.Items.defs) {
+        if (!def || !def.icon) continue;
+        const el = document.createElement('div');
+        el.className = 'citem'; el.dataset.item = String(def.id); el.dataset.name = def.name.toLowerCase(); el.title = def.name;
+        const im = new Image(); im.src = def.icon; im.alt = ''; im.draggable = false; el.appendChild(im);
+        d.creativeGrid.appendChild(el);
+      }
+    }
+    filterCreative(q) {
+      q = (q || '').trim().toLowerCase();
+      for (const el of this.dom.creativeGrid.children) el.classList.toggle('hidden', !!q && el.dataset.name.indexOf(q) < 0);
+    }
+    /** Click: a full stack on the cursor (or one with right-click); Shift+click: a full stack straight into the bag. */
+    pickCreative(id, shift, one) {
+      const def = OM.Items.get(id);
+      if (!def) return;
+      const n = one ? 1 : def.max;
+      if (shift) this.addQuiet(id, n);
+      else if (this.cursor && this.cursor.id === id && def.max > 1) this.cursor.count = Math.min(def.max, this.cursor.count + n);
+      else this.cursor = { id, count: n };
+      this.render();
+    }
+
+    // ------------------------------------------------------------ trading
+    renderTrades() {
+      const d = this.dom, t = this.trader;
+      if (!t || !d.tradeList) return;
+      const prof = OM.Trades.TRADES[t.profession];
+      if (!this.tradeBuilt) {
+        this.tradeBuilt = true;
+        d.tradeList.innerHTML = '';
+        if (d.tradeTip) d.tradeTip.textContent = t.tip || '';
+        const icon = (id, n) => {
+          const def = OM.Items.get(id), w = document.createElement('span');
+          w.className = 'toffer-item'; w.title = def.name;
+          const im = new Image(); im.src = def.icon; im.alt = ''; im.draggable = false; w.appendChild(im);
+          if (n > 1) { const c = document.createElement('b'); c.textContent = String(n); w.appendChild(c); }
+          return w;
+        };
+        prof.offers.forEach((o, k) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'toffer'; b.dataset.offer = String(k);
+          b.appendChild(icon(o[0], o[1]));
+          const ar = document.createElement('span'); ar.className = 'rarrow'; ar.textContent = '→'; b.appendChild(ar);
+          b.appendChild(icon(o[2], o[3]));
+          const nm = document.createElement('span'); nm.className = 'toffer-name'; nm.textContent = OM.Items.get(o[2]).name; b.appendChild(nm);
+          d.tradeList.appendChild(b);
+        });
+      }
+      d.tradeList.querySelectorAll('[data-offer]').forEach((b) => {
+        const o = prof.offers[Number(b.dataset.offer)];
+        b.classList.toggle('poor', this.count(o[0]) < o[1]);
+      });
+    }
+    /** Pays for and receives one offer; returns true if the trade happened. */
+    trade(k) {
+      const t = this.trader, o = t && OM.Trades.TRADES[t.profession].offers[k];
+      if (!o) return false;
+      if (this.count(o[0]) < o[1]) { if (this.notify) this.notify('You need ' + o[1] + ' ' + OM.Items.get(o[0]).name); return false; }
+      if (this.roomFor(o[2]) < o[3] && this.count(o[0]) > o[1]) { if (this.notify) this.notify('Your bag is full'); return false; }
+      this.removeItems(o[0], o[1]);
+      const left = this.addQuiet(o[2], o[3]);
+      if (left > 0 && this.notify) this.notify('Your bag is full — some of the goods were lost');
+      this.render();
+      return true;
+    }
+    /** Takes `n` of an item out of the bag (smallest stacks first). */
+    removeItems(id, n) {
+      for (let i = TOTAL - 1; i >= 0 && n > 0; i--) {
+        const s = this.slots[i];
+        if (!s || s.id !== id) continue;
+        const k = Math.min(n, s.count);
+        s.count -= k; n -= k;
+        if (s.count <= 0) this.slots[i] = null;
+      }
+      return n === 0;
     }
 
     // ------------------------------------------------------------ recipe book
@@ -505,33 +658,46 @@
     }
 
     // ------------------------------------------------------------ open/close
-    /** mode: 'inv' (E), 'table' (crafting table) or 'furnace' (pass the furnace to show). */
-    open(mode, furnace) {
+    /** mode: 'inv' (E), 'table' (crafting table), 'furnace' / 'chest' (pass the furnace or chest) or 'trade' (pass { profession, tip }). */
+    open(mode, target) {
       if (this.isOpen) return;
-      this.mode = mode === 'table' || (mode === 'furnace' && furnace) ? mode : 'inv';
-      this.furnace = this.mode === 'furnace' ? furnace : null;
+      this.mode = mode === 'table' || ((mode === 'furnace' || mode === 'chest' || mode === 'trade') && target) ? mode : 'inv';
+      this.furnace = this.mode === 'furnace' ? target : null;
+      this.chest = this.mode === 'chest' ? target : null;
+      this.trader = this.mode === 'trade' ? target : null;
+      this.tradeBuilt = false;
       this.isOpen = true;
-      const d = this.dom;
-      if (d.title) d.title.textContent = TITLES[this.mode];
-      d.craft.classList.toggle('hidden', this.mode === 'furnace');
-      d.furnace.classList.toggle('hidden', this.mode !== 'furnace');
-      if (this.mode !== 'furnace') this.buildCraftGrid();
+      const d = this.dom, m = this.mode;
+      if (d.title) d.title.textContent = m === 'trade' && OM.Trades.TRADES[target.profession] ? OM.Trades.TRADES[target.profession].name : TITLES[m];
+      d.craft.classList.toggle('hidden', m !== 'inv' && m !== 'table');
+      d.furnace.classList.toggle('hidden', m !== 'furnace');
+      if (d.chestArea) d.chestArea.classList.toggle('hidden', m !== 'chest');
+      if (d.tradeArea) d.tradeArea.classList.toggle('hidden', m !== 'trade');
+      if (d.armor) d.armor.classList.toggle('hidden', m !== 'inv');
+      if (m === 'inv' || m === 'table') this.buildCraftGrid();
+      if (d.creativePanel) {
+        const showC = this.creative && m !== 'trade';
+        if (showC) this.buildCreative();
+        d.creativePanel.classList.toggle('hidden', !showC);
+      }
       d.screen.classList.remove('hidden');
       this.render();
     }
     close() {
       if (!this.isOpen) return;
       // Ingredients go back to the bag; whatever does not fit stays in the grid / in the hand for next time.
-      if (this.mode !== 'furnace') {
+      const crafting = this.mode === 'inv' || this.mode === 'table';
+      if (crafting) {
         const g = this.grid();
         for (let i = 0; i < g.length; i++) { const s = g[i]; if (s) { this.moveInto(s, 0, TOTAL); if (s.count <= 0) g[i] = null; } }
       }
       const c = this.cursor;
       if (c) { this.moveInto(c, 0, TOTAL); if (c.count <= 0) this.cursor = null; }
-      if (this.notify && (this.cursor || (this.mode !== 'furnace' && this.grid().some(Boolean)))) this.notify('Your bag is full — some items stayed in the crafting grid or in your hand');
+      if (c && this.cursor && this.chest) { this.moveInto(c, 0, 27, this.chest.slots); if (c.count <= 0) this.cursor = null; }
+      if (this.notify && (this.cursor || (crafting && this.grid().some(Boolean)))) this.notify('Your bag is full — some items stayed in the crafting grid or in your hand');
       this.isOpen = false;
       this.hovered = null;
-      this.furnace = null;
+      this.furnace = null; this.chest = null; this.trader = null;
       this.showTooltip(null);
       this.dom.screen.classList.add('hidden');
       this.render();
@@ -543,7 +709,8 @@
       this.slots.fill(null);
       this.grids.inv.fill(null); this.grids.table.fill(null);
       this.cursor = null;
-      const kit = [[B.PLANKS, 32], [B.COBBLE, 32], [B.GLASS, 16], [B.STONE_BRICKS, 24], [B.OAK_LOG, 12], [I.WATER_BUCKET, 1], [B.BRICKS, 16], [100 + P.POPPY, 6], [100 + P.DAISY, 6]];
+      this.armor = [null, null, null, null];
+      const kit = [[B.PLANKS, 32], [B.COBBLE, 32], [B.GLASS, 16], [B.STONE_BRICKS, 24], [B.OAK_LOG, 12], [I.WATER_BUCKET, 1], [B.BRICKS, 16], [I.BREAD || (100 + P.POPPY), 6], [100 + P.DAISY, 6]];
       kit.forEach(([id, n], i) => { this.slots[i] = { id, count: n }; });
       this.selected = 0;
       this.render();
@@ -552,7 +719,7 @@
       return {
         slots: this.slots.map(encode), selected: this.selected,
         grids: { inv: this.grids.inv.map(encode), table: this.grids.table.map(encode) },
-        cursor: encode(this.cursor)
+        cursor: encode(this.cursor), armor: this.armor.map(encode)
       };
     }
     decode(s) {
@@ -573,6 +740,8 @@
         const saved = d.grids && Array.isArray(d.grids[key]) ? d.grids[key] : [];
         saved.slice(0, this.grids[key].length).forEach((s, i) => { this.grids[key][i] = this.decode(s); });
       }
+      this.armor = [null, null, null, null];
+      if (Array.isArray(d.armor)) d.armor.slice(0, 4).forEach((s, i) => { const st = this.decode(s), def = st && OM.Items.get(st.id); if (def && def.kind === 'armor' && def.slot === i) this.armor[i] = st; });
       this.cursor = this.decode(d.cursor);
       if (this.cursor) { this.moveInto(this.cursor, 0, TOTAL); if (this.cursor.count <= 0) this.cursor = null; }
       this.render();

@@ -1,16 +1,17 @@
 /* Open Meadow — engine/mobs.js
  * Creatures: original designs built from coloured boxes, with simple physics (gravity, water, lava, step-ups),
- * a small behaviour set (wander, melee, flying shooter, fused exploder, teleporting stalker), player combat,
- * projectiles, explosions, loot and spawning. Creatures live only on this machine (they are not synced in
+ * a small behaviour set (wander, melee, flying shooter, fused exploder, teleporting stalker, archer / caster,
+ * hopping jelly that splits, wall-climbing weaver, village guard, the boss), player combat (sword and bow),
+ * projectiles (fireballs, hex bolts, arrows), blast kegs, explosions, loot and spawning. Creatures live only on this machine (they are not synced in
  * multiplayer), and loot goes straight into the player's bag.
  *
  * Model space: the creature's feet are the origin, +Y is up and +Z is the way it faces.                  */
 (function () {
   'use strict';
   const OM = window.OM, B = OM.B;
-  const EPS = 1e-4, MAX_HOSTILE = 9, MAX_PASSIVE = 7, FIREBALLS = 10;
+  const EPS = 1e-4, MAX_HOSTILE = 10, MAX_PASSIVE = 8, FIREBALLS = 12, ARROWS = 24, ARROW_G = 20;
   const rnd = (a, b) => a + Math.random() * (b - a);
-  const PROTECTED = new Set([B.BEDROCK, B.OBSIDIAN, B.LAVA, B.PORTAL, B.VOID_GATE, B.GATE_FRAME, B.GATE_EYE]);   // blasts never touch these
+  const PROTECTED = new Set([B.BEDROCK, B.OBSIDIAN, B.LAVA, B.PORTAL, B.VOID_GATE, B.GATE_FRAME, B.GATE_EYE, B.CHEST]);   // blasts never touch these (chests keep their loot)
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   // ------------------------------------------------------------------ model building
@@ -70,6 +71,16 @@
     ];
   }
 
+  /** A cube-shaped jelly (whole body bobs as one part). */
+  function jellyModel(size, outer, inner, eye, glow) {
+    return [
+      part('body', [0, 0, 0], [box(0, size * 0.5, 0, size, size, size, outer), box(0, size * 0.42, 0, size * 0.55, size * 0.5, size * 0.55, inner)], glow),
+      part('eyes', [0, 0, 0], [box(-size * 0.22, size * 0.66, size * 0.5, size * 0.14, size * 0.14, 0.03, eye), box(size * 0.22, size * 0.66, size * 0.5, size * 0.14, size * 0.14, 0.03, eye)], true)
+    ];
+  }
+  /** Adds extra boxes to one named part of a model (a held bow, a hat brim...). */
+  function addTo(model, name, boxes) { const p = model.find((q) => q.name === name); if (p) p.boxes.push(...boxes); return model; }
+
   // ------------------------------------------------------------------ the creatures
   // ai: 'wander' | 'melee' | 'blast' | 'flyer' | 'stalker'.  drops: [item, min, max, chance]
   const I = () => OM.I;
@@ -82,10 +93,37 @@
       ]),
       drops: []
     },
+    sentinel: {
+      name: 'Village Sentinel', ai: 'guard', hostile: false, health: 60, w: 1.2, h: 2.7, speed: 1.6, leash: true, reach: 2.4, damage: 10, big: true,
+      model: () => [
+        part('legA', [-0.3, 1.0, 0], [box(0, -0.5, 0, 0.42, 1.0, 0.44, [118, 122, 116])]),
+        part('legB', [0.3, 1.0, 0], [box(0, -0.5, 0, 0.42, 1.0, 0.44, [118, 122, 116])]),
+        part('body', [0, 1.0, 0], [box(0, 0.6, 0, 1.2, 1.2, 0.7, [140, 144, 136]), box(0, 1.05, 0.2, 1.0, 0.3, 0.4, [86, 128, 60]), box(-0.3, 0.3, 0.36, 0.3, 0.3, 0.05, [86, 128, 60])]),
+        part('armA', [-0.75, 2.1, 0], [box(0, -0.75, 0, 0.32, 1.6, 0.36, [132, 136, 128])]),
+        part('armB', [0.75, 2.1, 0], [box(0, -0.75, 0, 0.32, 1.6, 0.36, [132, 136, 128])]),
+        part('head', [0, 2.2, 0], [box(0, 0.25, 0.05, 0.56, 0.56, 0.5, [150, 154, 146]), box(0, 0.12, 0.34, 0.14, 0.26, 0.12, [126, 130, 122])]),
+        part('eyes', [0, 2.2, 0], [box(-0.14, 0.32, 0.31, 0.12, 0.07, 0.03, [255, 120, 60]), box(0.14, 0.32, 0.31, 0.12, 0.07, 0.03, [255, 120, 60])], true)
+      ],
+      drops: [['IRON_INGOT', 3, 5, 1]]
+    },
     mossback: {
       name: 'Mossback', ai: 'wander', hostile: false, health: 10, w: 0.9, h: 1.1, speed: 1.2,
       model: () => quadModel([122, 92, 62], [138, 106, 72], [96, 70, 48], [box(0, 0.66, -0.05, 0.62, 0.14, 0.9, [72, 128, 52]), box(0.1, 0.76, 0.1, 0.3, 0.1, 0.3, [96, 156, 64])]),
-      drops: []
+      drops: [['RAW_MEAT', 1, 3, 1], ['HIDE', 0, 2, 0.9]]
+    },
+    woolhorn: {
+      name: 'Woolhorn', ai: 'wander', hostile: false, health: 8, w: 0.9, h: 1.2, speed: 1.1, shearable: true,
+      model: () => quadModel([236, 234, 226], [92, 84, 76], [70, 62, 56], [box(0, 0.32, 0, 0.98, 0.78, 1.25, [242, 240, 232]), box(0, 0.74, 0.1, 0.7, 0.2, 0.8, [246, 244, 238])]).concat([
+        part('horns', [0, 0.78, 0.55], [box(-0.3, 0.3, 0.12, 0.14, 0.14, 0.3, [214, 196, 150]), box(0.3, 0.3, 0.12, 0.14, 0.14, 0.3, [214, 196, 150]), box(-0.36, 0.2, 0.28, 0.12, 0.2, 0.12, [196, 178, 132]), box(0.36, 0.2, 0.28, 0.12, 0.2, 0.12, [196, 178, 132])])
+      ]),
+      drops: [['RAW_MEAT', 1, 2, 1], [B.WOOL_WHITE, 1, 2, 1]]
+    },
+    snouter: {
+      name: 'Snouter', ai: 'wander', hostile: false, health: 10, w: 0.9, h: 0.95, speed: 1.3,
+      model: () => quadModel([226, 150, 140], [232, 160, 150], [200, 128, 120], [box(0, 0.62, -0.62, 0.1, 0.1, 0.2, [210, 130, 120])]).concat([
+        part('nose', [0, 0.78, 0.55], [box(0, 0.06, 0.48, 0.26, 0.2, 0.1, [240, 176, 168]), box(-0.06, 0.06, 0.53, 0.05, 0.06, 0.02, [120, 60, 60]), box(0.06, 0.06, 0.53, 0.05, 0.06, 0.02, [120, 60, 60])])
+      ]),
+      drops: [['RAW_MEAT', 1, 3, 1]]
     },
     puffwing: {
       name: 'Puffwing', ai: 'wander', hostile: false, health: 4, w: 0.45, h: 0.7, speed: 1.5, hop: true,
@@ -97,7 +135,7 @@
         part('wingB', [0.22, 0.38, 0], [box(0.04, 0, 0, 0.06, 0.24, 0.34, [226, 222, 210])]),
         part('head', [0, 0.52, 0.2], [box(0, 0.1, 0.06, 0.26, 0.26, 0.26, [250, 246, 236]), box(0, 0.06, 0.24, 0.1, 0.07, 0.1, [236, 150, 50]), box(0, 0.2, 0.04, 0.08, 0.1, 0.16, [220, 60, 50])])
       ],
-      drops: []
+      drops: [['FEATHER', 0, 2, 1], ['RAW_MEAT', 1, 1, 0.8]]
     },
     gloomwalker: {
       name: 'Gloomwalker', ai: 'melee', hostile: true, health: 20, w: 0.6, h: 1.9, speed: 2.1, sight: 20, reach: 1.5, damage: 3, night: true, armsOut: true,
@@ -118,12 +156,83 @@
           box(0, 0.18, 0.4, 0.5, 0.3, 0.18, [236, 110, 168]), box(0, 0.18, -0.4, 0.5, 0.3, 0.18, [236, 110, 168]), box(0.4, 0.18, 0, 0.18, 0.3, 0.5, [236, 110, 168]), box(-0.4, 0.18, 0, 0.18, 0.3, 0.5, [236, 110, 168])]),
         part('eyes', [0, 0.94, 0], [box(0, 0.62, 0, 0.3, 0.1, 0.3, [255, 222, 90])], true)
       ],
-      drops: [['STICK', 0, 2, 0.7], ['COAL', 0, 1, 0.5]]
+      drops: [['BLAST_POWDER', 1, 2, 0.9], ['COAL', 0, 1, 0.4]]
+    },
+    rattlebones: {
+      name: 'Rattlebones', ai: 'ranged', hostile: true, health: 16, w: 0.6, h: 1.95, speed: 2.0, sight: 22, reach: 16, damage: 3, night: true,
+      shot: 'arrow', keep: [6, 12], rate: [1.6, 2.6],
+      model: () => addTo(bipedModel([226, 220, 200], [112, 108, 98], [200, 194, 176], [40, 40, 44]).concat([
+        part('ribs', [0, 0.72, 0], [box(0, 0.5, 0.17, 0.5, 0.06, 0.02, [80, 76, 70]), box(0, 0.34, 0.17, 0.5, 0.06, 0.02, [80, 76, 70]), box(0, 0.18, 0.17, 0.4, 0.06, 0.02, [80, 76, 70])])
+      ]), 'armB', [box(0.05, -0.62, 0.18, 0.08, 0.9, 0.08, [120, 84, 46]), box(0.05, -0.62, 0.24, 0.02, 0.84, 0.02, [230, 230, 236])]),
+      drops: [['BONE', 0, 2, 1], ['ARROW', 0, 3, 0.8]]
+    },
+    weaver: {
+      name: 'Thicket Weaver', ai: 'melee', hostile: true, health: 14, w: 1.3, h: 0.85, speed: 3.0, sight: 18, reach: 1.6, damage: 2, night: true, climbs: true,
+      model: () => {
+        const leg = (x, z, a) => box(x, -0.12, z, 0.7, 0.1, 0.1, [44, 34, 30]);
+        return [
+          part('legA', [-0.35, 0.45, 0.25], [leg(-0.3, 0), leg(-0.3, 0.22)]),
+          part('legB', [0.35, 0.45, 0.25], [leg(0.3, 0), leg(0.3, 0.22)]),
+          part('legC', [-0.35, 0.45, -0.25], [leg(-0.3, 0), leg(-0.3, -0.22)]),
+          part('legD', [0.35, 0.45, -0.25], [leg(0.3, 0), leg(0.3, -0.22)]),
+          part('body', [0, 0.45, 0], [box(0, 0.05, -0.35, 0.82, 0.56, 0.86, [56, 44, 38]), box(0, 0.02, 0.28, 0.5, 0.42, 0.44, [70, 56, 48])]),
+          part('head', [0, 0.5, 0.5], [box(0, 0, 0.1, 0.46, 0.38, 0.3, [62, 48, 42])]),
+          part('eyes', [0, 0.5, 0.5], [box(-0.12, 0.06, 0.26, 0.08, 0.08, 0.02, [230, 40, 40]), box(0.12, 0.06, 0.26, 0.08, 0.08, 0.02, [230, 40, 40]), box(-0.05, 0.12, 0.26, 0.05, 0.05, 0.02, [230, 40, 40]), box(0.05, 0.12, 0.26, 0.05, 0.05, 0.02, [230, 40, 40])], true)
+        ];
+      },
+      drops: [['STRING', 0, 2, 1]]
+    },
+    bogjelly: {
+      name: 'Bog Jelly', ai: 'hopper', hostile: true, health: 12, w: 1.0, h: 1.0, speed: 2.4, sight: 16, reach: 1.3, damage: 3, night: true, split: ['bogjelly_small', 2, 3],
+      model: () => jellyModel(1.0, [110, 190, 90], [70, 140, 60], [30, 50, 30]),
+      drops: []
+    },
+    bogjelly_small: {
+      name: 'Bog Jellyling', ai: 'hopper', hostile: true, health: 4, w: 0.5, h: 0.5, speed: 2.6, sight: 14, reach: 0.9, damage: 1, night: true,
+      model: () => jellyModel(0.5, [120, 200, 100], [80, 150, 70], [30, 50, 30]),
+      drops: [['JELLY', 0, 2, 1]]
+    },
+    hexer: {
+      name: 'Bog Hexer', ai: 'ranged', hostile: true, health: 22, w: 0.6, h: 2.1, speed: 1.8, sight: 20, reach: 14, damage: 4, night: true,
+      shot: 'hex', keep: [5, 10], rate: [2.2, 3.4],
+      model: () => bipedModel([150, 176, 120], [70, 40, 92], [56, 32, 74], [210, 120, 255]).concat([
+        part('hat', [0, 1.44, 0], [box(0, 0.5, 0, 0.82, 0.06, 0.82, [40, 24, 52]), box(0, 0.68, -0.04, 0.46, 0.32, 0.46, [46, 28, 60]), box(0, 0.94, -0.12, 0.24, 0.26, 0.24, [52, 32, 68])]),
+        part('nose', [0, 1.44, 0], [box(0, 0.12, 0.3, 0.1, 0.24, 0.14, [130, 160, 100])])
+      ]),
+      drops: [['BONE_DUST', 0, 3, 0.7], ['BLAST_POWDER', 0, 2, 0.5], ['STRING', 0, 2, 0.5]]
     },
     ashhound: {
       name: 'Ash Hound', ai: 'melee', hostile: true, health: 16, w: 0.8, h: 1.0, speed: 3.4, sight: 22, reach: 1.4, damage: 3, fireproof: true,
       model: () => quadModel([62, 58, 60], [74, 68, 70], [48, 44, 46], [box(0, 0.62, 0, 0.5, 0.1, 0.8, [226, 110, 40])], [255, 190, 60]),
-      drops: [['FLINT', 0, 2, 0.6], ['COAL', 0, 1, 0.4]]
+      drops: [['FLINT', 0, 2, 0.6], ['COAL', 0, 1, 0.4], ['BONE', 0, 1, 0.4]]
+    },
+    reaver: {
+      name: 'Ashen Reaver', ai: 'melee', hostile: true, health: 26, w: 0.7, h: 2.0, speed: 2.6, sight: 20, reach: 1.6, damage: 5, fireproof: true,
+      model: () => bipedModel([150, 98, 88], [42, 36, 40], [34, 30, 34], [255, 210, 80]).concat([
+        part('tusks', [0, 1.44, 0], [box(-0.16, 0.06, 0.3, 0.06, 0.16, 0.06, [236, 226, 196]), box(0.16, 0.06, 0.3, 0.06, 0.16, 0.06, [236, 226, 196]), box(0, 0.1, 0.28, 0.24, 0.16, 0.1, [170, 112, 100])]),
+        part('trim', [0, 0.72, 0], [box(0, 0.62, 0.17, 0.62, 0.08, 0.02, [236, 190, 60]), box(0, 0.05, 0.17, 0.62, 0.08, 0.02, [236, 190, 60])])
+      ]),
+      drops: [['GOLD_NUGGET', 2, 6, 1], ['GOLD_INGOT', 0, 1, 0.35], ['RAW_MEAT', 0, 2, 0.5]]
+    },
+    emberblob: {
+      name: 'Ember Blob', ai: 'hopper', hostile: true, health: 12, w: 1.0, h: 1.0, speed: 2.4, sight: 16, reach: 1.3, damage: 4, fireproof: true, split: ['emberblob_small', 2, 3],
+      model: () => jellyModel(1.0, [70, 30, 26], [255, 150, 40], [255, 220, 80], false).concat([part('core', [0, 0.5, 0], [box(0, -0.08, 0, 0.5, 0.42, 0.5, [255, 170, 50])], true)]),
+      drops: [['COAL', 0, 2, 0.6]]
+    },
+    emberblob_small: {
+      name: 'Ember Bloblet', ai: 'hopper', hostile: true, health: 4, w: 0.5, h: 0.5, speed: 2.6, sight: 14, reach: 0.9, damage: 2, fireproof: true,
+      model: () => jellyModel(0.5, [80, 34, 28], [255, 160, 50], [255, 220, 80]),
+      drops: [['BLAST_POWDER', 0, 1, 0.5]]
+    },
+    wraith: {
+      name: 'Ash Wraith', ai: 'flyer', hostile: true, health: 20, w: 2.2, h: 2.2, speed: 2.0, sight: 40, reach: 22, damage: 6, fireproof: true, flies: true, big: true,
+      ring: [12, 20], hover: 7, rate: [3.2, 4.6],
+      model: () => [
+        part('body', [0, 0.6, 0], [box(0, 0.8, 0, 2.2, 1.6, 2.2, [226, 222, 220])]),
+        part('eyes', [0, 0.6, 0], [box(-0.5, 1.0, 1.11, 0.36, 0.2, 0.03, [60, 50, 60]), box(0.5, 1.0, 1.11, 0.36, 0.2, 0.03, [60, 50, 60]), box(0, 0.5, 1.11, 0.5, 0.18, 0.03, [80, 60, 70])], true),
+        part('spin', [0, 0.6, 0], [-0.7, -0.25, 0.25, 0.7].map((x, i) => box(x, -0.4 - (i % 2) * 0.2, (i % 2 ? 0.4 : -0.4), 0.16, 0.9 + (i % 2) * 0.3, 0.16, [200, 196, 194])))
+      ],
+      drops: [['BLAST_POWDER', 1, 3, 0.9], ['GOLD_NUGGET', 0, 3, 0.4]]
     },
     cinderling: {
       name: 'Cinderling', ai: 'flyer', hostile: true, health: 18, w: 0.8, h: 1.3, speed: 2.6, sight: 30, reach: 12, damage: 5, fireproof: true, flies: true,
@@ -224,7 +333,7 @@
       this.world = world; this.scene = scene; this.player = o.player; this.audio = o.audio || null;
       this.toast = o.toast || (() => {}); this.give = o.give || (() => {});
       this.net = null;                 // set while in a multiplayer room (explosions then spare the blocks)
-      this.list = []; this.balls = [];
+      this.list = []; this.balls = []; this.arrows = []; this.kegs = [];
       this.target = null; this.spawnT = 2; this.realm = 'meadow'; this.daylight = 1; this.enabled = true;
       this.onKill = null; this.onBossDeath = null; this.onHurtPlayer = null;
       Mob.glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
@@ -234,11 +343,26 @@
         m.visible = false; scene.add(m);
         this.balls.push({ mesh: m, life: 0, vx: 0, vy: 0, vz: 0, dmg: 5, kind: 'fire' });
       }
+      const arrowGeo = new THREE.BoxGeometry(0.07, 0.07, 0.7), arrowMat = new THREE.MeshLambertMaterial({ color: 0xb08a58 });
+      for (let i = 0; i < ARROWS; i++) {
+        const m = new THREE.Mesh(arrowGeo, arrowMat);
+        m.visible = false; scene.add(m);
+        this.arrows.push({ mesh: m, life: 0, vx: 0, vy: 0, vz: 0, dmg: 3, owner: 'mob', stuck: 0 });
+      }
+      this.kegGeo = new THREE.BoxGeometry(0.98, 0.98, 0.98);
     }
 
     count(hostile) { let n = 0; for (const m of this.list) if (m.alive && !!m.type.hostile === hostile) n++; return n; }
     alive() { return this.list.filter((m) => m.alive); }
-    clear() { for (const m of this.list) m.dispose(this.scene); this.list.length = 0; for (const b of this.balls) { b.life = 0; b.mesh.visible = false; } this.target = null; }
+    clear() {
+      for (const m of this.list) m.dispose(this.scene);
+      this.list.length = 0;
+      for (const b of this.balls) { b.life = 0; b.mesh.visible = false; }
+      for (const a of this.arrows) { a.life = 0; a.mesh.visible = false; }
+      for (const k of this.kegs) { this.scene.remove(k.mesh); k.mesh.material.dispose(); }
+      this.kegs.length = 0;
+      this.target = null;
+    }
 
     spawn(key, x, y, z) {
       if (!TYPES[key]) return null;
@@ -290,26 +414,73 @@
       for (const d of m.type.drops) {
         if (Math.random() > d[3]) continue;
         const n = d[1] + Math.floor(Math.random() * (d[2] - d[1] + 1));
-        const id = OM.I[d[0]];
-        if (n > 0 && id) { this.give(id, n); this.toast('+' + n + ' ' + OM.Items.get(id).name, 1100); }
+        const id = typeof d[0] === 'number' ? d[0] : OM.I[d[0]];
+        if (n > 0 && id && OM.Items.get(id)) { this.give(id, n); this.toast('+' + n + ' ' + OM.Items.get(id).name, 1100); }
+      }
+      if (m.type.split) {                                   // jellies burst into smaller ones
+        const [key, a, b] = m.type.split, n = a + Math.floor(Math.random() * (b - a + 1));
+        for (let i = 0; i < n; i++) {
+          const x = m.x + rnd(-0.4, 0.4), z = m.z + rnd(-0.4, 0.4);
+          if (this.fits(TYPES[key], x, m.y + 0.1, z)) { const c = this.spawn(key, x, m.y + 0.1, z); c.vy = 5; c.vx = rnd(-2, 2); c.vz = rnd(-2, 2); }
+        }
       }
       if (this.onKill) this.onKill(m);
       if (m.type.boss && this.onBossDeath) this.onBossDeath(m);
     }
 
     // ------------------------------------------------------------ projectiles and blasts
-    fireball(x, y, z, tx, ty, tz, dmg, speed) {
+    fireball(x, y, z, tx, ty, tz, dmg, speed, kind) {
       const b = this.balls.find((q) => q.life <= 0);
       if (!b) return;
       const dx = tx - x, dy = ty - y, dz = tz - z, len = Math.hypot(dx, dy, dz) || 1;
-      b.life = 5; b.dmg = dmg || 5;
+      b.life = 5; b.dmg = dmg || 5; b.kind = kind || 'fire';
+      b.mesh.material.color.setHex(b.kind === 'hex' ? 0xb46cff : 0xff8a2a);
       b.vx = (dx / len) * (speed || 13); b.vy = (dy / len) * (speed || 13); b.vz = (dz / len) * (speed || 13);
       b.mesh.position.set(x, y, z); b.mesh.visible = true;
+    }
+    /** An arrow: from a creature (it hurts the player) or from the player's bow (it hurts creatures). */
+    shootArrow(x, y, z, vx, vy, vz, dmg, owner) {
+      const a = this.arrows.find((q) => q.life <= 0) || this.arrows.reduce((o, q) => (q.life < o.life ? q : o));
+      a.life = 6; a.stuck = 0; a.dmg = dmg; a.owner = owner || 'mob';
+      a.vx = vx; a.vy = vy; a.vz = vz;
+      a.mesh.position.set(x, y, z); a.mesh.visible = true;
+      return a;
+    }
+    /** Aims an arrow from (x, y, z) at a point, allowing for its drop. */
+    aimArrow(x, y, z, tx, ty, tz, speed, dmg) {
+      const dx = tx - x, dz = tz - z, dist = Math.hypot(dx, dz) || 1, t = dist / speed;
+      const vy = (ty - y) / t + 0.5 * ARROW_G * t;
+      this.shootArrow(x, y, z, (dx / dist) * speed + rnd(-0.6, 0.6), vy + rnd(-0.4, 0.4), (dz / dist) * speed + rnd(-0.6, 0.6), dmg, 'mob');
+    }
+    /** A blast keg is lit: it hisses for a few seconds (falling if nothing holds it up), then explodes. */
+    primeKeg(x, y, z, fuse) {
+      const mat = new THREE.MeshLambertMaterial({ color: 0xc23c2c });
+      const mesh = new THREE.Mesh(this.kegGeo, mat);
+      mesh.position.set(x + 0.5, y + 0.5, z + 0.5);
+      this.scene.add(mesh);
+      this.kegs.push({ x: x + 0.5, y, z: z + 0.5, vy: 0, t: fuse === undefined ? 3 : fuse, mesh });
+      if (this.audio) this.audio.play('splash', 'small');
+    }
+    updateKegs(dt) {
+      const W = this.world;
+      for (let i = this.kegs.length - 1; i >= 0; i--) {
+        const k = this.kegs[i];
+        k.t -= dt;
+        if (!W.isSolid(Math.floor(k.x), Math.floor(k.y - 0.01), Math.floor(k.z))) { k.vy -= 30 * dt; k.y += k.vy * dt; if (W.isSolid(Math.floor(k.x), Math.floor(k.y), Math.floor(k.z))) { k.y = Math.floor(k.y) + 1; k.vy = 0; } }
+        k.mesh.position.set(k.x, k.y + 0.5, k.z);
+        const f = Math.sin(k.t * (k.t < 1 ? 30 : 14)) > 0 ? 0.8 : 0;
+        k.mesh.material.emissive.setRGB(f, f, f);
+        k.mesh.scale.setScalar(1 + Math.max(0, 0.6 - k.t) * 0.25);
+        if (k.t <= 0) {
+          this.scene.remove(k.mesh); k.mesh.material.dispose(); this.kegs.splice(i, 1);
+          this.explode(k.x, k.y + 0.5, k.z, 3.8, 20);
+        }
+      }
     }
     explode(x, y, z, radius, power) {
       const W = this.world, P = this.player;
       const r = Math.ceil(radius);
-      if (!this.net) {                                   // single player: blocks go too (never bedrock, obsidian or lava)
+      if (!this.net) {                                   // single player: blocks go too (never bedrock, obsidian, lava or chests)
         for (let dz = -r; dz <= r; dz++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
           if (dx * dx + dy * dy + dz * dz > radius * radius) continue;
           const bx = Math.floor(x) + dx, by = Math.floor(y) + dy, bz = Math.floor(z) + dz;
@@ -317,8 +488,14 @@
           if (id > 0 && !PROTECTED.has(id) && by > 1) {
             if (id === B.FURNACE) OM.Furnaces.take(bx, by, bz);
             W.setBlock(bx, by, bz, 0);
+            if (id === B.BLAST_KEG) this.primeKeg(bx, by, bz, rnd(0.4, 1.1));   // kegs set each other off
           }
         }
+      }
+      for (const m of this.list) {                       // creatures caught in the blast
+        if (!m.alive || m.type.boss) continue;
+        const d = Math.hypot(m.x - x, m.y + m.type.h / 2 - y, m.z - z);
+        if (d < radius * 2) { m.hurtT = 0; this.hurt(m, Math.round(power * (1 - d / (radius * 2))), m.x - x, m.z - z); }
       }
       const d = Math.hypot(P.pos.x - x, P.pos.y + 0.9 - y, P.pos.z - z);
       if (d < radius * 2) {
@@ -366,9 +543,12 @@
 
     // ------------------------------------------------------------ spawning
     spawnTable() {
-      if (this.realm === 'ember') return { hostile: ['ashhound', 'ashhound', 'cinderling', 'cinderling', 'gloomwalker', 'void_stalker'], passive: [] };
+      if (this.realm === 'ember') return { hostile: ['ashhound', 'ashhound', 'cinderling', 'cinderling', 'emberblob', 'wraith', 'reaver', 'void_stalker'], passive: [] };
       if (this.realm === 'end') return { hostile: ['void_stalker', 'void_stalker', 'void_stalker'], passive: [] };
-      return { hostile: ['gloomwalker', 'gloomwalker', 'hissbloom'], passive: ['mossback', 'mossback', 'puffwing', 'puffwing', 'puffwing'] };
+      return {
+        hostile: ['gloomwalker', 'gloomwalker', 'hissbloom', 'rattlebones', 'rattlebones', 'weaver', 'bogjelly', 'hexer'],
+        passive: ['mossback', 'mossback', 'woolhorn', 'woolhorn', 'snouter', 'puffwing', 'puffwing']
+      };
     }
     trySpawn() {
       const P = this.player.pos, table = this.spawnTable();
@@ -382,6 +562,8 @@
       if (!this.world.isAreaReady(x, z)) return;
       let key = wantHostile ? table.hostile[Math.floor(Math.random() * table.hostile.length)] : table.passive[Math.floor(Math.random() * table.passive.length)];
       if (key === 'cinderling') { const g = this.realmGen; if (!(g && g.citadelNear && g.citadelNear(x, z, 56))) key = 'ashhound'; }   // cinderlings keep to the citadels
+      if (key === 'reaver') { const g = this.realmGen; if (!(g && g.bastionNear && g.bastionNear(x, z, 40))) key = 'emberblob'; }       // reavers keep to the bastions
+      if (key === 'hexer' && Math.random() < 0.6) key = 'gloomwalker';                                                                    // hexers are rare
       const T = TYPES[key];
       let y;
       if (T.flies) { const g = this.groundY(x, z, P.y + 20); y = g === null ? null : g + rnd(3, 7); }
@@ -396,13 +578,20 @@
     trySpawnVillager() {
       const g = this.world.gen, P = this.player.pos;
       const v = g.villageNear && g.villageNear(P.x, P.z, 60);
-      if (!v || this.list.filter((m) => m.alive && m.key === 'villager').length >= 4) return;
+      if (!v || this.list.filter((m) => m.alive && (m.key === 'villager' || m.key === 'sentinel')).length >= 5) return;
       const a = Math.random() * Math.PI * 2, r = rnd(2, 9), x = v.x + Math.cos(a) * r, z = v.z + Math.sin(a) * r;
       if (!this.world.isAreaReady(x, z)) return;
       const y = this.groundY(x, z, v.h + 10);
       if (y === null || Math.abs(y - v.h - 1) > 3 || !this.fits(TYPES.villager, x, y, z)) return;
-      const m = this.spawn('villager', x, y, z);
+      const guard = !this.list.some((q) => q.alive && q.key === 'sentinel') && Math.random() < 0.35;
+      if (guard && !this.fits(TYPES.sentinel, x, y, z)) return;
+      const m = this.spawn(guard ? 'sentinel' : 'villager', x, y, z);
       m.home = { x: v.x, z: v.z }; m.line = Math.floor(Math.random() * 6);
+      if (!guard) {
+        const P = OM.Trades.PROFESSIONS;
+        m.profession = P[Math.floor(Math.random() * P.length)];
+        m.name = OM.Trades.TRADES[m.profession].name;
+      }
     }
 
     // ------------------------------------------------------------ update
@@ -434,6 +623,8 @@
         this.pose(m, dt);
       }
       this.updateBalls(dt);
+      this.updateArrows(dt);
+      this.updateKegs(dt);
     }
 
     think(m, dt) {
@@ -442,7 +633,9 @@
       const dx = p.x - m.x, dz = p.z - m.z, dy = p.y + 0.9 - (m.y + T.h * 0.5), dist = Math.hypot(dx, dz);
       let wx = 0, wz = 0, speed = T.speed, jump = false;
       m.wantY = null;
-      const seen = T.hostile && !P.dead && dist < (T.sight || 0);
+      const seen = T.hostile && !P.dead && !P.creative && dist < (T.sight || 0);   // creatures leave a creative player alone
+      m.face = null;
+      if (T.ai === 'guard') { this.thinkGuard(m, dt); return; }
       if (T.ai === 'wander' || !seen) {
         m.t -= dt;
         if (m.t <= 0) { m.t = rnd(2, 6); m.moving = Math.random() < (T.hostile ? 0.35 : 0.6); m.dir = Math.random() * Math.PI * 2; }
@@ -475,19 +668,78 @@
         }
       } else if (T.ai === 'flyer') {
         const want = Math.atan2(dz, dx) + Math.sin(m.age * 0.6) * 0.8;          // circle the player at a distance
-        const ring = dist > 9 ? 1 : dist < 5 ? -1 : 0;
+        const R = T.ring || [5, 9], ring = dist > R[1] ? 1 : dist < R[0] ? -1 : 0;
         wx = Math.cos(want + Math.PI / 2) * 0.7 + (dx / (dist || 1)) * ring * 0.9; wz = Math.sin(want + Math.PI / 2) * 0.7 + (dz / (dist || 1)) * ring * 0.9;
-        m.wantY = p.y + 3.2 + Math.sin(m.age * 1.3) * 1.2;
+        m.wantY = p.y + (T.hover || 3.2) + Math.sin(m.age * 1.3) * 1.2;
         m.shootCd -= dt;
         if (m.shootCd <= 0 && dist < T.reach + 6 && dist > 3) {
-          m.shootCd = rnd(2.1, 3.4); m.shot = 0.25;
-          this.fireball(m.x, m.y + 0.7, m.z, p.x, p.y + 1.0, p.z, T.damage, 12);
+          m.shootCd = T.rate ? rnd(T.rate[0], T.rate[1]) : rnd(2.1, 3.4); m.shot = 0.25;
+          this.fireball(m.x, m.y + T.h * 0.55, m.z, p.x, p.y + 1.0, p.z, T.damage, T.big ? 10 : 12);
+        }
+      } else if (T.ai === 'ranged') {                                            // keep a distance, sidestep, and shoot
+        const k = T.keep, want = dist > k[1] ? 1 : dist < k[0] ? -1 : 0, side = Math.sin(m.age * 0.8 + m.id) > 0 ? 1 : -1;
+        const ux = dx / (dist || 1), uz = dz / (dist || 1);
+        wx = ux * want + -uz * side * 0.5; wz = uz * want + ux * side * 0.5;
+        m.face = Math.atan2(dx, dz);
+        m.shootCd -= dt;
+        if (m.shootCd <= 0 && dist < T.reach && dist > 2 && this.canSee(m, p)) {
+          m.shootCd = rnd(T.rate[0], T.rate[1]); m.shot = 0.3;
+          if (T.shot === 'arrow') this.aimArrow(m.x, m.y + 1.5, m.z, p.x, p.y + 1.1, p.z, 22, T.damage);
+          else this.fireball(m.x, m.y + 1.5, m.z, p.x, p.y + 1.0, p.z, T.damage, 10, 'hex');
+        }
+      } else if (T.ai === 'hopper') {                                            // gather, then leap at you
+        m.hopCd = (m.hopCd === undefined ? rnd(0.5, 1.2) : m.hopCd) - dt;
+        if (m.onGround) {
+          wx = wz = 0;
+          if (m.hopCd <= 0) { m.hopCd = rnd(0.7, 1.4); m.vy = T.w > 0.7 ? 8 : 6.5; m.leapX = dx / (dist || 1); m.leapZ = dz / (dist || 1); }
+        } else { wx = m.leapX || 0; wz = m.leapZ || 0; speed *= 1.5; }
+        if (dist < T.reach + T.w * 0.4 && Math.abs(dy) < 1.4 && m.attackCd <= 0) {
+          m.attackCd = 0.9; P.damage(T.damage, 'mob'); P.vel.x += (dx / (dist || 1)) * 3; P.vel.z += (dz / (dist || 1)) * 3;
+          if (this.onHurtPlayer) this.onHurtPlayer(m);
         }
       } else if (T.ai === 'boss') {
         this.thinkBoss(m, dt, dx, dy, dz, dist);
         return;
       }
       m.wishX = wx; m.wishZ = wz; m.speed = speed; m.jump = jump;
+      if (m.face !== null && m.face !== undefined) m.heading = m.face;
+      else if (wx || wz) m.heading = Math.atan2(wx, wz);
+    }
+
+    /** Line of sight from a creature's eyes to the player's (blocks in between hide you). */
+    canSee(m, p) {
+      const ox = m.x, oy = m.y + m.type.h * 0.85, oz = m.z, dx = p.x - ox, dy = p.y + 1.5 - oy, dz = p.z - oz, d = Math.hypot(dx, dy, dz) || 1;
+      const hit = this.world.raycast(ox, oy, oz, dx / d, dy / d, dz / d, d, {});
+      return !hit || hit.t >= d - 0.6;
+    }
+
+    /** Village sentinels walk their rounds and fight any hostile creature that comes near the village. */
+    thinkGuard(m, dt) {
+      const T = m.type;
+      m.scanT = (m.scanT || 0) - dt;
+      if (m.scanT <= 0) {
+        m.scanT = 0.5; m.foe = null;
+        let best = 16;
+        for (const o of this.list) {
+          if (!o.alive || !o.type.hostile || o.type.boss) continue;
+          const d = Math.hypot(o.x - m.x, o.z - m.z);
+          if (d < best) { best = d; m.foe = o; }
+        }
+      }
+      let wx = 0, wz = 0;
+      const f = m.foe && m.foe.alive ? m.foe : null;
+      if (f) {
+        const dx = f.x - m.x, dz = f.z - m.z, d = Math.hypot(dx, dz) || 1;
+        wx = dx / d; wz = dz / d;
+        if (d < T.reach && m.attackCd <= 0) { m.attackCd = 1.2; m.shot = 0.35; this.hurt(f, T.damage, dx, dz); if (f.alive) { f.vy = Math.max(f.vy, 7); } }
+        if (d < T.reach * 0.7) { wx *= 0.1; wz *= 0.1; }
+      } else {
+        m.t -= dt;
+        if (m.t <= 0) { m.t = rnd(3, 7); m.moving = Math.random() < 0.5; m.dir = Math.random() * Math.PI * 2; }
+        if (m.home && Math.hypot(m.x - m.home.x, m.z - m.home.z) > 18) { m.dir = Math.atan2(m.home.z - m.z, m.home.x - m.x); m.moving = true; }
+        if (m.moving) { wx = Math.cos(m.dir) * 0.6; wz = Math.sin(m.dir) * 0.6; }
+      }
+      m.wishX = wx; m.wishZ = wz; m.speed = T.speed * (f ? 1.4 : 1); m.jump = false;
       if (wx || wz) m.heading = Math.atan2(wx, wz);
     }
 
@@ -542,13 +794,14 @@
         const k = 1 - Math.exp(-2.4 * dt);
         m.vx += (wx * speed - m.vx) * k; m.vz += (wz * speed - m.vz) * k;
       } else {
-        const k = 1 - Math.exp(-(m.onGround ? 14 : 3) * dt);
+        const k = 1 - Math.exp(-(m.onGround ? 14 : T.ai === 'hopper' ? 6 : 3) * dt);
         m.vx += (wx * speed - m.vx) * k; m.vz += (wz * speed - m.vz) * k;
         m.vy -= 30 * dt;
         if (inWater) m.vy += 44 * dt * (m.vy < 1.5 ? 1 : 0.2) - m.vy * 3 * dt;
         if (inLava) m.vy += 30 * dt;
         if (m.vy < -50) m.vy = -50;
-        if ((wx || wz) && m.collided && m.onGround && speed > 0) m.vy = T.hop ? 7.5 : 8.6;
+        if (T.climbs && (wx || wz) && m.collided && speed > 0) m.vy = 4.2;                 // weavers walk up walls
+        else if ((wx || wz) && m.collided && m.onGround && speed > 0 && T.ai !== 'hopper') m.vy = T.hop ? 7.5 : 8.6;
         else if (T.hop && m.onGround && (wx || wz) && Math.random() < dt * 2.5) m.vy = 6.5;
       }
       const p = { x: m.x, y: m.y, z: m.z };
@@ -585,7 +838,11 @@
       const sw = Math.sin(m.limb) * Math.min(1, sp / 1.6) * 0.9;
       const set = (name, rx) => { const a = m.parts[name]; if (a) for (const mesh of a) mesh.rotation.x = rx; };
       set('legA', sw); set('legB', -sw); set('legC', -sw); set('legD', sw);
-      if (T.armsOut) { set('armA', -1.35 + sw * 0.15); set('armB', -1.35 - sw * 0.15); } else { set('armA', -sw * 0.8); set('armB', sw * 0.8); }
+      if (T.armsOut) { set('armA', -1.35 + sw * 0.15); set('armB', -1.35 - sw * 0.15); }
+      else if (T.ai === 'ranged') { set('armA', -1.4); set('armB', -1.45 - (m.shot > 0 ? 0.3 : 0)); }
+      else if (T.ai === 'guard' && m.shot > 0) { set('armA', -1.8 * (m.shot / 0.35)); set('armB', -1.8 * (m.shot / 0.35)); }
+      else { set('armA', -sw * 0.8); set('armB', sw * 0.8); }
+      if (T.ai === 'hopper') { const sq = m.onGround ? 1 + Math.max(0, 0.25 - (m.hopCd || 0)) * 0.6 : 0.85; g.scale.set(sq, 2 - sq, sq); }
       const flap = Math.sin(m.age * (T.flies ? 14 : 20));
       if (m.parts.wingA) for (const w of m.parts.wingA) w.rotation.z = T.big ? flap * 0.5 : (sp > 0.3 || !m.onGround ? flap * 0.5 : 0);
       if (m.parts.wingB) for (const w of m.parts.wingB) w.rotation.z = T.big ? -flap * 0.5 : (sp > 0.3 || !m.onGround ? -flap * 0.5 : 0);
@@ -608,11 +865,48 @@
         b.mesh.rotation.x += dt * 8; b.mesh.rotation.y += dt * 6;
         const hitBlock = W.isSolid(Math.floor(m.x), Math.floor(m.y), Math.floor(m.z));
         const hitPlayer = !P.dead && Math.abs(m.x - p.x) < 0.5 && Math.abs(m.z - p.z) < 0.5 && m.y > p.y - 0.2 && m.y < p.y + P.height + 0.2;
-        if (hitPlayer) { P.damage(b.dmg, 'fire'); P.burning = Math.max(P.burning, 4); }
+        if (hitPlayer) { if (b.kind === 'hex') P.damage(b.dmg, 'mob'); else { P.damage(b.dmg, 'fire'); P.burning = Math.max(P.burning, 4); } }
         if (hitBlock || hitPlayer || b.life <= 0) { b.life = 0; b.mesh.visible = false; }
       }
     }
   }
+
+  Mobs.prototype.updateArrows = function (dt) {
+    const W = this.world, P = this.player, p = P.pos;
+    for (const a of this.arrows) {
+      if (a.life <= 0) continue;
+      a.life -= dt;
+      const m = a.mesh;
+      if (a.stuck > 0) { a.stuck -= dt; if (a.stuck <= 0 || a.life <= 0) { a.life = 0; m.visible = false; } continue; }
+      const steps = 3, h = dt / steps;
+      for (let k = 0; k < steps && a.life > 0; k++) {
+        a.vy -= ARROW_G * h;
+        m.position.x += a.vx * h; m.position.y += a.vy * h; m.position.z += a.vz * h;
+        const q = m.position;
+        if (W.isSolid(Math.floor(q.x), Math.floor(q.y), Math.floor(q.z))) { a.stuck = 4; break; }
+        if (a.owner === 'mob') {
+          if (!P.dead && Math.abs(q.x - p.x) < 0.45 && Math.abs(q.z - p.z) < 0.45 && q.y > p.y - 0.1 && q.y < p.y + P.height + 0.1) {
+            P.damage(a.dmg, 'arrow'); P.vel.x += a.vx * 0.12; P.vel.z += a.vz * 0.12;
+            a.life = 0; m.visible = false; break;
+          }
+        } else {
+          for (const o of this.list) {
+            if (!o.alive) continue;
+            const hw = o.type.w / 2 + 0.1;
+            if (q.x > o.x - hw && q.x < o.x + hw && q.z > o.z - hw && q.z < o.z + hw && q.y > o.y && q.y < o.y + o.type.h + 0.1) {
+              o.hurtT = 0;
+              this.hurt(o, a.dmg, a.vx, a.vz);
+              a.life = 0; m.visible = false;
+              break;
+            }
+          }
+          if (a.life <= 0) break;
+        }
+      }
+      if (a.life > 0 && !(a.stuck > 0)) m.lookAt(m.position.x + a.vx, m.position.y + a.vy, m.position.z + a.vz);
+      if (a.life <= 0) m.visible = false;
+    }
+  };
 
   OM.Mobs = Mobs;
   OM.MobTypes = TYPES;

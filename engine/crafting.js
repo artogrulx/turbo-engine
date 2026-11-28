@@ -3,8 +3,8 @@
  * Pure rules and data (no DOM, no Three.js): the screens live in inventory.js and the
  * world hooks in interaction.js, which makes everything here easy to test on its own.
  *
- * Item ids: blocks 1-63 (the block id), plants 101-116, buckets 200-201,
- *           materials 210-215, tools 300-315 (tier * 4 + kind).                        */
+ * Item ids: blocks 1-99 (the block id), plants 101-120, buckets 200-201, materials 210-237, food 240-246,
+ *           bow 250, tools 300-319 (tier * 4 + kind), hoes 350-354, armour 400-419 (tier * 4 + piece).          */
 (function () {
   'use strict';
   const OM = window.OM;
@@ -14,11 +14,28 @@
   const MATERIALS = [['STICK', 210, 'Stick'], ['COAL', 211, 'Coal'], ['RAW_IRON', 212, 'Raw Iron'],
     ['IRON_INGOT', 213, 'Iron Ingot'], ['DIAMOND', 214, 'Diamond'], ['FLINT', 215, 'Flint'],
     ['EMBER_ROD', 216, 'Ember Rod'], ['VOID_PEARL', 217, 'Void Pearl'],
-    ['EMBER_SCRAP', 220, 'Ember Scrap'], ['EMBER_INGOT', 221, 'Emberforged Ingot']];
+    ['EMBER_SCRAP', 220, 'Ember Scrap'], ['EMBER_INGOT', 221, 'Emberforged Ingot'],
+    ['GOLD_INGOT', 222, 'Gold Ingot'], ['RAW_GOLD', 223, 'Raw Gold'], ['GOLD_NUGGET', 224, 'Gold Nugget'], ['STRING', 225, 'Silk Thread'],
+    ['BONE', 226, 'Bone'], ['BONE_DUST', 227, 'Bone Dust'], ['BLAST_POWDER', 228, 'Blast Powder'], ['HIDE', 229, 'Hide'],
+    ['FEATHER', 230, 'Feather'], ['PAPER', 231, 'Paper'], ['BOOK', 232, 'Book'], ['GRAIN', 233, 'Grain'], ['JADE', 234, 'Jade'],
+    ['JELLY', 235, 'Bog Jelly'], ['ARROW', 236, 'Arrow']];
   for (const [key, id, name] of MATERIALS) {
     I[key] = id;
     Items.defs[id] = { id, name, kind: 'material', max: 64, icon: null, material: key.toLowerCase() };
   }
+  // seeds are planted on farmland (see interaction.js); bone dust also makes a crop grow a stage
+  I.GRAIN_SEEDS = 237;
+  Items.defs[237] = { id: 237, name: 'Grain Seeds', kind: 'seeds', plant: OM.P.GRAIN_0, material: 'seeds', max: 64, icon: null };
+  // food: right-click to eat when you are hungry. food = hunger points restored (the bar holds 20), heal = health given back at once
+  const FOODS = [['BREAD', 240, 'Bread', 5], ['RAW_MEAT', 241, 'Raw Meat', 3], ['COOKED_MEAT', 242, 'Roast Meat', 8], ['APPLE', 243, 'Apple', 4],
+    ['MELON_SLICE', 244, 'Melon Slice', 2], ['GILDED_APPLE', 245, 'Gilded Apple', 4, 8], ['PUMPKIN_PIE', 246, 'Pumpkin Pie', 8]];
+  for (const [key, id, name, food, heal] of FOODS) {
+    I[key] = id;
+    Items.defs[id] = { id, name, kind: 'food', food, heal: heal || 0, max: 64, icon: null, material: key.toLowerCase() };
+  }
+  // the bow: hold right-click to draw, let go to loose an arrow (needs arrows in the bag)
+  I.BOW = 250;
+  Items.defs[250] = { id: 250, name: 'Bow', kind: 'bow', material: 'bow', dur: 200, max: 1, icon: null };
 
   // --------------------------------------------------------------------- tools
   const KINDS = ['pickaxe', 'axe', 'shovel', 'sword'];
@@ -62,15 +79,32 @@
   setTool([B.ASH_ORE], 'pickaxe', 4);                           // ember ore (only in the Ashlands) wants a diamond pickaxe                          // only a diamond pickaxe can harvest obsidian
   setTool([B.OAK_LOG, B.BIRCH_LOG, B.SPRUCE_LOG, B.PLANKS, B.BIRCH_PLANKS, B.CRAFTING_TABLE], 'axe', 0);
   setTool([B.DIRT, B.GRASS, B.SAND, B.GRAVEL, B.CLAY, B.SNOW], 'shovel', 0);
+  setTool([B.SANDSTONE, B.DUSKSTONE, B.DUSK_BRICKS, B.GILDED_DUSK, B.SEARING_ROCK, B.MOSSY_STONE_BRICKS, B.SMOOTH_STONE, B.COAL_BLOCK], 'pickaxe', 1);
+  setTool([B.IRON_BLOCK], 'pickaxe', 2);
+  setTool([B.GOLD_ORE, B.GOLD_BLOCK, B.DIAMOND_BLOCK, B.JADE_ORE, B.JADE_BLOCK], 'pickaxe', 3);
+  setTool([B.CHEST, B.BOOKSHELF, B.PUMPKIN, B.MELON, B.SCAFFOLD, B.DOOR, B.DOOR_OPEN, B.SPRUCE_PLANKS, B.EMBER_STEM, B.EMBER_PLANKS, B.BED], 'axe', 0);
+  setTool([B.FARMLAND, B.CINDER_SAND], 'shovel', 0);
 
   // Ores drop raw materials; gravel sometimes yields flint.
   BL.defs[B.COAL_ORE].drop = I.COAL;
   BL.defs[B.IRON_ORE].drop = I.RAW_IRON;
   BL.defs[B.DIAMOND_ORE].drop = I.DIAMOND;
   BL.defs[B.ASH_ORE].drop = I.EMBER_SCRAP;
+  BL.defs[B.GOLD_ORE].drop = I.RAW_GOLD;
+  BL.defs[B.JADE_ORE].drop = I.JADE;
   function dropFor(block, rand) {
     if (block === B.GRAVEL && (rand === undefined ? Math.random() : rand) < 0.25) return I.FLINT;
     return BL.defs[block].drop;
+  }
+  /** Everything a broken block yields: a list of [itemId, count]. */
+  function dropsOf(block, rand) {
+    const r = rand === undefined ? Math.random() : rand;
+    if (block === B.MELON) return [[I.MELON_SLICE, 3 + Math.floor(r * 4)]];
+    if (block === B.BOOKSHELF) return [[I.BOOK, 3]];
+    if (block === B.GILDED_DUSK) return r < 0.4 ? [[I.GOLD_NUGGET, 2 + Math.floor(r * 10)]] : [[B.GILDED_DUSK, 1]];
+    if (block === B.OAK_LEAVES || block === B.BIRCH_LEAVES) return r < 0.06 ? [[block, 1], [I.APPLE, 1]] : [[block, 1]];
+    const id = dropFor(block, r);
+    return id ? [[id, 1]] : [];
   }
 
   /** How a held item (0 = bare hand) deals with a block: seconds to break it, and whether it drops anything. */
@@ -88,7 +122,10 @@
   // ------------------------------------------------------------------ recipes
   // A recipe is shaped (pattern rows + key) or shapeless (list); every ingredient is an item id or a list of
   // acceptable ids. The 2x2 hand grid and the 3x3 crafting-table grid share one matcher.
-  const G = { planks: [B.PLANKS, B.BIRCH_PLANKS], logs: [B.OAK_LOG, B.BIRCH_LOG, B.SPRUCE_LOG], cobble: [B.COBBLE, B.MOSSY_COBBLE] };
+  const G = {
+    planks: [B.PLANKS, B.BIRCH_PLANKS, B.SPRUCE_PLANKS, B.EMBER_PLANKS], logs: [B.OAK_LOG, B.BIRCH_LOG, B.SPRUCE_LOG, B.EMBER_STEM],
+    cobble: [B.COBBLE, B.MOSSY_COBBLE], wool: [B.WOOL_WHITE, B.WOOL_RED, B.WOOL_BLUE, B.WOOL_YELLOW, B.WOOL_GREEN, B.WOOL_BLACK]
+  };
   const recipes = [];
   const shaped = (rows, key, out, count) => recipes.push({ rows, key, out, count: count || 1, w: Math.max.apply(null, rows.map((r) => r.length)), h: rows.length });
   const shapeless = (list, out, count) => recipes.push({ list, out, count: count || 1 });
@@ -96,7 +133,8 @@
 
   shapeless([B.OAK_LOG], B.PLANKS, 4);
   shapeless([B.BIRCH_LOG], B.BIRCH_PLANKS, 4);
-  shapeless([B.SPRUCE_LOG], B.PLANKS, 4);
+  shapeless([B.SPRUCE_LOG], B.SPRUCE_PLANKS, 4);
+  shapeless([B.EMBER_STEM], B.EMBER_PLANKS, 4);
   shaped(['P', 'P'], { P: G.planks }, I.STICK, 4);
   shaped(['PP', 'PP'], { P: G.planks }, B.CRAFTING_TABLE, 1);
   shaped(['CCC', 'C C', 'CCC'], { C: G.cobble }, B.FURNACE, 1);
@@ -110,6 +148,78 @@
     if (HEADS[ti]) shaped(PATTERN[k], { M: HEADS[ti], S: I.STICK }, toolId(ti, ki), 1);
     else shapeless([toolId(ti - 1, ki), I.EMBER_INGOT, I.EMBER_INGOT], toolId(ti, ki), 1);   // the top tier: a diamond tool and two emberforged ingots
   }));
+
+  // ---- hoes (till grass or dirt into farmland), one per tier
+  const HOE0 = 350;
+  TIERS.forEach((t, ti) => {
+    const id = HOE0 + ti;
+    Items.defs[id] = { id, name: t.name + ' Hoe', kind: 'hoe', tierIdx: ti, dur: t.dur, max: 1, icon: null };
+    if (HEADS[ti]) shaped(['MM', ' S', ' S'], { M: HEADS[ti], S: I.STICK }, id, 1);
+    else shapeless([id - 1, I.EMBER_INGOT, I.EMBER_INGOT], id, 1);
+  });
+
+  // ---- armour: four pieces per material; worn pieces soften blows from creatures, arrows and blasts
+  const PIECES = [['helmet', 'Cap', ['MMM', 'M M']], ['chest', 'Tunic', ['M M', 'MMM', 'MMM']], ['legs', 'Leggings', ['MMM', 'M M', 'M M']], ['feet', 'Boots', ['M M', 'M M']]];
+  const ARMOR_TIERS = [
+    { key: 'hide', name: 'Hide', mat: I.HIDE, pts: [1, 3, 2, 1], dur: 80, color: [150, 98, 58] },
+    { key: 'gold', name: 'Golden', mat: I.GOLD_INGOT, pts: [2, 5, 3, 1], dur: 100, color: [250, 206, 60] },
+    { key: 'iron', name: 'Iron', mat: I.IRON_INGOT, pts: [2, 6, 5, 2], dur: 240, color: [218, 220, 226] },
+    { key: 'diamond', name: 'Diamond', mat: I.DIAMOND, pts: [3, 8, 6, 3], dur: 520, color: [86, 226, 230] },
+    { key: 'ember', name: 'Emberforged', mat: null, pts: [4, 9, 7, 4], dur: 740, color: [255, 128, 52] }
+  ];
+  const DUR_K = [0.85, 1.25, 1.15, 1];
+  const armorId = (tier, piece) => 400 + tier * 4 + piece;
+  ARMOR_TIERS.forEach((t, ti) => PIECES.forEach(([key, word, rows], pi) => {
+    const id = armorId(ti, pi);
+    Items.defs[id] = { id, name: (t.key === 'hide' && key === 'chest' ? 'Hide Tunic' : t.name + ' ' + (key === 'helmet' ? 'Helmet' : key === 'chest' ? 'Chestplate' : word)),
+      kind: 'armor', slot: pi, points: t.pts[pi], tierIdx: ti, dur: Math.round(t.dur * DUR_K[pi]), max: 1, icon: null };
+    if (t.mat) shaped(rows, { M: t.mat }, id, 1);
+    else shapeless([armorId(ti - 1, pi), I.EMBER_INGOT, I.EMBER_INGOT], id, 1);
+  }));
+  /** The share of a creature's blow that worn armour soaks up (0 .. 0.8). */
+  function armorReduction(armor) {
+    let pts = 0;
+    for (const s of armor || []) { const d = s ? Items.get(s.id) : null; if (d && d.kind === 'armor') pts += d.points; }
+    return Math.min(0.8, pts * 0.04);
+  }
+
+  // ---- everything else: storage, furniture, light, farming, cloth, books, food, metals, archery and more
+  const P = OM.P, PL = (p) => 100 + p;
+  shaped(['PPP', 'P P', 'PPP'], { P: G.planks }, B.CHEST, 1);
+  shaped(['PP', 'PP', 'PP'], { P: G.planks }, B.DOOR, 3);
+  shaped(['WWW', 'PPP'], { W: G.wool, P: G.planks }, B.BED, 1);
+  shaped(['PPP', 'BBB', 'PPP'], { P: G.planks, B: I.BOOK }, B.BOOKSHELF, 1);
+  shaped(['RRR'], { R: PL(P.REED) }, I.PAPER, 3);
+  shapeless([I.PAPER, I.PAPER, I.PAPER, I.HIDE], I.BOOK, 1);
+  shaped(['SS', 'SS'], { S: I.STRING }, B.WOOL_WHITE, 1);
+  shapeless([B.WOOL_WHITE, PL(P.POPPY)], B.WOOL_RED, 1);
+  shapeless([B.WOOL_WHITE, [PL(P.CORNFLOWER), PL(P.BLUEBELL)]], B.WOOL_BLUE, 1);
+  shapeless([B.WOOL_WHITE, [PL(P.DANDELION), PL(P.BUTTERCUP)]], B.WOOL_YELLOW, 1);
+  shapeless([B.WOOL_WHITE, PL(P.FERN)], B.WOOL_GREEN, 1);
+  shapeless([B.WOOL_WHITE, I.COAL], B.WOOL_BLACK, 1);
+  shapeless([[B.WOOL_RED, B.WOOL_BLUE, B.WOOL_YELLOW, B.WOOL_GREEN, B.WOOL_BLACK], I.BONE_DUST], B.WOOL_WHITE, 1);
+  shaped(['GGG', 'GGG', 'GGG'], { G: I.GRAIN }, B.HAY_BALE, 1);
+  shapeless([B.HAY_BALE], I.GRAIN, 9);
+  shaped(['GGG'], { G: I.GRAIN }, I.BREAD, 1);
+  shapeless([B.PUMPKIN, I.GRAIN, I.GRAIN], I.PUMPKIN_PIE, 1);
+  shaped(['MMM', 'MMM', 'MMM'], { M: I.MELON_SLICE }, B.MELON, 1);
+  shaped(['GGG', 'GAG', 'GGG'], { G: I.GOLD_INGOT, A: I.APPLE }, I.GILDED_APPLE, 1);
+  shapeless([I.BONE], I.BONE_DUST, 3);
+  shaped([' G ', 'GCG', ' G '], { G: B.GLASS, C: I.COAL }, B.GLOWLAMP, 1);
+  shaped(['S S', 'SSS', 'S S'], { S: I.STICK }, B.SCAFFOLD, 4);
+  shaped(['PSP', 'SPS', 'PSP'], { P: I.BLAST_POWDER, S: B.SAND }, B.BLAST_KEG, 1);
+  shaped([' ST', 'S T', ' ST'], { S: I.STICK, T: I.STRING }, I.BOW, 1);
+  shaped(['F', 'S', 'E'], { F: I.FLINT, S: I.STICK, E: I.FEATHER }, I.ARROW, 4);
+  shaped(['SS', 'SS'], { S: B.SAND }, B.SANDSTONE, 1);
+  shaped(['DD', 'DD'], { D: B.DUSKSTONE }, B.DUSK_BRICKS, 4);
+  shapeless([B.COBBLE, PL(P.FERN)], B.MOSSY_COBBLE, 1);
+  shapeless([B.STONE_BRICKS, PL(P.FERN)], B.MOSSY_STONE_BRICKS, 1);
+  for (const [unit, block] of [[I.IRON_INGOT, B.IRON_BLOCK], [I.GOLD_INGOT, B.GOLD_BLOCK], [I.DIAMOND, B.DIAMOND_BLOCK], [I.COAL, B.COAL_BLOCK], [I.JADE, B.JADE_BLOCK]]) {
+    shaped(['MMM', 'MMM', 'MMM'], { M: unit }, block, 1);
+    shapeless([block], unit, 9);
+  }
+  shaped(['NNN', 'NNN', 'NNN'], { N: I.GOLD_NUGGET }, I.GOLD_INGOT, 1);
+  shapeless([I.GOLD_INGOT], I.GOLD_NUGGET, 9);
 
   function shapedMatches(r, cells, x0, y0, w, h, mirror) {
     for (let y = 0; y < h; y++) {
@@ -154,8 +264,10 @@
   }
 
   // ----------------------------------------------------------------- smelting
-  const SMELT = new Map([[I.RAW_IRON, I.IRON_INGOT], [I.EMBER_SCRAP, I.EMBER_INGOT], [B.COBBLE, B.STONE], [B.MOSSY_COBBLE, B.STONE], [B.SAND, B.GLASS], [B.CLAY, B.BRICKS]]);
-  const FUEL = new Map([[I.COAL, 80], [B.OAK_LOG, 15], [B.BIRCH_LOG, 15], [B.SPRUCE_LOG, 15], [B.PLANKS, 15], [B.BIRCH_PLANKS, 15], [B.CRAFTING_TABLE, 15], [I.STICK, 5]]);
+  const SMELT = new Map([[I.RAW_IRON, I.IRON_INGOT], [I.EMBER_SCRAP, I.EMBER_INGOT], [B.COBBLE, B.STONE], [B.MOSSY_COBBLE, B.STONE], [B.SAND, B.GLASS], [B.CLAY, B.BRICKS],
+    [I.RAW_GOLD, I.GOLD_INGOT], [I.RAW_MEAT, I.COOKED_MEAT], [B.STONE, B.SMOOTH_STONE]]);
+  const FUEL = new Map([[I.COAL, 80], [B.COAL_BLOCK, 720], [B.OAK_LOG, 15], [B.BIRCH_LOG, 15], [B.SPRUCE_LOG, 15], [B.PLANKS, 15], [B.BIRCH_PLANKS, 15],
+    [B.SPRUCE_PLANKS, 15], [B.CRAFTING_TABLE, 15], [B.CHEST, 15], [B.BOOKSHELF, 15], [B.SCAFFOLD, 5], [I.STICK, 5], [B.HAY_BALE, 10], [I.BOW, 15]]);
   const SMELT_SECONDS = 8;
 
   /** One furnace: slots[0] input, slots[1] fuel, slots[2] output. burn = seconds of fire left. */
@@ -213,6 +325,7 @@
     }
   };
 
-  OM.Crafting = { recipes, find, mining, dropFor, weaponDamage, TIERS, KINDS, toolId, GROUP: G, SMELT, FUEL, SMELT_SECONDS, Furnace };
+  OM.Crafting = { recipes, find, mining, dropFor, dropsOf, weaponDamage, TIERS, KINDS, toolId, GROUP: G, SMELT, FUEL, SMELT_SECONDS, Furnace,
+    ARMOR_TIERS, armorId, armorReduction, HOE0 };
   OM.Furnaces = Furnaces;
 })();

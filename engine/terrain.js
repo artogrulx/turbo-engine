@@ -1,7 +1,8 @@
 /* Open Meadow — engine/terrain.js
  * Deterministic world generator: rolling meadows, hills with ridges, river
  * valleys, lakes, beaches, forests, voxel trees with branches, bushes,
- * boulders, ore veins, hillside springs and procedural plant scattering.
+ * boulders, ore veins (coal, iron, gold, jade, diamond), hillside springs, procedural plant scattering, pumpkin and
+ * melon patches, villages (houses, farms, a well), buried dungeons, sealed vaults and lava lakes.
  * A chunk can be regenerated at any time and comes out identical; player
  * edits are re-applied on top by world.js. */
 (function () {
@@ -13,6 +14,8 @@
 
   const WATER_SOURCE = 16 | 8;
   const FORCE = 256; // stamp flag: may replace terrain (used by boulders)
+  const WATER_MARK = 512; // stamp flag: an empty cell holding a water source (village wells and farm channels)
+  const DUNGEON_CELL = 72, DUNGEON_CHANCE = 0.45;   // buried treasure rooms
   const TREE_CELL = 5, BUSH_CELL = 7, ROCK_CELL = 11, SPRING_CELL = 48;
   const VILLAGE_CELL = 176, VILLAGE_CHANCE = 0.55;   // a village candidate per 176x176 blocks
   const VAULT_CELL = 512;                    // one sealed vault (the way to the Void Isle) per 512x512 blocks
@@ -128,6 +131,7 @@
       this.lavaCache = new Map();
       this.vaultCache = new Map();
       this.villageCache = new Map();
+      this.dungeonCache = new Map();
       this.hm = new Int16Array(18 * 18);
       this.riv = new Float32Array(18 * 18);
       this.fr = new Float32Array(18 * 18);
@@ -217,6 +221,8 @@
       }
       if (y < 64 && N.hash3(x >> 1, y >> 1, z >> 1, s + 301) < 0.018 && N.hash3(x, y, z, s + 302) < 0.65) return B.COAL_ORE;
       if (y < 22 && N.hash3(x >> 1, y >> 1, z >> 1, s + 305) < 0.0045 && N.hash3(x, y, z, s + 306) < 0.6) return B.DIAMOND_ORE;   // rare, deep
+      if (y < 32 && N.hash3(x >> 1, y >> 1, z >> 1, s + 311) < 0.0055 && N.hash3(x, y, z, s + 312) < 0.6) return B.GOLD_ORE;      // deeper than iron
+      if (y > 52 && N.hash3(x, y, z, s + 313) < 0.0016) return B.JADE_ORE;                                                          // single crystals in the hills
       if (y < 44 && N.hash3(x >> 1, y >> 1, z >> 1, s + 303) < 0.009 && N.hash3(x, y, z, s + 304) < 0.6) return B.IRON_ORE;
       return B.STONE;
     }
@@ -275,35 +281,44 @@
         if (ok) {
           const out = [], put = (x, y, z, id) => out.push(x, y, z, id | FORCE);
           const rng = N.mulberry32(N.hashInt(gx, 17, gz, s + 954));
-          // plaza with a lantern post
+          const plants = [], water = (x, y, z) => out.push(x, y, z, WATER_MARK | FORCE);
+          // the plaza, with a roofed well in the middle and glowlamp posts round its edge
           for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) {
             if (dx * dx + dz * dz > 18) continue;
             for (let y = h + 1; y <= h + 8; y++) put(cx + dx, y, cz + dz, 0);
             put(cx + dx, h, cz + dz, (dx + dz) % 2 === 0 ? B.COBBLE : B.GRAVEL);
           }
-          for (let y = h + 1; y <= h + 3; y++) put(cx, y, cz, B.COBBLE);
-          put(cx, h + 4, cz, B.EMBERSTONE);
+          for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+            if (dx || dz) { put(cx + dx, h, cz + dz, B.COBBLE); put(cx + dx, h + 1, cz + dz, B.COBBLE); }
+            else { for (let y = h - 3; y <= h; y++) water(cx, y, cz); put(cx, h - 4, cz, B.COBBLE); }
+            if (dx && dz) { put(cx + dx, h + 2, cz + dz, B.OAK_LOG); put(cx + dx, h + 3, cz + dz, B.OAK_LOG); }
+            put(cx + dx, h + 4, cz + dz, B.PLANKS);
+          }
+          for (const [dx, dz] of [[4, 0], [-4, 0], [0, 4], [0, -4]]) { put(cx + dx, h + 1, cz + dz, B.COBBLE); put(cx + dx, h + 2, cz + dz, B.OAK_LOG); put(cx + dx, h + 3, cz + dz, B.GLOWLAMP); }
           const n = 4 + Math.floor(rng() * 4), houses = [];
+          const level = (x0, z0, hw, hd) => {                                                            // level a site and clear the air above it
+            for (let dz = -hd - 1; dz <= hd + 1; dz++) for (let dx = -hw - 1; dx <= hw + 1; dx++) {
+              const x = x0 + dx, z = z0 + dz, g = Math.floor(this.sample(x, z).h);
+              for (let y = Math.min(g, h) - 1; y < h; y++) put(x, y, z, B.COBBLE);
+              for (let y = h + 1; y <= Math.max(g, h) + 9; y++) put(x, y, z, 0);
+            }
+          };
           for (let i = 0; i < n; i++) {
             const ang = (i / n) * Math.PI * 2 + rng() * 0.5, rad = 13 + rng() * 6;
             const w = 5 + 2 * Math.floor(rng() * 2), d = 5 + 2 * Math.floor(rng() * 2);
             const hx = Math.round(cx + Math.cos(ang) * rad), hz = Math.round(cz + Math.sin(ang) * rad), hw = (w - 1) / 2, hd = (d - 1) / 2;
             if (houses.some((o) => Math.abs(o.x - hx) < 10 && Math.abs(o.z - hz) < 10)) continue;
-            houses.push({ x: hx, z: hz });
+            houses.push({ x: hx, z: hz, hw, hd, ang });
             const toX = Math.abs(cx - hx) > Math.abs(cz - hz), sx = Math.sign(cx - hx) || 1, sz = Math.sign(cz - hz) || 1;
             const door = toX ? [hx + sx * hw, hz] : [hx, hz + sz * hd];
-            for (let dz = -hd - 1; dz <= hd + 1; dz++) for (let dx = -hw - 1; dx <= hw + 1; dx++) {        // level the site and clear the air above it
-              const x = hx + dx, z = hz + dz, g = Math.floor(this.sample(x, z).h);
-              for (let y = Math.min(g, h) - 1; y < h; y++) put(x, y, z, B.COBBLE);
-              for (let y = h + 1; y <= Math.max(g, h) + 9; y++) put(x, y, z, 0);
-            }
+            level(hx, hz, hw, hd);
             for (let dz = -hd; dz <= hd; dz++) for (let dx = -hw; dx <= hw; dx++) {
               const x = hx + dx, z = hz + dz, edge = Math.abs(dx) === hw || Math.abs(dz) === hd, corner = Math.abs(dx) === hw && Math.abs(dz) === hd;
               put(x, h, z, B.PLANKS);
               for (let y = h + 1; y <= h + 3; y++) {
                 if (!edge) continue;
                 if (corner) put(x, y, z, B.OAK_LOG);
-                else if (x === door[0] && z === door[1] && y <= h + 2) continue;                         // the doorway stays open
+                else if (x === door[0] && z === door[1] && y <= h + 2) put(x, y, z, B.DOOR);              // a two-block door
                 else if (y === h + 2 && ((Math.abs(dx) === 0 && Math.abs(dz) === hd) || (Math.abs(dz) === 0 && Math.abs(dx) === hw))) put(x, y, z, B.GLASS);
                 else put(x, y, z, B.PLANKS);
               }
@@ -313,17 +328,40 @@
               if (rw < 0 || rd < 0) break;
               for (let dz = -rd; dz <= rd; dz++) for (let dx = -rw; dx <= rw; dx++) put(hx + dx, h + 4 + k, hz + dz, k === 0 && (Math.abs(dx) === rw || Math.abs(dz) === rd) ? B.OAK_LOG : B.PLANKS);
             }
-            if (rng() < 0.55) put(hx - hw + 1, h + 1, hz - hd + 1, B.CRAFTING_TABLE);
-            if (rng() < 0.4) put(hx + hw - 1, h + 1, hz - hd + 1, B.FURNACE);
+            put(hx, h + 3, hz, B.GLOWLAMP);                                                              // a lamp under the roof
+            // furniture in the corners away from the door: a bed, then a crafting table, furnace or chest
+            const corners = [[-hw + 1, -hd + 1], [hw - 1, -hd + 1], [-hw + 1, hd - 1], [hw - 1, hd - 1]].filter(([dx, dz]) => Math.abs(hx + dx - door[0]) + Math.abs(hz + dz - door[1]) > 2);
+            const kit = [B.BED, rng() < 0.6 ? B.CRAFTING_TABLE : B.BOOKSHELF, rng() < 0.45 ? B.CHEST : B.FURNACE];
+            corners.slice(0, 3).forEach(([dx, dz], k) => put(hx + dx, h + 1, hz + dz, kit[k]));
             // a gravel path from the doorway to the plaza
-            let px = door[0], pz = door[1];
+            let px = door[0] + (toX ? sx : 0), pz = door[1] + (toX ? 0 : sz);
             for (let step = 0; step < 24 && Math.hypot(px - cx, pz - cz) > 4.5; step++) {
-              if (Math.abs(cx - px) > Math.abs(cz - pz)) px += Math.sign(cx - px); else pz += Math.sign(cz - pz);
               const g = Math.floor(this.sample(px, pz).h);
               if (Math.abs(g - h) <= 1) put(px, g, pz, B.GRAVEL);
+              if (Math.abs(cx - px) > Math.abs(cz - pz)) px += Math.sign(cx - px); else pz += Math.sign(cz - pz);
             }
           }
-          res = { x: cx, z: cz, h, r: 28, blocks: out, houses };
+          // farms in the gaps between houses: tilled rows of grain either side of a water channel, framed with logs
+          const sorted = houses.slice().sort((a, b) => a.ang - b.ang), farms = [];
+          for (let i = 0; i < sorted.length && farms.length < 3; i++) {
+            const a = sorted[i].ang, b = i + 1 < sorted.length ? sorted[i + 1].ang : sorted[0].ang + Math.PI * 2, mid = (a + b) / 2;
+            const fx = Math.round(cx + Math.cos(mid) * 16), fz = Math.round(cz + Math.sin(mid) * 16);
+            if (houses.some((o) => Math.abs(o.x - fx) < o.hw + 6 && Math.abs(o.z - fz) < o.hd + 5)) continue;
+            if (Math.abs(Math.floor(this.sample(fx, fz).h) - h) > 2) continue;
+            farms.push({ x: fx, z: fz });
+            level(fx, fz, 4, 3);
+            for (let dz = -3; dz <= 3; dz++) for (let dx = -4; dx <= 4; dx++) {
+              const x = fx + dx, z = fz + dz, rim = Math.abs(dx) === 4 || Math.abs(dz) === 3;
+              if (rim) { put(x, h, z, B.OAK_LOG); continue; }
+              if (dz === 0) { water(x, h, z); put(x, h - 1, z, B.DIRT); continue; }
+              put(x, h, z, B.FARMLAND);
+              const stage = Math.floor(rng() * 4);
+              plants.push(x, h + 1, z, (P.GRAIN_0 + stage) | ((Math.floor(rng() * 255)) << 8));
+            }
+            put(fx + 5, h + 1, fz, B.HAY_BALE); put(fx + 5, h + 1, fz + 1, B.HAY_BALE); put(fx + 5, h + 2, fz, B.HAY_BALE);
+            if (rng() < 0.6) put(fx - 5, h + 1, fz - 1, B.PUMPKIN);
+          }
+          res = { x: cx, z: cz, h, r: 28, blocks: out, houses, plants, farms };
         }
       }
       this.villageCache.set(key, res);
@@ -336,6 +374,33 @@
           if (v && Math.hypot(v.x - x, v.z - z) < range + v.r) return v;
         }
       return null;
+    }
+
+    /** A buried dungeon: a mossy cobblestone room with one or two treasure chests, somewhere under the hills. */
+    dungeon(gx, gz) {
+      const key = (gx + 5000) * 10007 + gz + 5000;
+      if (this.dungeonCache.has(key)) return this.dungeonCache.get(key);
+      if (this.dungeonCache.size > 600) this.dungeonCache.clear();
+      const s = this.seed;
+      let res = null;
+      if (N.hash2(gx, gz, s + 961) < DUNGEON_CHANCE) {
+        const x = gx * DUNGEON_CELL + 12 + Math.floor(N.hash2(gx, gz, s + 962) * (DUNGEON_CELL - 24));
+        const z = gz * DUNGEON_CELL + 12 + Math.floor(N.hash2(gx, gz, s + 963) * (DUNGEON_CELL - 24));
+        const top = this.heightAt(x, z), y = 10 + Math.floor(N.hash2(gx, gz, s + 964) * 18);
+        if (y + 9 < top) {
+          const out = [], put = (px, py, pz, id) => out.push(px, py, pz, id | FORCE);
+          for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) for (let dy = 0; dy <= 5; dy++) {
+            const wall = Math.abs(dx) === 4 || Math.abs(dz) === 4 || dy === 0 || dy === 5;
+            put(x + dx, y + dy, z + dz, wall ? (N.hash3(x + dx, y + dy, z + dz, s + 965) < 0.45 ? B.MOSSY_COBBLE : B.COBBLE) : 0);
+          }
+          put(x - 3, y + 1, z - 3, B.CHEST);
+          if (N.hash2(gx, gz, s + 966) < 0.5) put(x + 3, y + 1, z + 3, B.CHEST);
+          put(x, y + 4, z, B.GLOWLAMP);
+          res = { x, y, z, blocks: out };
+        }
+      }
+      this.dungeonCache.set(key, res);
+      return res;
     }
 
     /** The vault of a VAULT_CELL square: a buried brick room with a ring of eight gate frames (some already sealed) around a bare floor. */
@@ -438,7 +503,8 @@
         const lx = list[i] - x0, y = list[i + 1], lz = list[i + 2] - z0;
         if (lx < 0 || lx > 15 || lz < 0 || lz > 15 || y < 1 || y >= CY) continue;
         const idx = lx + lz * 16 + y * 256, raw = list[i + 3], id = raw & 255, cur = blocks[idx];
-        if (raw & FORCE) { if (cur !== B.BEDROCK) { blocks[idx] = id; water[idx] = 0; } }
+        if (raw & WATER_MARK) { if (cur !== B.BEDROCK) { blocks[idx] = 0; water[idx] = WATER_SOURCE; } }
+        else if (raw & FORCE) { if (cur !== B.BEDROCK) { blocks[idx] = id; water[idx] = 0; } }
         else if (isLeaves(id)) { if (cur === 0 && !water[idx]) blocks[idx] = id; }
         else if (cur === 0 || isLeaves(cur)) { blocks[idx] = id; water[idx] = 0; }
       }
@@ -460,6 +526,13 @@
       for (let gz = wz0; gz <= wz1; gz++) for (let gx = wx0; gx <= wx1; gx++) {
         const v = this.village(gx, gz);
         if (v && v.x + 32 >= ch.x0 && v.x - 32 <= ch.x0 + 15 && v.z + 32 >= ch.z0 && v.z - 32 <= ch.z0 + 15) this.stamp(ch, v.blocks);
+      }
+      // buried dungeons
+      const dx0 = Math.floor((ch.x0 - 5) / DUNGEON_CELL), dx1 = Math.floor((ch.x0 + 20) / DUNGEON_CELL);
+      const dz0 = Math.floor((ch.z0 - 5) / DUNGEON_CELL), dz1 = Math.floor((ch.z0 + 20) / DUNGEON_CELL);
+      for (let gz = dz0; gz <= dz1; gz++) for (let gx = dx0; gx <= dx1; gx++) {
+        const d = this.dungeon(gx, gz);
+        if (d) this.stamp(ch, d.blocks);
       }
       // sealed vaults (deep underground, nothing grows over them)
       const vx0 = Math.floor((ch.x0 - 10) / VAULT_CELL), vx1 = Math.floor((ch.x0 + 15 + 10) / VAULT_CELL);
@@ -500,6 +573,10 @@
         const r = N.hash3(wx, h, wz, s + 500);
         const forest = fr[k], meadow = 1 - forest;
         let type = 0;
+        if (top === B.GRASS && r < 0.05 && N.hash2(wx >> 3, wz >> 3, s + 620) < 0.035) {            // a pumpkin or melon patch
+          ch.blocks[above] = forest > 0.4 ? B.MELON : B.PUMPKIN;
+          continue;
+        }
         if (top === B.GRASS) {
           const fp = fbm(this.nFlower, wx / 30, wz / 30, 2) + this.nFlower.noise2D(wx / 9, wz / 9) * 0.18;
           const flowerP = Math.min(0.62, 0.03 + Math.max(0, fp - 0.12) * 1.35) * (0.25 + 0.75 * meadow);
@@ -527,6 +604,22 @@
         }
         if (type) ch.plants.set(above, type | ((N.hashInt(wx, h, wz, s + 501) & 255) << 8));
       }
+      // village crops (stamped after the wild plants so they win)
+      const wx0 = Math.floor((ch.x0 - 32) / VILLAGE_CELL), wx1 = Math.floor((ch.x0 + 15 + 32) / VILLAGE_CELL);
+      const wz0 = Math.floor((ch.z0 - 32) / VILLAGE_CELL), wz1 = Math.floor((ch.z0 + 15 + 32) / VILLAGE_CELL);
+      for (let gz = wz0; gz <= wz1; gz++) for (let gx = wx0; gx <= wx1; gx++) {
+        const v = this.village(gx, gz);
+        if (!v || !v.plants) continue;
+        const L = v.plants;
+        for (let i = 0; i < L.length; i += 4) {
+          const lx = L[i] - ch.x0, lz = L[i + 2] - ch.z0, y = L[i + 1];
+          if (lx < 0 || lx > 15 || lz < 0 || lz > 15) continue;
+          const idx = lx + lz * 16 + y * 256;
+          if (blocks[idx] === 0 && blocks[idx - 256] === B.FARMLAND) ch.plants.set(idx, L[i + 3]);
+        }
+      }
+      // plants never survive inside a block or under water that a structure put there
+      for (const i of Array.from(ch.plants.keys())) if (blocks[i] !== 0 || water[i]) ch.plants.delete(i);
     }
 
     placeSprings(ch) {
@@ -581,7 +674,7 @@
         for (let y = 1; y <= h; y++) {
           const i = base + y * 256;
           if (blocks[i]) continue;
-          let id = y === h ? top : y > h - soil ? sub : B.STONE;
+          let id = y === h ? top : y > h - soil ? (sub === B.SAND && y < h - 1 ? B.SANDSTONE : sub) : B.STONE;
           if (id === B.STONE) id = this.ore(wx, y, wz);
           blocks[i] = id;
         }

@@ -234,7 +234,20 @@
     plantSupported(code, below) {
       const s = BL.SUPPORTS_PLANT[below];
       if (!s) return false;
-      return s === 1 || OM.Plants.defs[code & 255].sand;
+      const d = OM.Plants.defs[code & 255];
+      if (d && d.crop >= 0) return s === 3;                  // crops only grow on farmland
+      return s === 1 || s === 3 || (d && d.sand);
+    }
+    /** Changes a plant in place (a crop growing a stage) without dropping anything. */
+    setPlantCode(x, y, z, code) {
+      const c = this.chunkAt(x, z);
+      if (!c || !c.generated || y < 1 || y >= CY) return false;
+      const i = (x & 15) + ((z & 15) << 4) + (y << 8);
+      if (!c.plants.has(i)) return false;
+      c.plants.set(i, code);
+      this.recordPlant(c, i, code);
+      this.plantsChanged(c);
+      return true;
     }
     getPlant(x, y, z) {
       if (y < 1 || y >= CY) return 0;
@@ -268,6 +281,7 @@
       c.plants.set(i, code);
       this.recordPlant(c, i, code);
       this.plantsChanged(c);
+      if (OM.Crops && OM.Crops.world === this && OM.Crops.isCrop(code)) OM.Crops.add(x, y, z);
       return true;
     }
     plantsChanged(c) {
@@ -316,6 +330,7 @@
       c.generated = true;
       this.chunks.set(c.key, c);
       this.rebuildFlowers(c);
+      if (this.onChunkCreated) this.onChunkCreated(c);      // e.g. crops start growing (engine/survival.js)
       if (this.water) this.water.onChunkLoaded(c, this.edits.get(c.key), this.waterEdits.get(c.key));
       this.stats.generated++;
       return c;

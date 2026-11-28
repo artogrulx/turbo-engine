@@ -384,6 +384,199 @@
     for (let i = 0; i < 26; i++) t.set(t.r() * 32, t.r() * 32, [150, 146, 92]);
   }
 
+  // ----- the "everything" update: storage, farming, wool, light, doors, beds, metals and Ashlands variety -----
+  function pWool(t, base) {
+    const n = t.lattice(16), m = t.lattice(8);
+    t.each((x, y) => {
+      const curl = Math.sin((x + y * 0.5) * 1.3) * 0.5 + Math.sin((x * 0.6 - y) * 1.1) * 0.5;
+      return jit(t, mul(base, 0.86 + n(x, y) * 0.12 + m(x, y) * 0.06 + curl * 0.04), 0.05);
+    });
+  }
+  function pChestTop(t) {
+    pPlanks(t, [176, 124, 62]);
+    const rim = [92, 62, 30];
+    for (let i = 0; i < 32; i++) for (const k of [0, 1, 30, 31]) { t.set(i, k, rim); t.set(k, i, rim); }
+  }
+  function pChestSide(t) {
+    pPlanks(t, [170, 118, 58]);
+    const rim = [92, 62, 30];
+    for (let i = 0; i < 32; i++) for (const k of [0, 1, 30, 31]) { t.set(i, k, rim); t.set(k, i, rim); }
+    for (let x = 2; x < 30; x++) { t.set(x, 12, rim); t.set(x, 13, mul(rim, 1.2)); }                // the lid's seam
+    for (let y = 9; y < 18; y++) for (let x = 13; x < 19; x++) t.set(x, y, y === 9 || x === 13 || x === 18 ? [120, 120, 128] : [206, 208, 216]);   // latch
+    t.set(15, 14, [60, 60, 66]); t.set(16, 14, [60, 60, 66]);
+  }
+  function pBookshelf(t) {
+    pPlanks(t, [164, 128, 76]);
+    const cols = [[150, 40, 36], [48, 76, 150], [60, 120, 56], [170, 140, 60], [110, 60, 120], [140, 90, 50]];
+    for (const row of [2, 18]) {
+      for (let x = 1; x < 31; x++) for (let y = row; y < row + 12; y++) t.set(x, y, [46, 32, 22]);
+      let x = 2;
+      while (x < 30) {
+        const w = 2 + Math.floor(t.r() * 2), h = 8 + Math.floor(t.r() * 4), c = cols[Math.floor(t.r() * cols.length)];
+        for (let k = 0; k < w && x + k < 30; k++) for (let y = row + 12 - h; y < row + 12; y++) t.set(x + k, y, mul(c, k === 0 ? 1.15 : 0.95 + (y % 3) * 0.03));
+        x += w + (t.r() < 0.2 ? 1 : 0);
+      }
+    }
+  }
+  function pHay(t, top) {
+    const n = t.lattice(8);
+    t.each((x, y) => {
+      if (top) { const d = Math.hypot(x - 15.5, y - 15.5); return jit(t, mul([200, 166, 52], 0.8 + ((d * 1.3) % 2 < 1 ? 0.2 : 0) + n(x, y) * 0.1), 0.08); }
+      const band = y >= 6 && y <= 8 || y >= 23 && y <= 25;
+      return band ? jit(t, [150, 84, 40], 0.08) : jit(t, mul([206, 172, 56], 0.82 + ((x * 7 + Math.floor(y / 3)) % 5) * 0.05 + n(x, y) * 0.1), 0.06);
+    });
+  }
+  function pGourd(t, base, rib, topMode, stemC) {
+    const n = t.lattice(8);
+    t.each((x, y) => {
+      if (topMode) {
+        const d = Math.hypot(x - 15.5, y - 15.5);
+        if (d < 2.5) return stemC;
+        return jit(t, mul(base, 0.86 + n(x, y) * 0.12 + (Math.floor((Math.atan2(y - 15.5, x - 15.5) + Math.PI) * 2.5) % 2 ? 0.06 : 0)), 0.05);
+      }
+      const r = x % 8;
+      return jit(t, mul(r === 0 ? rib : base, 0.88 + n(x, y) * 0.14), 0.05);
+    });
+  }
+  function pGlowlamp(t) {
+    const n = t.lattice(6);
+    t.each((x, y) => {
+      const frame = x < 3 || y < 3 || x > 28 || y > 28 || x === 15 || x === 16 || y === 15 || y === 16;
+      if (frame) return jit(t, [70, 62, 54], 0.1);
+      return jit(t, mix([255, 196, 90], [255, 246, 190], n(x, y)), 0.05);
+    });
+  }
+  function pScaffold(t) {
+    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+      const post = x < 3 || x > 28 || y < 3 || y > 28;
+      const brace = Math.abs(x - y) < 2;
+      const c = mul([196, 164, 92], 0.85 + ((x + y * 3) % 7) * 0.025);
+      t.set(x, y, post ? c : mul(c, 0.86), post || brace ? 255 : 0);
+    }
+  }
+  function pKeg(t, top) {
+    const n = t.lattice(8);
+    t.each((x, y) => {
+      if (top) { const d = Math.hypot(x - 15.5, y - 15.5); if (d < 4) return [40, 34, 30]; if (d < 5) return [226, 216, 190]; return jit(t, mul([150, 108, 62], 0.85 + n(x, y) * 0.15), 0.06); }
+      if (y < 3 || y > 28 || (y >= 13 && y <= 18)) return y >= 13 && y <= 18 ? jit(t, [236, 228, 206], 0.04) : jit(t, [96, 96, 104], 0.08);
+      return jit(t, mul([186, 58, 42], 0.84 + ((x % 6) === 0 ? -0.15 : 0) + n(x, y) * 0.14), 0.05);
+    });
+    if (!top) for (let x = 6; x < 26; x += 4) for (let y = 14; y < 18; y++) t.set(x, y, [40, 34, 30]);
+  }
+  function pFarmland(t) {
+    const n = t.lattice(8);
+    t.each((x, y) => {
+      const furrow = y % 8 < 2;
+      return jit(t, mul(furrow ? [62, 42, 28] : [96, 66, 44], 0.86 + n(x, y) * 0.2), 0.1);
+    });
+  }
+  function pMetalBlock(t, base, hi) {
+    const n = t.lattice(8);
+    t.each((x, y) => {
+      if (x === 0 || y === 0) return mul(hi, 1.05);
+      if (x === 31 || y === 31) return mul(base, 0.7);
+      return jit(t, mix(base, hi, (n(x, y) * 0.5 + (x + y < 20 ? 0.3 : 0))), 0.04);
+    });
+    for (let i = 0; i < 6; i++) { const y = 3 + Math.floor(t.r() * 26), x0 = 3 + Math.floor(t.r() * 18); for (let k = 0; k < 6; k++) t.set(x0 + k, y, mul(hi, 1.08)); }
+  }
+  function pGemBlock(t, base, hi) {
+    pMetalBlock(t, base, hi);
+    for (let y = 4; y < 28; y += 8) for (let x = 4; x < 28; x += 8) { t.set(x, y, [255, 255, 255]); t.set(x + 1, y + 1, hi); }
+  }
+  function pSandstone(t, top) {
+    const n = t.lattice(8);
+    t.each((x, y) => {
+      if (!top && (y === 8 || y === 9 || y === 26)) return jit(t, [186, 168, 116], 0.04);
+      return jit(t, mul([222, 206, 154], 0.9 + n(x, y) * 0.1 + (top ? 0 : (y < 8 ? 0.04 : 0))), 0.035);
+    });
+  }
+  function pDoor(t, open) {
+    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+      const frame = x < 3 || x > 28 || y < 3 || y > 28;
+      const window = !open && y > 5 && y < 14 && x > 6 && x < 25 && !(x === 15 || x === 16);
+      const c = mul([152, 112, 64], 0.85 + ((y >> 2) % 3) * 0.05 + (x % 7 === 0 ? -0.1 : 0));
+      if (open) t.set(x, y, frame ? mul(c, 0.9) : c, frame ? 255 : 0);
+      else t.set(x, y, window ? [210, 230, 240] : c, window ? 0 : 255);
+    }
+    if (!open) { t.set(24, 18, [210, 200, 120]); t.set(25, 18, [160, 150, 80]); t.set(24, 19, [160, 150, 80]); }
+  }
+  function pBed(t, top) {
+    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+      if (top) {
+        const pillow = y < 10 && x > 3 && x < 28;
+        t.set(x, y, pillow ? jit(t, [238, 236, 230], 0.04) : jit(t, mul([178, 44, 44], 0.9 + ((x + y) % 4) * 0.03), 0.05));
+      } else {
+        const frame = y > 20;
+        t.set(x, y, frame ? jit(t, [146, 108, 62], 0.06) : y > 14 ? jit(t, [236, 234, 226], 0.04) : jit(t, [178, 44, 44], 0.06));
+      }
+    }
+  }
+  function pDuskstone(t) {
+    const n = t.lattice(8), m = t.lattice(16);
+    t.each((x, y) => jit(t, mix([30, 28, 34], [70, 64, 76], n(x, y) * 0.6 + m(x, y) * 0.4), 0.08));
+    for (let i = 0; i < 10; i++) t.set(t.r() * 32, t.r() * 32, [96, 90, 104]);
+  }
+  function pDuskBricks(t) {
+    const n = t.lattice(8);
+    t.each((x, y) => {
+      const row = Math.floor(y / 8), off = (row % 2) * 8;
+      if (y % 8 === 7 || (x + off) % 16 === 15) return jit(t, [20, 18, 22], 0.08);
+      return jit(t, mul([62, 56, 68], 0.84 + n(x, y) * 0.2), 0.06);
+    });
+  }
+  function pGildedDusk(t) {
+    pDuskstone(t);
+    for (let i = 0; i < 9; i++) {
+      const cx = t.r() * 32, cy = t.r() * 32;
+      for (let k = 0; k < 4; k++) t.disc(cx + t.r() * 3 - 1.5, cy + t.r() * 3 - 1.5, 0.8 + t.r() * 0.7, k % 2 ? [250, 210, 70] : [200, 150, 40]);
+    }
+  }
+  function pCinderSand(t) {
+    const n = t.lattice(8);
+    t.each((x, y) => jit(t, mix([60, 44, 38], [112, 86, 70], n(x, y)), 0.14));
+    for (let i = 0; i < 5; i++) {                             // faint faces in the sand
+      const cx = 4 + t.r() * 24, cy = 4 + t.r() * 24;
+      t.set(cx, cy, [40, 28, 24]); t.set(cx + 3, cy, [40, 28, 24]); t.set(cx + 1, cy + 3, [40, 28, 24]); t.set(cx + 2, cy + 3, [40, 28, 24]);
+    }
+  }
+  function pSearing(t) {
+    const n = t.lattice(6);
+    t.each((x, y) => {
+      const v = n(x, y), crack = Math.abs(Math.sin(x * 0.7 + Math.sin(y * 0.4) * 2)) < 0.12 || Math.abs(Math.sin(y * 0.8 + x * 0.2)) < 0.1;
+      return crack ? jit(t, mix([255, 140, 40], [255, 220, 110], v), 0.05) : jit(t, mix([84, 34, 24], [140, 62, 34], v), 0.08);
+    });
+  }
+  function pEmberStem(t, top) {
+    if (top) { pRings(t, [140, 46, 58], [176, 70, 80], [90, 24, 36]); return; }
+    const n = t.lattice(8);
+    t.each((x, y) => jit(t, mul((x % 6) < 2 ? [98, 28, 42] : [138, 44, 58], 0.86 + n(x, y) * 0.2), 0.06));
+    for (let i = 0; i < 10; i++) t.set(t.r() * 32, t.r() * 32, [255, 140, 60]);
+  }
+  function pEmberCap(t) {
+    const n = t.lattice(8), m = t.lattice(4);
+    t.each((x, y) => jit(t, mix([170, 34, 30], [236, 88, 48], n(x, y) * 0.7 + m(x, y) * 0.3), 0.08));
+    for (let i = 0; i < 14; i++) t.disc(t.r() * 32, t.r() * 32, 1, [255, 190, 90]);
+  }
+  function pJadeOre(t) {
+    pStone(t);
+    for (let i = 0; i < 5; i++) {
+      const cx = 3 + Math.floor(t.r() * 26), cy = 3 + Math.floor(t.r() * 26);
+      for (const [dx, dy] of [[0, 1], [1, 0], [1, 1], [1, 2], [2, 1]]) t.set(cx + dx, cy + dy, dx === 1 && dy === 1 ? [190, 255, 210] : [40, 170, 90]);
+    }
+  }
+  function pMossyStoneBricks(t) {
+    pStoneBricks(t);
+    const m = t.lattice(8);
+    t.each((x, y) => { const c = t.get(x, y), v = m(x, y); return v > 0.58 ? mix([c[0], c[1], c[2]], jit(t, [74, 112, 50], 0.15), 0.75) : [c[0], c[1], c[2]]; });
+  }
+  function pSmoothStone(t) {
+    const n = t.lattice(8);
+    t.each((x, y) => {
+      if (x === 0 || y === 0 || x === 31 || y === 31) return [118, 118, 120];
+      return jit(t, mul([164, 164, 166], 0.94 + n(x, y) * 0.08), 0.03);
+    });
+  }
+
   const PAINTERS = {
     grass_top: pGrassTop, grass_side: pGrassSide, dirt: pDirt, stone: pStone, sand: pSand, gravel: pGravel, clay: pClay,
     oak_log: (t) => pBark(t, [82, 62, 38], [120, 94, 60], 5),
@@ -415,7 +608,24 @@
     lava: pLava, obsidian: pObsidian,
     ashstone: pAshstone, ash_ore: pAshOre, emberstone: pEmberstone, cinderbrick: pCinderBrick, portal: pPortal,
     gate_top: (t) => pGateTop(t, false), gate_eye_top: (t) => pGateTop(t, true), gate_side: pGateSide,
-    void_gate: pVoidGate, voidstone: pVoidstone
+    void_gate: pVoidGate, voidstone: pVoidstone,
+    chest_top: pChestTop, chest_side: pChestSide, bookshelf: pBookshelf,
+    wool_white: (t) => pWool(t, [236, 236, 230]), wool_red: (t) => pWool(t, [178, 46, 40]), wool_blue: (t) => pWool(t, [54, 72, 170]),
+    wool_yellow: (t) => pWool(t, [242, 198, 44]), wool_green: (t) => pWool(t, [86, 124, 42]), wool_black: (t) => pWool(t, [38, 36, 42]),
+    hay_top: (t) => pHay(t, true), hay_side: (t) => pHay(t, false),
+    pumpkin_top: (t) => pGourd(t, [214, 118, 28], [176, 88, 18], true, [90, 120, 40]), pumpkin_side: (t) => pGourd(t, [220, 124, 30], [176, 88, 18], false),
+    melon_top: (t) => pGourd(t, [110, 160, 44], [70, 120, 30], true, [90, 110, 40]), melon_side: (t) => pGourd(t, [104, 156, 42], [196, 214, 120], false),
+    glowlamp: pGlowlamp, scaffold: pScaffold, keg_top: (t) => pKeg(t, true), keg_side: (t) => pKeg(t, false), farmland: pFarmland,
+    gold_ore: (t) => pOre(t, [[250, 214, 70], [214, 168, 40], [255, 240, 140]]),
+    gold_block: (t) => pMetalBlock(t, [226, 174, 36], [255, 236, 110]), iron_block: (t) => pMetalBlock(t, [196, 198, 206], [240, 242, 246]),
+    diamond_block: (t) => pGemBlock(t, [70, 200, 206], [170, 252, 252]), coal_block: (t) => pMetalBlock(t, [24, 24, 28], [62, 62, 70]),
+    jade_ore: pJadeOre, jade_block: (t) => pGemBlock(t, [36, 160, 90], [140, 240, 170]),
+    sandstone_top: (t) => pSandstone(t, true), sandstone_side: (t) => pSandstone(t, false),
+    door: (t) => pDoor(t, false), door_open: (t) => pDoor(t, true), bed_top: (t) => pBed(t, true), bed_side: (t) => pBed(t, false),
+    spruce_planks: (t) => pPlanks(t, [116, 86, 52]), mossy_stone_bricks: pMossyStoneBricks, smooth_stone: pSmoothStone,
+    duskstone: pDuskstone, dusk_bricks: pDuskBricks, gilded_dusk: pGildedDusk, cinder_sand: pCinderSand, searing_rock: pSearing,
+    ember_stem: (t) => pEmberStem(t, false), ember_stem_top: (t) => pEmberStem(t, true), ember_cap: pEmberCap,
+    ember_planks: (t) => pPlanks(t, [132, 52, 64])
   };
 
   function buildBlockAtlas() {
@@ -605,12 +815,27 @@
       ctx.fillStyle = css([200, 36, 32]); ctx.beginPath(); ctx.ellipse(32, 40, 20, 14, 0, Math.PI, 0); ctx.fill();
       for (const [x, y] of [[24, 33], [34, 30], [42, 36], [30, 37]]) ellipseAt(ctx, x, y, 2.6, 2, 0, [246, 240, 230]);
     },
+    p_grain0(ctx, rng) { grain(ctx, rng, 0); },
+    p_grain1(ctx, rng) { grain(ctx, rng, 1); },
+    p_grain2(ctx, rng) { grain(ctx, rng, 2); },
+    p_grain3(ctx, rng) { grain(ctx, rng, 3); },
     p_mushroom_brown(ctx) {
       ellipseAt(ctx, 32, 50, 4.6, 14, 0, [226, 214, 194]);
       ctx.fillStyle = css([146, 106, 72]); ctx.beginPath(); ctx.ellipse(32, 41, 18, 10, 0, Math.PI, 0); ctx.fill();
       ellipseAt(ctx, 32, 41, 18, 2.5, 0, [120, 86, 58]);
     }
   };
+  /** Grain through its four stages: green shoots, taller blades, heads forming, golden ripe ears. */
+  function grain(ctx, rng, stage) {
+    const n = 7 + stage * 2;
+    for (let i = 0; i < n; i++) {
+      const x = 6 + (i / (n - 1)) * 52 + (rng() - 0.5) * 4, h = 40 + rng() * 22, top = 64 - h;
+      const green = mix([70, 140, 50], [110, 170, 70], rng()), gold = mix([214, 172, 64], [240, 206, 100], rng());
+      const c = stage === 3 ? mix(gold, [170, 140, 60], rng() * 0.4) : stage === 2 ? mix(green, gold, 0.35) : green;
+      stem(ctx, x, 64, x + (rng() - 0.5) * 6, top, (rng() - 0.5) * 6, 2.2, c);
+      if (stage >= 2) for (let k = 0; k < 6; k++) ellipseAt(ctx, x + (k % 2 ? 1.7 : -1.7) + (rng() - 0.5), top + 2 + k * 2.6, 1.6, 2.6, k % 2 ? 0.5 : -0.5, stage === 3 ? mul(gold, 0.95 + rng() * 0.1) : mix(green, gold, 0.5));
+    }
+  }
   function tulip(ctx, rng, a, b) {
     flowerBase(ctx, rng, 20, [76, 136, 56]);
     ellipseAt(ctx, 27, 16, 6, 10, -0.25, a);
@@ -807,7 +1032,13 @@
       } else if (item.kind === 'tool') {
         const tier = OM.Crafting ? OM.Crafting.TIERS[item.tierIdx] : null;
         drawSprite(ctx, toolSprite(item.tool, tier ? tier.color : [180, 180, 180]));
-      } else if (item.kind === 'material' || item.kind === 'igniter' || item.kind === 'seeker') {
+      } else if (item.kind === 'hoe') {
+        const tier = OM.Crafting ? OM.Crafting.TIERS[item.tierIdx] : null;
+        drawSprite(ctx, toolSprite('hoe', tier ? tier.color : [180, 180, 180]));
+      } else if (item.kind === 'armor') {
+        const tier = OM.Crafting ? OM.Crafting.ARMOR_TIERS[item.tierIdx] : null;
+        drawSprite(ctx, armorSprite(item.slot, tier ? tier.color : [180, 180, 180]));
+      } else if (item.kind === 'material' || item.kind === 'igniter' || item.kind === 'seeker' || item.kind === 'food' || item.kind === 'seeds' || item.kind === 'bow') {
         drawSprite(ctx, materialSprite(item.kind === 'igniter' ? 'igniter' : item.material));
       } else {
         drawBucket(ctx, item.kind === 'water_bucket');
@@ -881,6 +1112,10 @@
           s.p(x, y, d < 7.2 ? lo : d > 8.1 ? hi : col);
         }
       }
+    } else if (kind === 'hoe') {
+      s.poly([[6, 2.4], [11.8, 2.2], [12.6, 4.6], [10.8, 5.2], [6.4, 4.6]], col);
+      s.line(7, 3, 11, 3, hi);
+      s.line(7, 4, 10, 4, lo);
     } else if (kind === 'axe') {
       s.poly([[5.2, 2.4], [10.5, 1.4], [12.5, 4.2], [11.8, 8.6], [9.6, 8.8], [9.2, 6.0], [6.4, 5.2]], col);
       s.line(5, 3, 10, 2, hi);
@@ -940,10 +1175,101 @@
       s.poly([[8, 6.4], [10.5, 2.6], [13.6, 4.4], [12, 7.4]], [78, 82, 96]);
       s.poly([[9.6, 5.8], [10.8, 3.8], [12.6, 4.8], [11.6, 6.6]], [150, 156, 172]);
       s.p(14, 2, [255, 190, 60]); s.p(13, 1, [255, 240, 140]); s.p(15, 3, [255, 150, 40]);
+    } else if (key === 'gold_ingot' || key === 'gold_nugget') {
+      if (key === 'gold_ingot') {
+        s.poly([[2, 8], [6, 4.6], [14, 4.6], [10, 8]], [255, 236, 120]);
+        s.poly([[2, 8], [10, 8], [10, 12.4], [2, 12.4]], [236, 184, 40]);
+        s.poly([[10, 8], [14, 4.6], [14, 9], [10, 12.4]], [190, 136, 24]);
+      } else {
+        s.poly([[5, 7], [8, 4.5], [11.5, 6], [11, 10.5], [7, 11.5], [4.5, 10]], [236, 184, 40]);
+        s.poly([[6, 7], [8, 5.5], [9.5, 6.5], [7.5, 8.5]], [255, 236, 120]);
+      }
+    } else if (key === 'raw_gold') {
+      s.poly([[3, 7], [5, 3.2], [10, 2.6], [13.2, 6], [12.6, 11.4], [8, 13.4], [4, 11.6]], [214, 166, 48]);
+      s.poly([[4, 7], [5.6, 4.2], [8.4, 3.8], [6.6, 7.2]], [255, 226, 110]);
+      s.poly([[8, 13], [12, 11], [12.4, 8], [9, 9.6]], [150, 104, 30]);
+    } else if (key === 'string') {
+      for (let i = 0; i < 12; i++) s.p(2 + i, 8 + Math.round(Math.sin(i * 0.9) * 3), [236, 236, 240]);
+      for (let i = 0; i < 8; i++) s.p(4 + i, 5 + Math.round(Math.cos(i * 1.1) * 2), [210, 210, 220]);
+    } else if (key === 'bone') {
+      s.line(4, 12, 11, 5, [240, 236, 220], [196, 190, 170]);
+      for (const [x, y] of [[3, 12], [4, 13], [11, 4], [12, 5]]) s.p(x, y, [250, 248, 236]);
+      s.p(2, 13, [250, 248, 236]); s.p(13, 3, [250, 248, 236]);
+    } else if (key === 'bone_dust' || key === 'blast_powder') {
+      const c = key === 'bone_dust' ? [244, 242, 232] : [96, 96, 104], d = key === 'bone_dust' ? [206, 202, 190] : [60, 60, 66];
+      s.poly([[2.5, 12], [5, 7], [8, 5], [11, 7], [13.5, 12]], c);
+      for (let i = 0; i < 8; i++) s.p(4 + ((i * 5) % 9), 9 + ((i * 3) % 3), d);
+    } else if (key === 'hide') {
+      s.poly([[3, 3], [7, 4], [10, 2.5], [13, 4], [12.5, 9], [13.5, 13], [9, 12], [6, 13.5], [2.5, 12.5], [3.5, 8]], [150, 98, 58]);
+      s.poly([[5, 5], [9, 5], [10, 9], [6, 10]], [176, 120, 74]);
+    } else if (key === 'feather') {
+      s.line(3, 13, 12, 3, [200, 200, 206]);
+      s.poly([[5, 9], [9, 3], [13, 2], [11.5, 6.5], [7, 11]], [246, 246, 250]);
+      s.line(5, 11, 11, 4, [214, 214, 222]);
+    } else if (key === 'paper' || key === 'book') {
+      if (key === 'paper') { s.poly([[3, 3], [12, 2], [13, 13], [4, 14]], [244, 242, 232]); s.line(5, 6, 10, 5, [196, 192, 180]); s.line(5, 9, 10, 8, [196, 192, 180]); }
+      else { s.poly([[3, 3], [12, 3], [12, 13], [3, 13]], [150, 52, 40]); s.poly([[4, 11], [12, 11], [12, 13], [4, 13]], [240, 236, 220]); s.line(4, 4, 4, 10, [110, 34, 26]); s.p(8, 6, [230, 196, 90]); }
+    } else if (key === 'grain' || key === 'seeds') {
+      if (key === 'seeds') for (const [x, y] of [[5, 6], [9, 5], [7, 9], [11, 9], [4, 11], [9, 12]]) { s.p(x, y, [120, 170, 70]); s.p(x + 1, y, [90, 130, 50]); }
+      else { s.line(4, 14, 10, 4, [180, 150, 70]); s.line(7, 14, 12, 5, [196, 164, 80]); for (let k = 0; k < 4; k++) { s.p(9 + (k % 2), 3 + k * 2, [236, 200, 96]); s.p(12 + (k % 2), 4 + k * 2, [236, 200, 96]); } }
+    } else if (key === 'jade') {
+      s.poly([[8, 1.5], [13, 6], [8, 14.5], [3, 6]], [50, 180, 100]);
+      s.poly([[8, 1.5], [13, 6], [8, 6]], [140, 240, 170]);
+      s.poly([[3, 6], [8, 6], [8, 14.5]], [30, 130, 70]);
+    } else if (key === 'jelly') {
+      s.poly([[4, 5], [12, 5], [13.5, 8], [12, 12.5], [4, 12.5], [2.5, 8]], [110, 190, 90]);
+      s.poly([[5, 6], [8, 6], [7, 8], [4.5, 8]], [200, 250, 180]);
+    } else if (key === 'arrow') {
+      s.line(3, 13, 12, 4, [168, 128, 72]);
+      s.poly([[10.5, 3], [14, 2], [13, 5.5]], [150, 150, 160]);
+      s.p(2, 12, [240, 240, 240]); s.p(3, 14, [240, 240, 240]); s.p(1, 13, [220, 220, 228]); s.p(2, 14, [220, 220, 228]);
+    } else if (key === 'bow') {
+      for (let a = -60; a <= 60; a += 6) { const r = a * Math.PI / 180; s.p(4 + Math.cos(r) * 8.5 - 1, 8 + Math.sin(r) * 8.5, [150, 104, 56]); s.p(4 + Math.cos(r) * 7.6 - 1, 8 + Math.sin(r) * 7.6, [118, 80, 42]); }
+      s.line(7, 1, 7, 15, [230, 230, 236]);
+    } else if (key === 'bread') {
+      s.poly([[2, 10], [4, 6], [9, 4.5], [13, 6], [14, 10], [12, 12], [4, 12]], [196, 136, 56]);
+      s.line(5, 7, 6, 9, [236, 196, 110]); s.line(8, 6, 9, 8, [236, 196, 110]); s.line(11, 7, 12, 9, [236, 196, 110]);
+    } else if (key === 'raw_meat' || key === 'cooked_meat') {
+      const c = key === 'raw_meat' ? [220, 96, 96] : [150, 84, 44], h = key === 'raw_meat' ? [246, 170, 160] : [196, 128, 70];
+      s.poly([[2.5, 9], [4, 4.5], [9, 3], [12.5, 5.5], [12, 10], [7, 12.5]], c);
+      s.poly([[4.5, 6], [8, 4.5], [9, 6.5], [6, 8]], h);
+      s.line(11, 10, 14, 13, [240, 236, 220]);
+    } else if (key === 'apple' || key === 'gilded_apple') {
+      const c = key === 'apple' ? [214, 40, 36] : [250, 206, 60], h = key === 'apple' ? [250, 130, 120] : [255, 246, 170];
+      s.poly([[3, 7], [5, 4.5], [8, 5.5], [11, 4.5], [13, 7], [12.5, 11.5], [9.5, 13.5], [6.5, 13.5], [3.5, 11.5]], c);
+      s.p(5, 7, h); s.p(6, 6, h);
+      s.line(8, 2, 8, 4, [96, 64, 30]); s.p(9, 2, [80, 150, 50]); s.p(10, 1, [80, 150, 50]);
+    } else if (key === 'melon_slice') {
+      s.poly([[2, 5], [14, 5], [8, 14]], [236, 70, 70]);
+      s.line(2, 5, 14, 5, [80, 150, 50]); s.line(2, 4, 14, 4, [60, 120, 40]);
+      for (const [x, y] of [[6, 7], [10, 7], [8, 10]]) s.p(x, y, [30, 24, 20]);
+    } else if (key === 'pumpkin_pie') {
+      s.poly([[2, 9], [8, 5.5], [14, 9], [8, 12.5]], [220, 140, 50]);
+      s.poly([[2, 9], [8, 12.5], [8, 14], [2, 10.5]], [180, 120, 60]);
+      s.poly([[8, 12.5], [14, 9], [14, 10.5], [8, 14]], [150, 98, 50]);
     } else {                                                                // flint
       s.poly([[4, 10.4], [6.6, 4], [10.4, 5.4], [12.6, 10.6], [8.6, 13.2]], [74, 78, 90]);
       s.poly([[6.6, 4.4], [9.8, 5.8], [8, 9], [5.6, 9.6]], [124, 130, 146]);
       s.poly([[8.6, 13], [12.4, 10.6], [10.4, 8], [8, 9.6]], [44, 46, 56]);
+    }
+    return s;
+  }
+  /** Armour pieces: 0 helmet, 1 chestplate, 2 leggings, 3 boots. */
+  function armorSprite(slot, col) {
+    const s = new Sprite(), hi = mix(col, [255, 255, 255], 0.35), lo = mul(col, 0.66);
+    if (slot === 0) {
+      s.poly([[2.5, 9], [3.5, 4.5], [7, 2.5], [9, 2.5], [12.5, 4.5], [13.5, 9], [13.5, 12], [11, 12], [11, 8.5], [5, 8.5], [5, 12], [2.5, 12]], col);
+      s.line(5, 4, 10, 3, hi); s.line(3, 11, 3, 9, lo); s.line(12, 11, 12, 9, lo);
+    } else if (slot === 1) {
+      s.poly([[1.5, 3], [5.5, 2], [7, 4], [9, 4], [10.5, 2], [14.5, 3], [14.5, 7.5], [12, 7.5], [12, 14], [4, 14], [4, 7.5], [1.5, 7.5]], col);
+      s.line(5, 6, 5, 12, hi); s.line(10, 6, 10, 12, lo); s.line(5, 13, 10, 13, lo);
+    } else if (slot === 2) {
+      s.poly([[3.5, 2], [12.5, 2], [13, 14], [9.5, 14], [8, 6.5], [6.5, 14], [3, 14]], col);
+      s.line(4, 3, 11, 3, hi); s.line(11, 6, 12, 13, lo); s.line(4, 6, 4, 13, hi);
+    } else {
+      s.poly([[2.5, 5], [6, 5], [6, 11], [7.5, 13], [2, 13]], col);
+      s.poly([[9.5, 5], [13, 5], [13.5, 13], [8, 13], [9.5, 11]], col);
+      s.line(3, 6, 5, 6, hi); s.line(10, 6, 12, 6, hi); s.line(2, 12, 7, 12, lo); s.line(8, 12, 13, 12, lo);
     }
     return s;
   }

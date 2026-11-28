@@ -1,6 +1,7 @@
 /* Open Meadow — engine/realms.js
  * The other worlds and the doors between them.
- *   EmberGen  – the Ashlands: a roofed cavern of ashstone with a lava sea, glowing emberstone and cinder-brick citadels
+ *   EmberGen  – the Ashlands: a roofed cavern of ashstone with a lava sea, glowing emberstone, cinder-sand fields, searing
+ *               rock, ember-cap groves, cinder-brick citadels and duskstone bastions full of gold
  *   EndGen    – the Void Isle: one floating island of voidstone ringed by obsidian pillars
  *   Portals   – finding / lighting / collapsing an obsidian portal frame, building arrival shrines, standing places
  * Generators implement the same small interface as TerrainGen (generate, tintAt, riverFlow, sample, heightAt,
@@ -10,7 +11,7 @@
   const OM = window.OM, B = OM.B, N = OM.Noise;
   const { CY } = OM.CONST;
   const FORCE = 256;
-  const LAVA_LEVEL = 36, CITADEL_CELL = 112, ISLE_TOP = 60;
+  const LAVA_LEVEL = 36, CITADEL_CELL = 112, ISLE_TOP = 60, BASTION_CELL = 150, GROVE_CELL = 9;
 
   function fbm(n, x, z, oct) {
     let s = 0, a = 1, f = 1, t = 0;
@@ -33,7 +34,8 @@
       this.seed = seed | 0;
       const S = N.Simplex, s = this.seed ^ 0x7e57;
       this.nFloor = new S(s ^ 0x111); this.nDetail = new S(s ^ 0x222); this.nRoof = new S(s ^ 0x333); this.nPillar = new S(s ^ 0x444);
-      this.citadels = new Map();
+      this.citadels = new Map(); this.bastions = new Map(); this.groves = new Map();
+      this.nField = new S(s ^ 0x555);
       this.realm = 'ember';
       this.minLight = 0.72;
     }
@@ -65,8 +67,117 @@
         // glowing patches: on the ceiling's underside and as nodes on the floor
         if (N.hash2(wx >> 1, wz >> 1, s + 5) < 0.07) { blocks[base + r * 256] = B.EMBERSTONE; if (N.hash2(wx, wz, s + 6) < 0.5) blocks[base + (r - 1) * 256] = B.EMBERSTONE; }
         if (f > LAVA_LEVEL && N.hash2(wx >> 2, wz >> 2, s + 7) < 0.035 && N.hash2(wx, wz, s + 8) < 0.5) blocks[base + f * 256] = B.EMBERSTONE;
+        // the floor's character: cinder-sand fields, ember groves (red stems on dark ground) and searing rock by the lava
+        if (f > LAVA_LEVEL) {
+          const field = this.nField.noise2D(wx / 60, wz / 60);
+          if (field > 0.35) { blocks[base + f * 256] = B.CINDER_SAND; if (N.hash2(wx, wz, s + 9) < 0.7) blocks[base + (f - 1) * 256] = B.CINDER_SAND; }
+          else if (f <= LAVA_LEVEL + 2 && N.hash2(wx, wz, s + 10) < 0.3) blocks[base + f * 256] = B.SEARING_ROCK;
+        }
       }
       this.placeCitadels(ch);
+      this.placeGroves(ch);
+    }
+    groveAt(x, z) { return this.nField.noise2D(x / 60 + 40, z / 60 - 40) > 0.3 && this.nField.noise2D(x / 60, z / 60) <= 0.35; }
+
+    // ----- ember-cap groves: tall red stems carrying glowing caps -----
+    grove(gx, gz) {
+      const key = (gx + 100000) * 200003 + gz + 100000;
+      if (this.groves.has(key)) return this.groves.get(key);
+      if (this.groves.size > 4000) this.groves.clear();
+      const s = this.seed;
+      let res = null;
+      const x = gx * GROVE_CELL + 1 + Math.floor(N.hash2(gx, gz, s + 41) * (GROVE_CELL - 2)), z = gz * GROVE_CELL + 1 + Math.floor(N.hash2(gx, gz, s + 42) * (GROVE_CELL - 2));
+      const f = this.floorAt(x, z);
+      if (f > LAVA_LEVEL + 1 && this.groveAt(x, z) && N.hash2(gx, gz, s + 43) < 0.55 && !this.citadelNear(x, z, 4) && !this.bastionNear(x, z, 6)) {
+        const out = [], h = 4 + Math.floor(N.hash2(gx, gz, s + 44) * 4);
+        for (let y = f + 1; y <= f + h; y++) out.push(x, y, z, B.EMBER_STEM);
+        const r = 2;
+        for (let dy = 0; dy <= 2; dy++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+          const rr = dy === 2 ? 1 : r;
+          if (Math.abs(dx) > rr || Math.abs(dz) > rr || (Math.abs(dx) === rr && Math.abs(dz) === rr && N.hash3(x + dx, f + h + dy, z + dz, s + 45) < 0.6)) continue;
+          if (dy === 0 && !dx && !dz) continue;
+          out.push(x + dx, f + h + dy - 1, z + dz, B.EMBER_CAP);
+        }
+        res = { x, z, blocks: out };
+      }
+      this.groves.set(key, res);
+      return res;
+    }
+    placeGroves(ch) {
+      for (let gz = Math.floor((ch.z0 - 3) / GROVE_CELL); gz <= Math.floor((ch.z0 + 18) / GROVE_CELL); gz++)
+        for (let gx = Math.floor((ch.x0 - 3) / GROVE_CELL); gx <= Math.floor((ch.x0 + 18) / GROVE_CELL); gx++) {
+          const g = this.grove(gx, gz);
+          if (!g) continue;
+          const l = g.blocks;
+          for (let i = 0; i < l.length; i += 4) {
+            const lx = l[i] - ch.x0, lz = l[i + 2] - ch.z0, y = l[i + 1];
+            if (lx < 0 || lx > 15 || lz < 0 || lz > 15 || y < 1 || y >= CY - 1) continue;
+            const idx = lx + lz * 16 + y * 256;
+            if (ch.blocks[idx] === 0) ch.blocks[idx] = l[i + 3];
+          }
+        }
+    }
+
+    // ----- duskstone bastions: a walled keep on pillars with corner towers and a treasure hall -----
+    bastion(gx, gz) {
+      const key = (gx + 100000) * 200003 + gz + 100000;
+      if (this.bastions.has(key)) return this.bastions.get(key);
+      if (this.bastions.size > 400) this.bastions.clear();
+      let res = null;
+      const s = this.seed;
+      if (N.hash2(gx, gz, s + 851) < 0.55) {
+        const cx = gx * BASTION_CELL + 40 + Math.floor(N.hash2(gx, gz, s + 852) * (BASTION_CELL - 80));
+        const cz = gz * BASTION_CELL + 40 + Math.floor(N.hash2(gx, gz, s + 853) * (BASTION_CELL - 80));
+        if (!this.citadelNear(cx, cz, 30)) {
+          const by = Math.max(LAVA_LEVEL + 4, Math.min(56, this.floorAt(cx, cz) + 1)), out = [];
+          const put = (x, y, z, id) => out.push(x, y, z, id | FORCE);
+          const stone = (x, y, z) => { const r = N.hash3(x, y, z, s + 855); put(x, y, z, r < 0.1 ? B.GILDED_DUSK : r < 0.55 ? B.DUSK_BRICKS : B.DUSKSTONE); };
+          const R = 11;
+          for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) {
+            const x = cx + dx, z = cz + dz, edge = Math.abs(dx) === R || Math.abs(dz) === R;
+            put(x, by, z, (dx + dz) % 5 === 0 ? B.DUSKSTONE : B.DUSK_BRICKS);
+            for (let y = by + 1; y <= by + 10; y++) put(x, y, z, 0);
+            if (edge) {
+              const gate = (Math.abs(dx) <= 1 || Math.abs(dz) <= 1);
+              for (let y = by + 1; y <= by + 6; y++) { if (gate && y <= by + 3) continue; stone(x, y, z); }
+              if ((dx + dz) % 2 === 0) stone(x, by + 7, z);                                       // crenellations
+            }
+            if (Math.abs(dx) % 7 === 0 && Math.abs(dz) % 7 === 0) {                                // pillars down to the ash
+              const f = Math.min(this.floorAt(x, z), LAVA_LEVEL);
+              for (let y = Math.max(1, f); y < by; y++) stone(x, y, z);
+            }
+          }
+          for (const [tx, tz] of [[-R, -R], [R, -R], [-R, R], [R, R]]) {                         // corner towers
+            for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) for (let y = by + 1; y <= by + 11; y++) stone(cx + tx + dx, y, cz + tz + dz);
+            put(cx + tx, by + 12, cz + tz, B.EMBERSTONE);
+            const f = Math.min(this.floorAt(cx + tx, cz + tz), LAVA_LEVEL);
+            for (let y = Math.max(1, f); y < by; y++) stone(cx + tx, y, cz + tz);
+          }
+          for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) {                      // the treasure hall
+            const x = cx + dx, z = cz + dz, edge = Math.abs(dx) === 4 || Math.abs(dz) === 4;
+            put(x, by + 6, z, B.DUSK_BRICKS);
+            for (let y = by + 1; y <= by + 5; y++) {
+              const door = Math.abs(dz) === 4 && Math.abs(dx) <= 1 && dz > 0 && y <= by + 3;
+              if (edge && !door) stone(x, y, z);
+            }
+          }
+          put(cx, by + 1, cz, B.GILDED_DUSK); put(cx, by + 2, cz, B.GOLD_BLOCK);
+          put(cx - 3, by + 1, cz - 3, B.CHEST); put(cx + 3, by + 1, cz - 3, B.CHEST);
+          if (N.hash2(gx, gz, s + 856) < 0.5) put(cx - 3, by + 1, cz + 3, B.CHEST);
+          for (const [dx, dz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) put(cx + dx, by + 6, cz + dz, B.EMBERSTONE);
+          res = { x: cx, z: cz, y: by, blocks: out };
+        }
+      }
+      this.bastions.set(key, res);
+      return res;
+    }
+    bastionNear(x, z, r) {
+      for (let gz = Math.floor((z - r - 20) / BASTION_CELL); gz <= Math.floor((z + r + 20) / BASTION_CELL); gz++)
+        for (let gx = Math.floor((x - r - 20) / BASTION_CELL); gx <= Math.floor((x + r + 20) / BASTION_CELL); gx++) {
+          const b = this.bastion(gx, gz);
+          if (b && Math.hypot(b.x - x, b.z - z) < r + 14) return b;
+        }
+      return null;
     }
 
     // ----- cinder-brick citadels: crossing bridges and a central hall (shared by neighbouring chunks, so cached) -----
@@ -112,16 +223,19 @@
           if (Math.abs(dx) === 3 && Math.abs(dz) === 3) put(x, by + 8, z, B.EMBERSTONE);
         }
         for (const [dx, dz] of [[-6, -6], [6, -6], [-6, 6], [6, 6]]) for (let y = 1; y < by; y += 1) { const f = Math.min(this.floorAt(cx + dx, cz + dz), LAVA_LEVEL); if (y >= f) wall(cx + dx, y, cz + dz); }
+        put(cx + 4, by + 1, cz + 4, B.CHEST);                                                       // the citadel's store
         res = { x: cx, z: cz, y: by, blocks: out };
       }
       this.citadels.set(key, res);
       return res;
     }
     placeCitadels(ch) {
-      const g0 = Math.floor((ch.x0 - 28) / CITADEL_CELL), g1 = Math.floor((ch.x0 + 15 + 28) / CITADEL_CELL);
-      const h0 = Math.floor((ch.z0 - 28) / CITADEL_CELL), h1 = Math.floor((ch.z0 + 15 + 28) / CITADEL_CELL);
-      for (let gz = h0; gz <= h1; gz++) for (let gx = g0; gx <= g1; gx++) {
-        const c = this.citadel(gx, gz);
+      const list = [];
+      for (let gz = Math.floor((ch.z0 - 28) / CITADEL_CELL); gz <= Math.floor((ch.z0 + 15 + 28) / CITADEL_CELL); gz++)
+        for (let gx = Math.floor((ch.x0 - 28) / CITADEL_CELL); gx <= Math.floor((ch.x0 + 15 + 28) / CITADEL_CELL); gx++) list.push(this.citadel(gx, gz));
+      for (let gz = Math.floor((ch.z0 - 16) / BASTION_CELL); gz <= Math.floor((ch.z0 + 15 + 16) / BASTION_CELL); gz++)
+        for (let gx = Math.floor((ch.x0 - 16) / BASTION_CELL); gx <= Math.floor((ch.x0 + 15 + 16) / BASTION_CELL); gx++) list.push(this.bastion(gx, gz));
+      for (const c of list) {
         if (!c) continue;
         const l = c.blocks;
         for (let i = 0; i < l.length; i += 4) {

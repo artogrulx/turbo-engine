@@ -21,6 +21,7 @@
   const $ = (id) => document.getElementById(id);
   const STEP = 1 / 120;
   const SAVE_KEY = 'openmeadow.save.v1', SETTINGS_KEY = 'openmeadow.settings.v1', SEED_KEY = 'openmeadow.newseed';
+  const MODE_KEY = 'openmeadow.mode';   // the last game mode chosen (a new world starts in it)
   const MP_SAVE = 'openmeadow.mpsave.v1:'; // multiplayer keeps only the inventory locally; the world itself lives on the server
   const DEFAULTS = {
     renderDistance: 6, shadows: 'high', vegetation: 'high', sensitivity: 1, fov: 75,
@@ -113,7 +114,7 @@
       fatal('Three.js could not be loaded', 'The 3D library is fetched from a CDN (jsDelivr / unpkg). Check your internet connection and reload the page.');
       return;
     }
-    const missing = ['Noise', 'Blocks', 'Textures', 'TerrainGen', 'Mesher', 'World', 'Water', 'Sky', 'Nature', 'Wildlife', 'Player', 'Interaction', 'AudioFX', 'Net', 'RemotePlayers', 'MpUI', 'Inventory', 'Crafting', 'Furnaces', 'Mobs', 'Realms']
+    const missing = ['Noise', 'Blocks', 'Textures', 'TerrainGen', 'Mesher', 'World', 'Water', 'Sky', 'Nature', 'Wildlife', 'Player', 'Interaction', 'AudioFX', 'Net', 'RemotePlayers', 'MpUI', 'Inventory', 'Crafting', 'Furnaces', 'Mobs', 'Realms', 'Chests', 'Crops', 'Trades']
       .filter((k) => !OM[k]);
     if (missing.length) {
       fatal('Some game files did not load', `Missing modules: ${missing.join(', ')}. If the game was just updated, your browser may be mixing the new page with older cached files — refresh with Ctrl+Shift+R (Cmd+Shift+R on a Mac). Otherwise make sure the engine/ folder sits next to index.html.`);
@@ -255,7 +256,9 @@
       trash: $('inv-trash'), sortBtn: $('inv-sort'), tooltip: $('inv-tooltip'), cursor: $('cursor-stack'),
       title: $('inv-title'), craft: $('craft-area'), craftGrid: $('craft-grid'), craftResult: $('craft-result'),
       furnace: $('furnace-area'), furnIn: $('furn-in'), furnFuel: $('furn-fuel'), furnOut: $('furn-out'), furnFlame: $('furn-flame'), furnProg: $('furn-prog'),
-      recipesBtn: $('inv-recipes'), recipePanel: $('recipe-panel')
+      recipesBtn: $('inv-recipes'), recipePanel: $('recipe-panel'),
+      creativePanel: $('creative-panel'), creativeGrid: $('creative-grid'), creativeSearch: $('creative-search'),
+      armor: $('armor-col'), chestArea: $('chest-area'), chestGrid: $('chest-grid'), tradeArea: $('trade-area'), tradeList: $('trade-list'), tradeTip: $('trade-tip')
     });
     G.inventory.notify = (text) => toast(text);
     G.audio = new OM.AudioFX();
@@ -266,18 +269,29 @@
     G.interaction.onUse = (block, x, y, z) => {
       if (block === OM.B.CRAFTING_TABLE) openInventory('table');
       else if (block === OM.B.FURNACE) openInventory('furnace', OM.Furnaces.at(x, y, z));
+      else if (block === OM.B.CHEST) openInventory('chest', OM.Chests.at(x, y, z));
+      else if (block === OM.B.BED) sleepInBed(x, y, z);
+    };
+    G.interaction.onTrade = (m, tip) => openInventory('trade', { profession: m.profession, tip: 'Villager: ' + tip });
+    G.player.armor = () => OM.Crafting.armorReduction(G.inventory.armor);
+    G.player.onArmorHit = () => { for (const name of G.inventory.wearArmor(1)) toast('Your ' + name + ' broke'); };
+    G.player.onHunger = (f) => { if (f === 6) toast('You are getting hungry — eat something (right-click with food)', 3200); };
+    OM.Crops.attach(G.world);
+    OM.Chests.lootKind = (x, y, z) => {
+      if (G.realm === 'ember') { const g = G.gens.ember; return g.bastionNear && g.bastionNear(x, z, 20) ? 'bastion' : 'citadel'; }
+      return y < 34 ? 'dungeon' : 'village';
     };
     G.mobs = new OM.Mobs(G.world, G.scene, { player: G.player, audio: G.audio, toast, give: (id, n) => G.interaction.give(id, n) });
     G.mobs.onBossDeath = () => { G.endState.bossDead = true; G.endState.bossHealth = null; G.endingTimer = 2.8; OM.Realms.openExit(G.world, null); };
     G.interaction.mobs = G.mobs;
     hookPlayer();
 
-    OM.Furnaces.clear();
+    OM.Furnaces.clear(); OM.Chests.clear(); OM.Chests.realm = 'meadow';
     if (mp) {
       setupMultiplayer(welcome, net);
       const ms = loadMpSave();
       if (!(ms && ms.seed === seed && G.inventory.deserialize(ms.inventory))) G.inventory.starterKit();
-      else OM.Furnaces.deserialize(ms.furnaces);   // furnaces are private to each player in a room (the server only knows blocks)
+      else { OM.Furnaces.deserialize(ms.furnaces); OM.Chests.deserialize(ms.chests); }   // furnaces and chests are private to each player in a room (the server only knows blocks)
     } else if (save) {
       try { G.world.deserialize(save.world || {}); } catch (e) { console.warn('[OpenMeadow] world edits could not be restored', e); }
       if (!G.inventory.deserialize(save.inventory)) G.inventory.starterKit();
@@ -285,7 +299,11 @@
       G.gatePos = save.gatePos || null;
       if (save.end) G.endState = { bossDead: !!save.end.bossDead, bossHealth: save.end.bossHealth || null };
       OM.Furnaces.deserialize(save.furnaces);
+      OM.Chests.deserialize(save.chests);
+      G.bedSpawn = save.bedSpawn || null;
     } else G.inventory.starterKit();
+
+    setMode((save && !mp && save.mode) || (mp && loadMpSave() && loadMpSave().mode) || store.get(MODE_KEY) || 'survival', true);
 
     G.spawn = G.world.gen.findSpawn();
     const sp = save && save.player;
@@ -293,6 +311,7 @@
     G.player.yaw = sp && isFinite(sp.yaw) ? sp.yaw : Math.random() * Math.PI * 2;
     G.player.pitch = sp && isFinite(sp.pitch) ? sp.pitch : -0.12;
     if (sp && isFinite(sp.health)) G.player.health = Math.max(1, Math.min(20, sp.health));
+    if (sp && isFinite(sp.food)) G.player.food = Math.max(0, Math.min(20, sp.food));
 
     setupInput();
     setupUI();
@@ -315,7 +334,8 @@
     P.onDeath = (cause) => {
       const msg = {
         fall: 'You fell from a great height.', drown: 'You ran out of air.', void: 'You fell out of the world.',
-        lava: 'You tried to swim in lava.', fire: 'You burned to a crisp.', mob: 'A creature got you.', blast: 'You were blown up.'
+        lava: 'You tried to swim in lava.', fire: 'You burned to a crisp.', mob: 'A creature got you.', blast: 'You were blown up.',
+        arrow: 'You were shot by an arrow.', starve: 'You starved.'
       }[cause] || 'You blacked out.';
       $('death-reason').textContent = msg;
       if (cause === 'void') { respawn(); toast('You fell out of the world — back to the meadow.'); return; }
@@ -356,7 +376,9 @@
       return;
     }
     if (G.realm !== 'meadow') setRealm('meadow');
-    placePlayer(spawnPoint());
+    const bed = G.bedSpawn && !G.mp && G.world.getBlock(G.bedSpawn.bx, G.bedSpawn.by, G.bedSpawn.bz);
+    if (bed === OM.B.BED || bed < 0) placePlayer({ x: G.bedSpawn.bx + 0.5, y: G.bedSpawn.by + 1, z: G.bedSpawn.bz + 0.5, exact: true });   // wake by your bed
+    else { if (G.bedSpawn && bed >= 0) { G.bedSpawn = null; toast('Your bed was missing, so you woke at the world spawn'); } placePlayer(spawnPoint()); }
     G.player.yaw = Math.random() * Math.PI * 2;
     G.player.pitch = -0.1;
   }
@@ -440,11 +462,41 @@
     requestLock();
   }
   function resume() { G.audio.unlock(); setState('playing'); requestLock(); }
-  /** mode: 'inv' (E), 'table' (a crafting table) or 'furnace' (pass that furnace). */
-  function openInventory(mode, furnace) {
+  /** mode: 'inv' (E), 'table' (a crafting table), 'furnace' / 'chest' (pass it) or 'trade' (pass { profession, tip }). */
+  function openInventory(mode, target) {
     setState('inventory');
-    G.inventory.open(mode, furnace);
+    G.inventory.open(mode, target);
     if (isLocked()) document.exitPointerLock();
+  }
+  /** Survival or creative. Creative: nothing hurts, no hunger, fly with a double-tap of Space, endless blocks, instant
+   *  breaking and a picker with every item in the inventory. The choice is saved with the world (and remembered for new ones). */
+  function setMode(m, quiet) {
+    G.mode = m === 'creative' ? 'creative' : 'survival';
+    const c = G.mode === 'creative';
+    G.player.creative = c;
+    if (!c) G.player.flying = false;
+    G.inventory.creative = c;
+    document.body.classList.toggle('creative', c);
+    for (const id of ['btn-mode', 'btn-menu-mode']) if ($(id)) $(id).textContent = 'Game Mode: ' + (c ? 'Creative' : 'Survival');
+    store.set(MODE_KEY, G.mode);
+    if (!quiet) { toast(c ? 'Creative mode — double-tap Space to fly, E for every item' : 'Survival mode', 2600); if (G.started) saveGame(true); }
+  }
+  G.setMode = setMode;
+  /** A bed sets where you wake after dying, and at night (with no creatures close by) sleeps you through to morning. */
+  function sleepInBed(x, y, z) {
+    if (G.realm !== 'meadow') { toast('Beds only work in the meadow world — this one has no night to sleep through'); return; }
+    G.bedSpawn = { bx: x, by: y, bz: z };
+    const night = G.sky.time > 0.78 || G.sky.time < 0.22;
+    if (!night) { toast('Respawn point set — you will wake here. Sleep in it at night to skip to morning.', 2800); return; }
+    if (G.mp) { toast('Respawn point set. In a shared world the night passes for everyone together.', 2600); return; }
+    const near = G.mobs.alive().some((m) => m.type.hostile && Math.hypot(m.x - G.player.pos.x, m.z - G.player.pos.z) < 10);
+    if (near) { toast('You may not rest now — there are creatures nearby', 2400); return; }
+    G.sky.time = 0.26;
+    for (const m of G.mobs.alive()) if (m.type.hostile && !m.type.fireproof) m.health = 0, m.deadT = 0.6;   // the night's creatures are gone with the dark
+    G.player.health = Math.min(G.player.maxHealth, G.player.health + 4);
+    const o = $('sleep-overlay'); if (o) { o.classList.remove('show'); void o.offsetWidth; o.classList.add('show'); }
+    toast('You sleep through the night. Good morning!', 2600);
+    saveGame(true);
   }
   function closeInventory(backToGame) {
     G.inventory.close();
@@ -503,6 +555,11 @@
       const st = G.state;
       if (st === 'playing') {
         if (GAME_KEYS.has(e.code) || e.code.startsWith('Digit')) e.preventDefault();
+        if (e.code === 'Space' && !e.repeat && G.player.creative) {            // double-tap Space: take off / land
+          const now = performance.now();
+          if (now - (G.input.spaceTap || 0) < 300) { G.player.flying = !G.player.flying; G.input.spaceTap = 0; if (G.player.flying) G.player.vel.y = 2; }
+          else G.input.spaceTap = now;
+        }
         if (e.code === 'KeyW' && !e.repeat) {
           const now = performance.now();
           if (now - G.input.sprintTap < 280) G.input.sprintLatch = true;
@@ -572,6 +629,8 @@
     bindClick('btn-pause-settings', () => openSub('settings-screen', 'pause-screen'));
     bindClick('btn-pause-controls', () => openSub('controls-screen', 'pause-screen'));
     bindClick('btn-save', () => saveGame(false));
+    bindClick('btn-mode', () => setMode(G.mode === 'creative' ? 'survival' : 'creative'));
+    bindClick('btn-menu-mode', () => setMode(G.mode === 'creative' ? 'survival' : 'creative'));
     bindClick('btn-quit', () => { saveGame(true); setState('menu'); });
     bindClick('btn-settings-back', () => closeSub('settings-screen'));
     bindClick('btn-controls-back', () => closeSub('controls-screen'));
@@ -776,7 +835,7 @@
   /** Swaps the loaded world, sky, creatures and furnace keys over to another realm. */
   function setRealm(to) {
     G.realm = to;
-    OM.Furnaces.realm = to;
+    OM.Furnaces.realm = to; OM.Chests.realm = to;
     G.world.switchRealm(to, G.gens[to]);
     G.sky.setRealm(to);
     G.mobs.clear();
@@ -881,21 +940,22 @@
     r.readAsText(file);
   }
   G.exportText = exportText; G.importText = importText;
+  G.setRealm = (to) => setRealm(to);   // for the console and the browser tests
 
   // ---------------------------------------------------------------- saving
   function saveGame(silent) {
     if (!G.started) return false;
     if (G.mp) { // the world is on the server: keep only this player's inventory, per server + room
-      const ok = store.set(mpSaveKey(), JSON.stringify({ version: 1, seed: G.seed, savedAt: Date.now(), inventory: G.inventory.serialize(), furnaces: OM.Furnaces.serialize() }));
+      const ok = store.set(mpSaveKey(), JSON.stringify({ version: 1, seed: G.seed, savedAt: Date.now(), inventory: G.inventory.serialize(), furnaces: OM.Furnaces.serialize(), chests: OM.Chests.serialize(), mode: G.mode }));
       if (!silent) toast(ok ? 'Inventory saved (the world lives on the server)' : 'Could not save — browser storage is unavailable or full');
       return ok;
     }
     const P = G.player;
     const data = {
       version: 1, seed: G.seed, time: G.sky.time, savedAt: Date.now(),
-      player: { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, pitch: P.pitch, health: P.health },
-      realm: G.realm, gatePos: G.gatePos, end: G.endState,
-      inventory: G.inventory.serialize(), furnaces: OM.Furnaces.serialize(), world: G.world.serialize()
+      player: { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, pitch: P.pitch, health: P.health, food: P.food },
+      realm: G.realm, gatePos: G.gatePos, end: G.endState, bedSpawn: G.bedSpawn || null, mode: G.mode,
+      inventory: G.inventory.serialize(), furnaces: OM.Furnaces.serialize(), chests: OM.Chests.serialize(), world: G.world.serialize()
     };
     const ok = store.set(SAVE_KEY, JSON.stringify(data));
     if (ok) G.save = data;
@@ -911,12 +971,18 @@
     if (boss) { $('boss-hp').style.width = Math.max(0, (100 * boss.health) / boss.maxHealth).toFixed(0) + '%'; G.endState.bossHealth = boss.health; }
     const tm = G.mobs && G.mobs.target;
     $('mob-bar').classList.toggle('hidden', !tm);
-    if (tm) { $('mob-name').textContent = tm.type.name; $('mob-hp').style.width = Math.max(0, (100 * tm.health) / tm.maxHealth).toFixed(0) + '%'; }
+    if (tm) { $('mob-name').textContent = tm.name || tm.type.name; $('mob-hp').style.width = Math.max(0, (100 * tm.health) / tm.maxHealth).toFixed(0) + '%'; }
     const hearts = $('hearts').children;
     for (let i = 0; i < hearts.length; i++) {
       const v = P.health - i * 2;
       hearts[i].className = v >= 2 ? 'heart full' : v === 1 ? 'heart half' : 'heart empty';
     }
+    const food = $('hunger').children;
+    for (let i = 0; i < food.length; i++) {
+      const v = P.food - i * 2;
+      food[i].className = v >= 2 ? 'drum full' : v === 1 ? 'drum half' : 'drum empty';
+    }
+    $('hunger').classList.toggle('starving', P.food <= 0);
     const bubbles = $('bubbles');
     const showAir = P.headUnder || P.air < P.maxAir - 0.05;
     bubbles.classList.toggle('hidden', !showAir);
@@ -1059,6 +1125,7 @@
     if (simulate) {
       G.interaction.update(dt, G.input, st === 'playing' && !G.travel);
       OM.Furnaces.update(Math.min(dt, 0.25));
+      if (!G.travel) OM.Crops.update(Math.min(dt, 0.25));
       G.inventory.update();
       if (G.started && !G.travel) G.mobs.update(Math.min(dt, 0.1), { daylight: G.sky.daylight, realm: G.realm });
       updatePortals(dt);

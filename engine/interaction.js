@@ -2,7 +2,8 @@
  * Everything the player does to the world with the mouse:
  *   - targeting (voxel ray cast, plants included) with an outline box
  *   - hold-to-mine with hardness-based timing (tools, harvest levels and wear: see crafting.js) and a crack overlay
- *   - block / flower / water placement with occupancy and body checks; crafting tables and furnaces open instead
+ *   - block / flower / water placement with occupancy and body checks; crafting tables, furnaces, chests and beds open
+ *     instead, doors swing, hoes till, seeds and bone dust farm, food is eaten, the bow is drawn and loosed
  *   - break particles and the first-person held-item view with swing     */
 (function () {
   'use strict';
@@ -18,7 +19,10 @@
       this.audio = o.audio || null; this.toast = o.toast || (() => {});
       this.net = null;     // OM.Net while in a multiplayer room: every player-made change is also sent to the server
       this.remote = null;  // OM.RemotePlayers: blocks may not be placed inside another player
-      this.onUse = null;   // (blockId, x, y, z) => void — right-clicking a crafting table or furnace
+      this.onUse = null;   // (blockId, x, y, z) => void — right-clicking a crafting table, furnace, chest or bed
+      this.onTrade = null; // (villager, tip) => void — right-clicking a villager opens its trades
+      this.onEat = null;   // (itemDef) => void
+      this.bowCharge = 0; this.eatCd = 0;
       this.mobs = null;    // OM.Mobs: a creature under the crosshair is attacked instead of mined
       this.dir = new THREE.Vector3();
       this.target = null;
@@ -73,6 +77,8 @@
         if (cause === 'player' || cause === 'support') {
           const item = OM.Items.plantItem(code & 255);
           if (item) this.give(item, 1);
+          if (d && d.crop >= 0) for (const [id, n] of OM.Crops.harvest(code)) this.give(id, n);                       // grain and seeds
+          else if (d && (d.id === OM.P.GRASS || d.id === OM.P.TALL_GRASS) && Math.random() < 0.12) this.give(I.GRAIN_SEEDS, 1);   // seeds hide in the grass
           if (d) this.burst(x + 0.5, y + 0.3, z + 0.5, d.flower ? d.color : [80, 140, 50], 6, 0.6);
         }
       };
@@ -83,6 +89,9 @@
       if (left > 0) this.toast('Inventory full — item lost');
     }
 
+    /** In creative mode the hand never runs out and tools never wear. */
+    use(n) { if (!this.player.creative) this.inventory.consumeSelected(n); else this.inventory.render(); }
+    wear(n) { return this.player.creative ? false : this.inventory.damageSelected(n); }
     swing(loop) { if (this.swingT >= 1 || !loop) this.swingT = 0; this.swingLoop = !!loop; }
 
     resetMining() { this.mining = false; this.progress = 0; this.crack.visible = false; }
@@ -118,12 +127,19 @@
 
       this.cooldown -= dt;
       this.placeRepeat -= dt;
+      this.eatCd -= dt;
+      // the bow: hold right-click to draw (up to a second), let go to loose an arrow
+      if (item && item.kind === 'bow' && active) {
+        if (input.mouseRight) this.bowCharge = Math.min(1, this.bowCharge + dt);
+        else if (this.bowCharge > 0) { this.loose(this.bowCharge); this.bowCharge = 0; }
+      } else this.bowCharge = 0;
       this.igniterCd -= dt;
       this.eyeCd -= dt;
       this.updateEye(dt);
-      if (mobHit && mobHit.mob.type.talk) {
+      const friendly = mobHit && (mobHit.mob.type.talk || mobHit.mob.type.shearable) && !(item && item.kind === 'bow');
+      if (friendly && !input.mouseLeft) {
         this.resetMining();
-        if (active && input.rightPressed) this.talk(mobHit.mob);
+        if (active && input.rightPressed) { if (mobHit.mob.type.talk) this.talk(mobHit.mob); else this.shear(mobHit.mob); }
       } else if (mobHit) {
         this.resetMining();
         if (input.mouseLeft && this.cooldown <= 0) { this.attack(mobHit.mob); this.cooldown = 0.42; }
@@ -137,7 +153,8 @@
           }
           this.resetMining();
         } else if (this.cooldown <= 0) {
-          const mine = OM.Crafting.mining(hit.block, stack ? stack.id : 0);   // the held tool decides speed and whether anything drops
+          let mine = OM.Crafting.mining(hit.block, stack ? stack.id : 0);   // the held tool decides speed and whether anything drops
+          if (this.player.creative) mine = { time: BL.HARD[hit.block] === Infinity && hit.block !== OM.B.BEDROCK ? Infinity : 0.001, drops: false, matches: true };   // creative: one click breaks it, nothing drops
           if (this.mining && this.mx === hit.x && this.my === hit.y && this.mz === hit.z) this.progress += dt / mine.time;
           else { this.mining = true; this.mx = hit.x; this.my = hit.y; this.mz = hit.z; this.progress = dt / mine.time; }
           this.swing(true);
@@ -145,7 +162,7 @@
           if (this.progress >= 1) {
             this.breakBlock(hit, mine);
             this.resetMining();
-            this.cooldown = 0.14;
+            this.cooldown = this.player.creative ? 0.2 : 0.14;
           }
         }
       } else {
@@ -158,7 +175,7 @@
         this.textures.cracks.offset.x = Math.min(9, Math.floor(this.progress * 10)) / 10;
       } else this.crack.visible = false;
 
-      if (active && !(mobHit && mobHit.mob.type.talk) && (input.rightPressed || (input.mouseRight && this.placeRepeat <= 0))) {
+      if (active && !friendly && (input.rightPressed || (input.mouseRight && this.placeRepeat <= 0))) {
         this.place(hit, item, stack);
         this.placeRepeat = input.rightPressed ? 0.3 : 0.2;
       }
@@ -173,16 +190,16 @@
       if (!this.world.setBlock(hit.x, hit.y, hit.z, 0)) return;
       if (this.net) this.net.sendBlock(hit.x, hit.y, hit.z, 0);
       mine = mine || OM.Crafting.mining(hit.block, 0);
-      const drop = mine.drops ? OM.Crafting.dropFor(hit.block) : 0;
-      if (drop) this.give(drop, 1);
+      if (mine.drops) for (const [id, n] of OM.Crafting.dropsOf(hit.block)) this.give(id, n);
       if (hit.block === OM.B.FURNACE) for (const s of OM.Furnaces.take(hit.x, hit.y, hit.z)) this.give(s.id, s.count);   // its contents are never lost
+      if (hit.block === OM.B.CHEST) for (const s of OM.Chests.take(hit.x, hit.y, hit.z)) this.give(s.id, s.count);
       if (hit.block === OM.B.OBSIDIAN) OM.Realms.collapse(this.world, hit.x, hit.y, hit.z, this.net);   // a broken frame puts its portal out
       this.wearTool();
       this.burst(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5, def.color, 16, 1);
       if (this.audio) this.audio.play('break', def.sound);
     }
 
-    /** A villager's advice: a hint about the next step of the adventure, in rotation. */
+    /** A villager's advice (a hint about the next step of the adventure, in rotation) and its trades. */
     talk(m) {
       const tips = [
         'Stone needs a pickaxe, iron needs a stone one, and diamonds an iron one. Dig deep for diamonds.',
@@ -194,9 +211,34 @@
         'The dragon of the Void Isle circles above. Bring a sword and strike it when it dives at you.'
       ];
       m.line = ((m.line || 0) + 1) % tips.length;
-      this.toast('Villager: ' + tips[m.line], 5200);
       this.swing(false);
       if (this.audio) this.audio.play('pop');
+      if (this.onTrade && m.profession) { this.onTrade(m, tips[m.line]); return; }
+      this.toast('Villager: ' + tips[m.line], 5200);
+    }
+    /** Shearing a woolhorn: a little wool now, and it grows back in a minute. */
+    shear(m) {
+      if (m.shornAt && performance.now() - m.shornAt < 60000) { this.toast('Its fleece has not grown back yet'); return; }
+      m.shornAt = performance.now();
+      const n = 1 + Math.floor(Math.random() * 2);
+      this.give(OM.B.WOOL_WHITE, n);
+      this.toast('+' + n + ' White Wool', 1100);
+      this.burst(m.x, m.y + 1, m.z, [240, 240, 236], 10, 0.8);
+      this.swing(false);
+      if (this.audio) this.audio.play('break', 'grass');
+    }
+    /** Looses an arrow from the drawn bow; needs an arrow in the bag. */
+    loose(charge) {
+      if (charge < 0.15 || !this.mobs) return;
+      if (!this.player.creative) {
+        if (this.inventory.count(I.ARROW) <= 0) { this.toast('You have no arrows'); return; }
+        this.inventory.removeItems(I.ARROW, 1);
+      }
+      const c = this.camera.position, d = this.dir, speed = 12 + charge * 24;
+      this.mobs.shootArrow(c.x + d.x * 0.6, c.y + d.y * 0.6 - 0.1, c.z + d.z * 0.6, d.x * speed, d.y * speed, d.z * speed, 2 + Math.round(charge * 7), 'player');
+      if (this.wear(1)) this.toast('Your Bow broke');
+      this.swing(false);
+      if (this.audio) this.audio.play('hit', 'wood');
     }
 
     /** One blow at a creature with whatever is in hand. */
@@ -207,7 +249,7 @@
       this.swing(false);
       this.burst(mob.x, mob.y + mob.type.h * 0.6, mob.z, [200, 40, 30], 7, 0.6);
       const item = stack ? OM.Items.get(stack.id) : null;
-      if (item && item.kind === 'tool' && this.inventory.damageSelected(item.tool === 'sword' ? 1 : 2)) {
+      if (item && item.kind === 'tool' && this.wear(item.tool === 'sword' ? 1 : 2)) {
         this.toast('Your ' + item.name + ' broke');
       }
     }
@@ -216,20 +258,76 @@
     wearTool() {
       const stack = this.inventory.selectedItem(), item = stack ? OM.Items.get(stack.id) : null;
       if (!item || item.kind !== 'tool') return;
-      if (this.inventory.damageSelected(item.tool === 'sword' ? 2 : 1)) {
+      if (this.wear(item.tool === 'sword' ? 2 : 1)) {
         this.toast('Your ' + item.name + ' broke');
         if (this.audio) this.audio.play('break', 'stone');
       }
     }
 
     place(hit, item, stack) {
-      const W = this.world;
-      if (hit && hit.kind === 'block' && !this.player.sneaking && this.onUse && (hit.block === OM.B.CRAFTING_TABLE || hit.block === OM.B.FURNACE)) {
-        this.onUse(hit.block, hit.x, hit.y, hit.z);     // crouch to build against a table instead
-        return;
+      const W = this.world, B = OM.B;
+      if (hit && hit.kind === 'block' && !this.player.sneaking) {
+        const b = hit.block;
+        if (this.onUse && (b === B.CRAFTING_TABLE || b === B.FURNACE || b === B.CHEST || b === B.BED)) { this.onUse(b, hit.x, hit.y, hit.z); return; }   // crouch to build against them instead
+        if (b === B.DOOR || b === B.DOOR_OPEN) { this.toggleDoor(hit.x, hit.y, hit.z, b); return; }
       }
       if (!item) return;
       if (item.kind === 'seeker') { this.useSeeker(hit); return; }
+      if (item.kind === 'bow') return;                    // drawn in update()
+      if (item.kind === 'armor') { if (this.inventory.equipSelected()) { this.toast('You put on the ' + item.name, 1200); if (this.audio) this.audio.play('place', 'stone'); } return; }
+      if (item.kind === 'food') {
+        if (this.eatCd > 0) return;
+        if (this.player.eat(item)) {
+          this.eatCd = 0.9;
+          this.use(1);
+          this.swing(false);
+          if (this.audio) this.audio.play('pop');
+          if (this.onEat) this.onEat(item);
+        } else { this.eatCd = 0.9; this.toast('You are not hungry'); }
+        return;
+      }
+      if (item.kind === 'hoe') {
+        if (hit && hit.kind === 'block' && (hit.block === B.GRASS || hit.block === B.DIRT) && W.getBlock(hit.x, hit.y + 1, hit.z) === 0) {
+          W.removePlant(hit.x, hit.y + 1, hit.z, 'player');
+          if (W.setBlock(hit.x, hit.y, hit.z, B.FARMLAND)) {
+            if (this.net) this.net.sendBlock(hit.x, hit.y, hit.z, B.FARMLAND);
+            this.swing(false);
+            if (this.audio) this.audio.play('place', 'gravel');
+            if (this.wear(1)) this.toast('Your ' + item.name + ' broke');
+          }
+        }
+        return;
+      }
+      if (item.kind === 'seeds') {
+        if (hit && hit.kind === 'block' && hit.block === B.FARMLAND) {
+          const code = item.plant | (((Math.random() * 255) | 0) << 8);
+          if (W.addPlant(hit.x, hit.y + 1, hit.z, code)) {
+            if (this.net) this.net.sendPlant(hit.x, hit.y + 1, hit.z, code);
+            this.use(1);
+            this.swing(false);
+            if (this.audio) this.audio.play('place', 'grass');
+          }
+        } else if (hit && hit.kind === 'block') this.toast('Seeds need farmland — till grass or dirt with a hoe', 1800);
+        return;
+      }
+      if (stack && stack.id === I.BONE_DUST && hit && hit.kind === 'plant') {
+        const code = W.getPlant(hit.x, hit.y, hit.z);
+        if (OM.Crops.isCrop(code) && OM.Crops.grow(hit.x, hit.y, hit.z)) {
+          this.use(1);
+          this.burst(hit.x + 0.5, hit.y + 0.4, hit.z + 0.5, [140, 220, 100], 10, 0.8);
+          this.swing(false);
+        }
+        return;
+      }
+      if (item.kind === 'igniter' && hit && hit.kind === 'block' && hit.block === B.BLAST_KEG) {
+        if (W.setBlock(hit.x, hit.y, hit.z, 0)) {
+          if (this.net) this.net.sendBlock(hit.x, hit.y, hit.z, 0);
+          if (this.mobs) this.mobs.primeKeg(hit.x, hit.y, hit.z);
+          this.swing(false);
+          if (this.wear(1)) this.toast('Your Igniter wore out');
+        }
+        return;
+      }
       if (item.kind === 'igniter') {
         if (hit && hit.kind === 'block' && this.igniterCd <= 0) { this.igniterCd = 0.7; this.useIgniter(hit.x + hit.nx, hit.y + hit.ny, hit.z + hit.nz); }
         return;
@@ -237,7 +335,8 @@
       if (item.kind === 'bucket') {
         if (hit && hit.kind === 'water' && W.setWater(hit.x, hit.y, hit.z, 0)) {
           if (this.net) this.net.sendWater(hit.x, hit.y, hit.z, 0);
-          if (stack.count > 1) { this.inventory.consumeSelected(1); this.give(I.WATER_BUCKET, 1); }
+          if (this.player.creative) { /* the bucket stays empty in creative */ }
+          else if (stack.count > 1) { this.use(1); this.give(I.WATER_BUCKET, 1); }
           else this.inventory.setSelected(I.WATER_BUCKET, 1);
           this.swing(false);
           if (this.audio) this.audio.play('splash', 'small');
@@ -262,7 +361,8 @@
         if (this.remote && this.remote.intersectsBlock(tx, ty, tz)) return; // never wall in another player
         if (W.setBlock(tx, ty, tz, item.block)) {
           if (this.net) this.net.sendBlock(tx, ty, tz, item.block);
-          this.inventory.consumeSelected(1);
+          if (item.block === OM.B.CHEST) OM.Chests.placed(tx, ty, tz);
+          this.use(1);
           this.swing(false);
           if (this.audio) this.audio.play('place', BL.defs[item.block].sound);
         }
@@ -270,19 +370,31 @@
         const code = item.plant | (((Math.random() * 255) | 0) << 8);
         if (W.addPlant(tx, ty, tz, code)) {
           if (this.net) this.net.sendPlant(tx, ty, tz, code);
-          this.inventory.consumeSelected(1);
+          this.use(1);
           this.swing(false);
           if (this.audio) this.audio.play('place', 'grass');
         }
       } else if (item.kind === 'water_bucket') {
         if (W.setWater(tx, ty, tz, OM.Water.SOURCE | OM.Water.FULL)) {
           if (this.net) this.net.sendWater(tx, ty, tz, OM.Water.SOURCE | OM.Water.FULL);
-          this.inventory.setSelected(I.BUCKET, 1);
+          if (!this.player.creative) this.inventory.setSelected(I.BUCKET, 1);
           this.swing(false);
           if (this.audio) this.audio.play('splash', 'small');
           this.quenchLavaAround(tx, ty, tz);                  // water that touches lava hardens it
         }
       }
+    }
+
+    /** Opens or closes a door, together with the door blocks stacked right above and below it. */
+    toggleDoor(x, y, z, id) {
+      const W = this.world, B = OM.B, to = id === B.DOOR ? B.DOOR_OPEN : B.DOOR;
+      if (to === B.DOOR) for (let yy = y - 1; yy <= y + 1; yy++) if (this.player.intersectsBlock(x, yy, z) && W.getBlock(x, yy, z) === id) return;   // never close a door on yourself
+      let lo = y, hi = y;
+      while (W.getBlock(x, lo - 1, z) === id && y - lo < 3) lo--;
+      while (W.getBlock(x, hi + 1, z) === id && hi - y < 3) hi++;
+      for (let yy = lo; yy <= hi; yy++) if (W.setBlock(x, yy, z, to) && this.net) this.net.sendBlock(x, yy, z, to);
+      this.swing(false);
+      if (this.audio) this.audio.play('place', 'wood');
     }
 
     /** A seeker eye either seals a gate frame (right-click the frame) or drifts toward the nearest vault. */
@@ -291,7 +403,7 @@
       if (hit && hit.kind === 'block' && hit.block === OM.B.GATE_FRAME) {
         if (W.setBlock(hit.x, hit.y, hit.z, OM.B.GATE_EYE)) {
           if (this.net) this.net.sendBlock(hit.x, hit.y, hit.z, OM.B.GATE_EYE);
-          this.inventory.consumeSelected(1);
+          this.use(1);
           this.swing(false);
           this.burst(hit.x + 0.5, hit.y + 1.1, hit.z + 0.5, [110, 255, 200], 12, 0.8);
           if (this.audio) this.audio.play('place', 'stone');
@@ -304,7 +416,7 @@
       const p = this.player.pos, v = W.gen.nearestVault(p.x, p.z);
       if (!v) return;
       const dx = v.x - p.x, dz = v.z - p.z, d = Math.hypot(dx, dz) || 1;
-      this.inventory.consumeSelected(1);
+      this.use(1);
       this.eyeCd = 1.2;
       this.eye = { x: p.x, y: p.y + 1.7, z: p.z, ux: dx / d, uz: dz / d, t: 0, near: d < 28, trail: 0 };
       if (!this.eyeMesh) {
@@ -345,7 +457,7 @@
         this.toast('The portal hums to life');
         this.burst(x + 0.5, y + 1, z + 0.5, [190, 110, 255], 14, 1.2);
         if (this.audio) this.audio.play('splash', 'small');
-        if (this.inventory.damageSelected(1)) this.toast('Your Igniter wore out');
+        if (this.wear(1)) this.toast('Your Igniter wore out');
       } else this.toast('Nothing catches — you need a closed obsidian frame, at least 4 wide and 5 tall outside', 2200);
     }
 
@@ -370,7 +482,7 @@
       if (W.setBlock(x, y, z, OM.B.OBSIDIAN)) {
         if (this.net) this.net.sendBlock(x, y, z, OM.B.OBSIDIAN);
         this.quenchLavaAround(x, y, z);
-        this.inventory.setSelected(I.BUCKET, 1);
+        if (!this.player.creative) this.inventory.setSelected(I.BUCKET, 1);
         this.swing(false);
         if (this.audio) this.audio.play('splash', 'small');
       }
@@ -455,7 +567,8 @@
       const s = Math.sin(Math.min(1, this.swingT) * Math.PI);
       const p = this.player;
       const bob = p.bobAmount || 0;
-      this.handPivot.position.set(0.62 + Math.cos(p.bobPhase) * 0.03 * bob - s * 0.12, -0.6 - Math.abs(Math.sin(p.bobPhase)) * 0.04 * bob + s * 0.1, -1.05 - s * 0.18);
+      const pull = this.bowCharge;
+      this.handPivot.position.set(0.62 + Math.cos(p.bobPhase) * 0.03 * bob - s * 0.12 - pull * 0.2, -0.6 - Math.abs(Math.sin(p.bobPhase)) * 0.04 * bob + s * 0.1 + pull * 0.12, -1.05 - s * 0.18 + pull * 0.25);
       this.handPivot.rotation.set(-s * 0.9, s * 0.3, 0);
     }
     setHandLight(daylight, color) {

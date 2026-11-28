@@ -28,10 +28,10 @@ DAY_LENGTH = 1440.0            # seconds per in-game day; must match engine/sky.
 START_TIME_OF_DAY = 0.30       # new rooms start in the morning
 COORD_LIMIT = 500_000          # |x|, |z| limit (the client chunk keys stop at +-524,288)
 Y_MIN, Y_MAX = 1, 127
-BLOCK_IDS = frozenset(range(0, 64))   # 0 = air; the game reserves ids below 64 for blocks (items and tools use higher ids)
+BLOCK_IDS = frozenset(range(0, 100))  # 0 = air; the game reserves ids below 100 for blocks (items and tools use 100 and up)
 UNPLACEABLE = frozenset({20})         # bedrock
 WATER_SOURCE = 24                     # SOURCE | FULL in engine/water.js
-PLANT_TYPES = frozenset(range(1, 17))
+PLANT_TYPES = frozenset(range(1, 21))   # flowers, grasses and the four grain stages
 REACH_LIMIT = 14.0                    # blocks; the game's own reach is 5.5
 EDIT_BATCH = 3000                     # edits per 'edits' message when a player joins
 ROOM_RE = re.compile(r'^[a-z0-9][a-z0-9_-]{0,23}$')

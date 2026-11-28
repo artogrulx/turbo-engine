@@ -108,7 +108,7 @@ class RoomRules(unittest.TestCase):
         self.assertIn(echo, b.box)
         for bad in ({'t': 'block', 'x': 3, 'y': 50, 'z': -2, 'v': 20},        # bedrock
                     {'t': 'block', 'x': 3, 'y': 200, 'z': 0, 'v': 1},         # outside the world
-                    {'t': 'block', 'x': 3, 'y': 50, 'z': 0, 'v': 99},         # unknown block
+                    {'t': 'block', 'x': 3, 'y': 50, 'z': 0, 'v': 100},        # not a block (item ids start at 100)
                     {'t': 'block', 'x': 'a', 'y': 50, 'z': 0, 'v': 1},
                     {'t': 'water', 'x': 3, 'y': 50, 'z': 0, 'v': 5},
                     {'t': 'plant', 'x': 3, 'y': 50, 'z': 0, 'v': 200},
@@ -124,17 +124,28 @@ class RoomRules(unittest.TestCase):
         self.assertEqual(replay['w'], [3, 51, -2, 24])
         self.assertEqual(replay['p'], [4, 50, -2, (77 << 8) | 4])
 
-    def test_every_block_id_below_64_is_accepted_but_nothing_above(self):
-        # crafting table 24, furnace 25 and diamond ore 26 arrived with the adventure update; the range is reserved up to 63
+    def test_every_block_id_below_100_is_accepted_but_nothing_above(self):
+        # the adventure and "everything" updates added blocks 24-74; ids are reserved for blocks up to 99 (items start at 100)
         a, b = make_client(self.hub, 'Ann', pos=(0, 41, 0)), make_client(self.hub, 'Bob', pos=(0, 41, 0))
         a.box.clear(); b.box.clear()
-        for i, v in enumerate((24, 25, 26, 63)):
+        for i, v in enumerate((24, 25, 26, 38, 60, 74, 99)):
             echo = {'t': 'block', 'x': i, 'y': 41, 'z': 0, 'v': v}
             self.hub.handle(a, dict(echo))
             self.assertIn(echo, b.box, v)
         n = len(b.box)
-        for v in (64, 99, 255):
+        for v in (100, 201, 255):
             self.hub.handle(a, {'t': 'block', 'x': 9, 'y': 41, 'z': 0, 'v': v})
+        self.assertEqual(len(b.box), n)
+
+    def test_grain_crops_are_accepted_as_plants(self):
+        a, b = make_client(self.hub, 'Ann', pos=(0, 41, 0)), make_client(self.hub, 'Bob', pos=(0, 41, 0))
+        a.box.clear(); b.box.clear()
+        for i, v in enumerate((17, 20, (9 << 8) | 18)):
+            echo = {'t': 'plant', 'x': i, 'y': 41, 'z': 0, 'v': v}
+            self.hub.handle(a, dict(echo))
+            self.assertIn(echo, b.box, v)
+        n = len(b.box)
+        self.hub.handle(a, {'t': 'plant', 'x': 9, 'y': 41, 'z': 0, 'v': 21})
         self.assertEqual(len(b.box), n)
 
     def test_last_write_wins_for_everyone(self):

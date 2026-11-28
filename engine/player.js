@@ -2,13 +2,16 @@
  * First-person player: swept AABB collision against the voxel grid (resolved
  * one axis at a time, so you can never end up inside a block), walking,
  * sprinting, crouching with edge protection, optional auto-jump, swimming
- * with buoyancy / drag / currents, fall damage, breath and health.
+ * with buoyancy / drag / currents, fall damage, breath and health, hunger (food), armour that softens
+ * blows, climbable scaffolding, slow cinder sand and searing rock that burns your feet.
  * Physics runs at a fixed 120 Hz; the camera is interpolated between steps. */
 (function () {
   'use strict';
   const OM = window.OM;
   const G = 32, JUMP_V = 8.9, EPS = 1e-4;
   const LAVA = OM.B.LAVA, PORTAL = OM.B.PORTAL, VOID_GATE = OM.B.VOID_GATE;
+  const BL = OM.Blocks;
+  const ARMORED = { mob: 1, blast: 1, arrow: 1 };   // the kinds of harm armour softens
 
   class Player {
     constructor(world) {
@@ -24,6 +27,11 @@
       this.inPortal = '';        // 'portal' or 'gate' while the body overlaps one (main.js turns a few seconds of that into a journey)   // lava and the fire it leaves on you
       this.sneaking = false; this.sprinting = false; this.collidedH = false; this.hitAxis = false;
       this.health = 20; this.maxHealth = 20; this.air = 15; this.maxAir = 15;
+      this.food = 20; this.maxFood = 20; this.exhaust = 0; this.starveTimer = 0; this.hotTimer = 0; this.climbing = false;
+      this.armor = null;          // () => share of a blow the worn armour soaks up (set by main.js)
+      this.onArmorHit = null;     // called when worn armour takes a blow (it wears down)
+      this.onHunger = null;
+      this.creative = false; this.flying = false;   // creative mode: no harm, no hunger, and double-tap Space to fly
       this.fallStart = null; this.lastDamage = -100; this.regenTimer = 0; this.drownTimer = 0;
       this.bobPhase = 0; this.bobAmount = 0;
       this.autoJump = true; this.dead = false;
@@ -36,7 +44,24 @@
       this.pos.set(x, y, z); this.prev.copy(this.pos); this.vel.set(0, 0, 0);
       this.fallStart = null; this.onGround = false; this.dead = false;
     }
-    resetVitals() { this.health = this.maxHealth; this.air = this.maxAir; this.drownTimer = 0; this.regenTimer = 0; this.burning = 0; this.lavaTimer = 0; this.inLava = false; this.lavaHead = false; }
+    resetVitals() { this.health = this.maxHealth; this.air = this.maxAir; this.drownTimer = 0; this.regenTimer = 0; this.burning = 0; this.lavaTimer = 0; this.inLava = false; this.lavaHead = false; this.food = this.maxFood; this.exhaust = 0; this.starveTimer = 0; }
+    /** True when any part of the body box overlaps a block with the given lookup flag set (e.g. BL.CLIMB). */
+    touchesFlag(table) {
+      const p = this.pos, hw = this.width / 2, W = this.world;
+      for (let by = Math.floor(p.y + EPS); by <= Math.floor(p.y + this.height - EPS); by++)
+        for (let bz = Math.floor(p.z - hw + EPS); bz <= Math.floor(p.z + hw - EPS); bz++)
+          for (let bx = Math.floor(p.x - hw + EPS); bx <= Math.floor(p.x + hw - EPS); bx++) { const id = W.getBlock(bx, by, bz); if (id > 0 && table[id]) return true; }
+      return false;
+    }
+    /** Eats a food item definition; returns false when you are not hungry (gilded apples always work). */
+    eat(def) {
+      if (!def || def.kind !== 'food') return false;
+      if (this.food >= this.maxFood && !def.heal) return false;
+      this.food = Math.min(this.maxFood, this.food + def.food);
+      if (def.heal) this.health = Math.min(this.maxHealth, this.health + def.heal);
+      this.exhaust = 0;
+      return true;
+    }
     /** True when any part of the body box overlaps a block of this id. */
     touches(id) {
       const p = this.pos, hw = this.width / 2, W = this.world;
@@ -113,6 +138,11 @@
 
     damage(amount, cause) {
       if (this.dead || amount <= 0) return;
+      if (this.creative && cause !== 'void') return;      // nothing hurts in creative (falling out of the world still sends you back)
+      if (ARMORED[cause] && this.armor) {
+        const red = this.armor();
+        if (red > 0) { amount = Math.max(1, Math.round(amount * (1 - red))); if (this.onArmorHit) this.onArmorHit(); }
+      }
       this.health -= amount;
       this.lastDamage = this.time;
       if (this.onDamage) this.onDamage(amount, cause);
@@ -139,9 +169,11 @@
       this.inLava = this.touches(LAVA);
       this.lavaHead = this.inLava && W.getBlock(Math.floor(p.x), Math.floor(p.y + this.eye), Math.floor(p.z)) === LAVA;
       this.inPortal = this.touches(PORTAL) ? 'portal' : this.touches(VOID_GATE) ? 'gate' : '';
+      this.climbing = !this.inLava && this.touchesFlag(BL.CLIMB);
+      const under = this.onGround ? this.blockBelow() : 0;
 
       // stance
-      const wantSneak = inp.sneak && !this.inWater;
+      const wantSneak = inp.sneak && !this.inWater && !this.flying;
       if (wantSneak) { this.sneaking = true; this.height = 1.5; this.eye = 1.27; }
       else if (this.sneaking) {
         if (this.boxFree(p.x, p.y, p.z, 1.8)) { this.sneaking = false; this.height = 1.8; this.eye = 1.62; }
@@ -160,7 +192,14 @@
       const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
       const wx = -s * fz + c * fx, wz = -c * fz - s * fx;
 
-      if (this.inLava) {                                   // thick, heavy and deadly: slow wading, you sink slowly, Space claws upward
+      if (this.flying && !this.creative) this.flying = false;
+      if (this.flying) {                                   // creative flight: no gravity, Space rises, C sinks, Shift goes faster
+        const sp = this.sprinting || inp.sprint ? 21 : 10.9, k = 1 - Math.exp(-8 * dt);
+        this.vel.x += (wx * sp - this.vel.x) * k;
+        this.vel.z += (wz * sp - this.vel.z) * k;
+        this.vel.y += (((inp.jump ? 1 : 0) - (inp.sneak ? 1 : 0)) * 8 - this.vel.y) * k;
+        this.fallStart = null;
+      } else if (this.inLava) {                                   // thick, heavy and deadly: slow wading, you sink slowly, Space claws upward
         const k = 1 - Math.exp(-3 * dt);
         this.vel.x += (wx * 1.7 - this.vel.x) * k;
         this.vel.z += (wz * 1.7 - this.vel.z) * k;
@@ -185,8 +224,17 @@
         if (this.flow[2]) this.vel.y -= 6 * dt;
         if (inp.jump && this.collidedH && this.submerged < 0.85) this.vel.y = Math.max(this.vel.y, 5.4);
         this.fallStart = null;
+      } else if (this.climbing) {                          // scaffolding: Space (or walking into it) climbs, Shift holds on, otherwise slide down slowly
+        const k = 1 - Math.exp(-10 * dt);
+        this.vel.x += (wx * 2.6 - this.vel.x) * k;
+        this.vel.z += (wz * 2.6 - this.vel.z) * k;
+        if (inp.jump || (this.collidedH && len > 0)) this.vel.y = 3.4;
+        else if (inp.sneak) this.vel.y = 0;
+        else this.vel.y = Math.max(this.vel.y - G * dt, -2.6);
+        this.fallStart = null;
       } else {
-        const speed = this.sneaking ? 1.35 : this.sprinting ? 5.7 : 4.3;
+        let speed = this.sneaking ? 1.35 : this.sprinting ? 5.7 : 4.3;
+        if (BL.SLOW[under]) speed *= 0.45;                // cinder sand drags at your feet
         const k = 1 - Math.exp(-(this.onGround ? 18 : 3.2) * dt);
         this.vel.x += (wx * speed - this.vel.x) * k;
         this.vel.z += (wz * speed - this.vel.z) * k;
@@ -194,13 +242,14 @@
         if (this.vel.y < -56) this.vel.y = -56;
         this.jumpCooldown -= dt;
         if (inp.jump && this.onGround && this.jumpCooldown <= 0) {
-          this.vel.y = JUMP_V; this.onGround = false; this.jumpCooldown = 0.12;
+          this.vel.y = JUMP_V; this.onGround = false; this.jumpCooldown = 0.12; this.exhaust += 0.05;
           if (this.sprinting) { this.vel.x += wx * 1.1; this.vel.z += wz * 1.1; }
         }
       }
 
       // ---- move: Y first, then X, then Z ----
       this.wasOnGround = this.onGround;
+      if (this.flying && this.onGround && inp.sneak) this.flying = false;   // touching down while sinking ends the flight
       const dy = this.vel.y * dt;
       const my = this.sweep(1, dy);
       p.y += my;
@@ -223,7 +272,8 @@
       }
 
       // ---- falling & landing ----
-      if (!this.onGround && !this.inWater) {
+      if (this.climbing) this.fallStart = null;
+      else if (!this.onGround && !this.inWater) {
         if (this.vel.y > 0) this.fallStart = null;
         else if (this.fallStart === null) this.fallStart = p.y;
       }
@@ -258,10 +308,20 @@
           if (this.burnTimer >= 1) { this.burnTimer = 0; this.damage(1, 'fire'); }
         }
       } else this.burnTimer = 0;
-      if (this.health < this.maxHealth && this.time - this.lastDamage > 5) {
+      // ---- searing rock burns unless you creep across it ----
+      if (BL.HOT[under] && !this.sneaking) { this.hotTimer += dt; if (this.hotTimer >= 1) { this.hotTimer = 0; this.damage(1, 'fire'); } } else this.hotTimer = 0;
+      // ---- hunger: moving about makes you hungry; a full belly heals you, an empty one hurts ----
+      if (this.creative) { this.food = this.maxFood; this.exhaust = 0; this.burning = 0; this.air = this.maxAir; }
+      this.exhaust += dt * (0.025 + (this.sprinting ? 0.09 : 0) + (this.inWater ? 0.02 : 0));
+      if (this.exhaust >= 1) { this.exhaust -= 1; if (this.food > 0) { this.food--; if (this.onHunger) this.onHunger(this.food); } }
+      if (this.health < this.maxHealth && this.time - this.lastDamage > 5 && this.food >= 14) {
         this.regenTimer += dt;
-        if (this.regenTimer > 2.5) { this.regenTimer = 0; this.health = Math.min(this.maxHealth, this.health + 1); }
+        if (this.regenTimer > 2.5) { this.regenTimer = 0; this.health = Math.min(this.maxHealth, this.health + 1); this.exhaust += 0.5; }
       }
+      if (this.food <= 0) {
+        this.starveTimer += dt;
+        if (this.starveTimer >= 4) { this.starveTimer = 0; if (this.health > 2) this.damage(1, 'starve'); }
+      } else this.starveTimer = 0;
       if (p.y < -24) this.damage(1000, 'void');
 
       if (this.onGround && !this.inWater) {
