@@ -4,7 +4,7 @@
  * world hooks in interaction.js, which makes everything here easy to test on its own.
  *
  * Item ids: blocks 1-99 (the block id), plants 101-120, buckets 200-201, materials 210-237, food 240-246,
- *           bow 250, boat 251, tools 300-319 (tier * 4 + kind), hoes 350-354, armour 400-419 (tier * 4 + piece).          */
+ *           bow 250, boat 251, glimmer jar 252, hand lantern 253, tools 300-319 (tier * 4 + kind), hoes 350-354, armour 400-419 (tier * 4 + piece).          */
 (function () {
   'use strict';
   const OM = window.OM;
@@ -39,6 +39,12 @@
   // the boat: right-click water to set it down, right-click it to climb in (see boats.js)
   I.BOAT = 251;
   Items.defs[251] = { id: 251, name: 'Boat', kind: 'boat', material: 'boat', max: 1, icon: null };
+  // Glimmer, the moth in the jar: right-click to let it out and it keeps you company (see companion.js)
+  I.GLIMMER_JAR = 252;
+  Items.defs[252] = { id: 252, name: 'Glimmer Jar', kind: 'companion', material: 'glimmer_jar', max: 1, icon: null };
+  // a hand lantern lights your way while you hold it; its charge (shown as wear) runs down and coal refills it
+  I.LANTERN = 253;
+  Items.defs[253] = { id: 253, name: 'Hand Lantern', kind: 'lantern', material: 'lantern', dur: 600, max: 1, icon: null };
 
   // --------------------------------------------------------------------- tools
   const KINDS = ['pickaxe', 'axe', 'shovel', 'sword'];
@@ -213,6 +219,9 @@
   shaped(['PSP', 'SPS', 'PSP'], { P: I.BLAST_POWDER, S: B.SAND }, B.BLAST_KEG, 1);
   shaped([' ST', 'S T', ' ST'], { S: I.STICK, T: I.STRING }, I.BOW, 1);
   shaped(['P P', 'PPP'], { P: G.planks }, I.BOAT, 1);
+  shaped(['GPG', 'GLG', 'GGG'], { G: B.GLASS, P: G.planks, L: B.GLOWLAMP }, I.GLIMMER_JAR, 1);
+  shaped(['I', 'G', 'C'], { I: I.IRON_INGOT, G: B.GLASS, C: I.COAL }, I.LANTERN, 1);
+  shapeless([I.LANTERN, I.COAL], I.LANTERN, 1);                       // refill a lantern that has run down
   shaped(['F', 'S', 'E'], { F: I.FLINT, S: I.STICK, E: I.FEATHER }, I.ARROW, 4);
   shaped(['SS', 'SS'], { S: B.SAND }, B.SANDSTONE, 1);
   shaped(['DD', 'DD'], { D: B.DUSKSTONE }, B.DUSK_BRICKS, 4);

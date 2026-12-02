@@ -392,11 +392,11 @@
       const worms = [], n = rng() < 0.2 ? 0 : 1 + Math.floor(rng() * 2.4);
       for (let w = 0; w < n; w++) {
         let x = gx * CAVE_CELL + rng() * CAVE_CELL, z = gz * CAVE_CELL + rng() * CAVE_CELL, y;
-        let mouth = rng() < 0.38;
+        let mouth = rng() < 0.25;
         const top = this.heightAt(Math.floor(x), Math.floor(z));
         if (mouth && (top <= SEA + 3 || Math.hypot(x, z) < 40 || this.villageNear(x, z, 30))) mouth = false;
         y = mouth ? top + 1 : 12 + rng() * 38;
-        let yaw = rng() * Math.PI * 2, pitch = mouth ? -0.55 - rng() * 0.25 : (rng() - 0.5) * 0.5;
+        let yaw = rng() * Math.PI * 2, pitch = mouth ? -0.85 - rng() * 0.2 : (rng() - 0.5) * 0.5;
         const len = 70 + Math.floor(rng() * 60), r0 = 1.35 + rng() * 1.25, phase = rng() * 6;
         const sp = [];
         let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
@@ -407,15 +407,15 @@
         };
         for (let i = 0; i < len; i++) {
           let r = r0 * (0.8 + 0.35 * Math.sin(i * 0.13 + phase));
-          if (mouth && i < 10) r = Math.max(1.5, Math.min(r, 2.1));
+          if (mouth && i < 8) r = Math.max(1.5, Math.min(r, 2.0));
           add(x, y, z, r);
           if (i > 12 && rng() < 0.014) add(x + (rng() - 0.5) * 3, y + 1, z + (rng() - 0.5) * 3, 3.6 + rng() * 2.4);   // a chamber
           const cp = Math.cos(pitch);
           x += Math.cos(yaw) * cp; z += Math.sin(yaw) * cp; y += Math.sin(pitch);
           yaw += (rng() - 0.5) * 0.4;
-          pitch = mouth && i < 12 ? pitch : pitch * 0.9 + (rng() - 0.5) * 0.22;
+          pitch = mouth && i < 8 ? pitch : pitch * 0.9 + (rng() - 0.5) * 0.22;
           if (y < 8) pitch = Math.abs(pitch) * 0.5 + 0.05;
-          if (y > 58 && !(mouth && i < 12)) pitch = -Math.abs(pitch) - 0.05;
+          if (y > 58 && !(mouth && i < 8)) pitch = -Math.abs(pitch) - 0.05;
         }
         worms.push({ spheres: sp, box: [x0, y0, z0, x1, y1, z1], mouth: mouth ? [Math.floor(sp[0]), Math.floor(sp[2])] : null });
       }
@@ -452,7 +452,7 @@
           const sp = w.spheres;
           for (let i = 0; i < sp.length; i += 4) {
             const cx = sp[i], cy = sp[i + 1], cz = sp[i + 2], r = sp[i + 3], r2 = r * r;
-            const roof = w.mouth && i < 72 ? 0 : 4;              // only a cave's mouth breaks the surface; the rest keeps 4 blocks of rock overhead
+            const roof = w.mouth && i < 40 ? 0 : 4;              // only a cave's mouth breaks the surface; the rest keeps 4 blocks of rock overhead
             if (cx + r < X0 || cx - r > X0 + 16 || cz + r < Z0 || cz - r > Z0 + 16) continue;
             const lx0 = Math.max(0, Math.floor(cx - r) - X0), lx1 = Math.min(15, Math.ceil(cx + r) - X0);
             const lz0 = Math.max(0, Math.floor(cz - r) - Z0), lz1 = Math.min(15, Math.ceil(cz + r) - Z0);

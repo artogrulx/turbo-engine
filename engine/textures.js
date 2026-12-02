@@ -1038,7 +1038,7 @@
       } else if (item.kind === 'armor') {
         const tier = OM.Crafting ? OM.Crafting.ARMOR_TIERS[item.tierIdx] : null;
         drawSprite(ctx, armorSprite(item.slot, tier ? tier.color : [180, 180, 180]));
-      } else if (item.kind === 'material' || item.kind === 'igniter' || item.kind === 'seeker' || item.kind === 'food' || item.kind === 'seeds' || item.kind === 'bow' || item.kind === 'boat') {
+      } else if (item.kind === 'material' || item.kind === 'igniter' || item.kind === 'seeker' || item.kind === 'food' || item.kind === 'seeds' || item.kind === 'bow' || item.kind === 'boat' || item.kind === 'companion' || item.kind === 'lantern') {
         drawSprite(ctx, materialSprite(item.kind === 'igniter' ? 'igniter' : item.material));
       } else {
         drawBucket(ctx, item.kind === 'water_bucket');
@@ -1226,6 +1226,20 @@
     } else if (key === 'bow') {
       for (let a = -60; a <= 60; a += 6) { const r = a * Math.PI / 180; s.p(4 + Math.cos(r) * 8.5 - 1, 8 + Math.sin(r) * 8.5, [150, 104, 56]); s.p(4 + Math.cos(r) * 7.6 - 1, 8 + Math.sin(r) * 7.6, [118, 80, 42]); }
       s.line(7, 1, 7, 15, [230, 230, 236]);
+    } else if (key === 'glimmer_jar') {
+      s.poly([[4, 4], [12, 4], [12.5, 14], [3.5, 14]], [150, 196, 210]);           // glass
+      s.poly([[5, 5], [11, 5], [11.4, 13], [4.6, 13]], [40, 58, 78]);              // the dark inside
+      s.poly([[4, 2], [12, 2], [12, 4], [4, 4]], [150, 104, 56]);                  // wooden lid
+      s.poly([[6.5, 8], [8, 6.6], [9.5, 8], [8, 9.4]], [255, 236, 150]);           // the moth's glow
+      s.p(6, 7, [210, 236, 255]); s.p(10, 7, [210, 236, 255]); s.p(5, 9, [180, 220, 250]); s.p(11, 9, [180, 220, 250]);   // wings
+      s.p(5, 6, [230, 250, 255]); s.line(4, 6, 4, 12, [200, 236, 246]);
+    } else if (key === 'lantern') {
+      s.line(6, 1, 10, 1, [90, 90, 98]); s.line(8, 1, 8, 3, [90, 90, 98]);
+      s.poly([[5, 3], [11, 3], [11, 4], [5, 4]], [70, 70, 78]);
+      s.poly([[5, 4], [11, 4], [11.5, 12], [4.5, 12]], [210, 214, 222]);
+      s.poly([[6, 5], [10, 5], [10.4, 11], [5.6, 11]], [255, 196, 90]);
+      s.poly([[7, 7], [9, 7], [9, 10], [7, 10]], [255, 246, 200]);
+      s.poly([[4, 12], [12, 12], [12, 14], [4, 14]], [70, 70, 78]);
     } else if (key === 'boat') {
       s.poly([[1, 7], [15, 7], [13, 12], [3, 12]], [150, 102, 56]);
       s.poly([[1, 7], [15, 7], [14.4, 8.4], [1.6, 8.4]], [196, 146, 88]);

@@ -115,7 +115,7 @@
       fatal('Three.js could not be loaded', 'The 3D library is fetched from a CDN (jsDelivr / unpkg). Check your internet connection and reload the page.');
       return;
     }
-    const missing = ['Noise', 'Blocks', 'Textures', 'TerrainGen', 'Mesher', 'World', 'Water', 'Sky', 'Nature', 'Wildlife', 'Player', 'Interaction', 'AudioFX', 'Net', 'RemotePlayers', 'MpUI', 'Inventory', 'Crafting', 'Furnaces', 'Mobs', 'Realms', 'Chests', 'Crops', 'Trades', 'Boats', 'Touch']
+    const missing = ['Noise', 'Blocks', 'Textures', 'TerrainGen', 'Mesher', 'World', 'Water', 'Sky', 'Nature', 'Wildlife', 'Player', 'Interaction', 'AudioFX', 'Net', 'RemotePlayers', 'MpUI', 'Inventory', 'Crafting', 'Furnaces', 'Mobs', 'Realms', 'Chests', 'Crops', 'Trades', 'Boats', 'Touch', 'Companion']
       .filter((k) => !OM[k]);
     if (missing.length) {
       fatal('Some game files did not load', `Missing modules: ${missing.join(', ')}. If the game was just updated, your browser may be mixing the new page with older cached files — refresh with Ctrl+Shift+R (Cmd+Shift+R on a Mac). Otherwise make sure the engine/ folder sits next to index.html.`);
@@ -291,6 +291,15 @@
     G.boats.onBreak = () => { if (!G.player.creative) G.interaction.give(OM.I.BOAT, 1); };
     G.interaction.boats = G.boats;
     G.interaction.onPlaceBoat = (x, y, z, yaw) => G.boats.spawn(x, y, z, yaw);
+    G.companion = new OM.Companion({
+      world: G.world, scene: G.scene, player: G.player, inventory: G.inventory, sky: G.sky, mobs: G.mobs, gen: G.gens.meadow, audio: G.audio, toast,
+      say: (text, stage) => OM.MpUI.chatAdd({ name: OM.Companion.NAME, color: ['#ffe08a', '#b8f08a', '#e8e8ff', '#c8b8ff', '#ff6a50'][stage] || '#ffe08a', text }),
+      lit: () => playerLit(), realm: () => G.realm, spawn: () => G.spawn, bed: () => G.bedSpawn
+    });
+    G.interaction.companion = G.companion;
+    G.interaction.onRelease = () => G.companion.release(G.player.pos.x, G.player.pos.y, G.player.pos.z);
+    G.handLight = new THREE.PointLight(0xffc878, 0, 13, 1.5);     // a glowlamp or lit lantern in your hand lights the way
+    G.scene.add(G.handLight);
     G.interaction.onBoat = (b) => {
       G.boats.mount(b, G.player);
       toast(G.touch ? 'In the boat — the stick rows and steers, ⇩ steps out' : 'In the boat — W / S row, A / D steer, C steps out', 2600);
@@ -302,7 +311,7 @@
       setupMultiplayer(welcome, net);
       const ms = loadMpSave();
       if (!(ms && ms.seed === seed && G.inventory.deserialize(ms.inventory))) G.inventory.starterKit();
-      else { OM.Furnaces.deserialize(ms.furnaces); OM.Chests.deserialize(ms.chests); G.boats.deserialize(ms.boats); }   // furnaces and chests are private to each player in a room (the server only knows blocks)
+      else { OM.Furnaces.deserialize(ms.furnaces); OM.Chests.deserialize(ms.chests); G.boats.deserialize(ms.boats); G.companion.deserialize(ms.companion); }   // furnaces and chests are private to each player in a room (the server only knows blocks)
     } else if (save) {
       try { G.world.deserialize(save.world || {}); } catch (e) { console.warn('[OpenMeadow] world edits could not be restored', e); }
       if (!G.inventory.deserialize(save.inventory)) G.inventory.starterKit();
@@ -312,6 +321,7 @@
       OM.Furnaces.deserialize(save.furnaces);
       OM.Chests.deserialize(save.chests);
       G.boats.deserialize(save.boats);
+      G.companion.deserialize(save.companion);
       G.bedSpawn = save.bedSpawn || null;
     } else G.inventory.starterKit();
 
@@ -349,9 +359,10 @@
       const msg = {
         fall: 'You fell from a great height.', drown: 'You ran out of air.', void: 'You fell out of the world.',
         lava: 'You tried to swim in lava.', fire: 'You burned to a crisp.', mob: 'A creature got you.', blast: 'You were blown up.',
-        arrow: 'You were shot by an arrow.', starve: 'You starved.'
+        arrow: 'You were shot by an arrow.', starve: 'You starved.', hollow: 'The Hollow Moth found you in the dark.'
       }[cause] || 'You blacked out.';
       $('death-reason').textContent = msg;
+      if (G.companion) G.companion.playerDied();
       if (cause === 'void') { respawn(); toast('You fell out of the world — back to the meadow.'); return; }
       setState('dead');
       if (isLocked()) document.exitPointerLock();
@@ -869,10 +880,13 @@
   /** A line typed in the chat box: a /command runs here; anything else goes to the room (or, alone, just to your own log). */
   function sendChat(text) {
     if (text[0] === '/') { runCommand(text); return; }
-    if (G.mp && G.mp.net.connected) { G.mp.net.sendChat(text); return; }
-    const cfg = G.mpCfg || {};
-    OM.MpUI.chatAdd({ name: cfg.name || 'You', color: /^#[0-9a-f]{6}$/i.test(cfg.color) ? cfg.color : '#ffe08a', text });
-    if (G.mp) say('Not connected — only you can see that.');
+    if (G.mp && G.mp.net.connected) G.mp.net.sendChat(text);
+    else {
+      const cfg = G.mpCfg || {};
+      OM.MpUI.chatAdd({ name: cfg.name || 'You', color: /^#[0-9a-f]{6}$/i.test(cfg.color) ? cfg.color : '#ffe08a', text });
+      if (G.mp) say('Not connected — only you can see that.');
+    }
+    if (G.companion) G.companion.hear(text);                  // Glimmer listens when it is close or hears its name
   }
   function compass(dx, dz) {
     const a = (Math.atan2(dx, -dz) * 180) / Math.PI, names = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
@@ -1068,7 +1082,7 @@
   function saveGame(silent) {
     if (!G.started) return false;
     if (G.mp) { // the world is on the server: keep only this player's inventory, per server + room
-      const ok = store.set(mpSaveKey(), JSON.stringify({ version: 1, seed: G.seed, savedAt: Date.now(), inventory: G.inventory.serialize(), furnaces: OM.Furnaces.serialize(), chests: OM.Chests.serialize(), boats: G.boats.serialize(), mode: G.mode }));
+      const ok = store.set(mpSaveKey(), JSON.stringify({ version: 1, seed: G.seed, savedAt: Date.now(), inventory: G.inventory.serialize(), furnaces: OM.Furnaces.serialize(), chests: OM.Chests.serialize(), boats: G.boats.serialize(), companion: G.companion.serialize(), mode: G.mode }));
       if (!silent) toast(ok ? 'Inventory saved (the world lives on the server)' : 'Could not save — browser storage is unavailable or full');
       return ok;
     }
@@ -1077,7 +1091,7 @@
       version: 1, seed: G.seed, time: G.sky.time, savedAt: Date.now(),
       player: { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, pitch: P.pitch, health: P.health, food: P.food },
       realm: G.realm, gatePos: G.gatePos, end: G.endState, bedSpawn: G.bedSpawn || null, mode: G.mode,
-      inventory: G.inventory.serialize(), furnaces: OM.Furnaces.serialize(), chests: OM.Chests.serialize(), boats: G.boats.serialize(), world: G.world.serialize()
+      inventory: G.inventory.serialize(), furnaces: OM.Furnaces.serialize(), chests: OM.Chests.serialize(), boats: G.boats.serialize(), companion: G.companion.serialize(), world: G.world.serialize()
     };
     const ok = store.set(SAVE_KEY, JSON.stringify(data));
     if (ok) G.save = data;
@@ -1182,6 +1196,47 @@
     return best;
   }
 
+  /** True when you hold a light (a glowlamp, or a hand lantern with charge left) or stand close to a glowing block. */
+  function heldLight() {
+    const s = G.inventory.selectedItem();
+    if (!s) return false;
+    if (s.id === OM.B.GLOWLAMP) return true;
+    return s.id === OM.I.LANTERN && (s.dmg || 0) < OM.Items.get(OM.I.LANTERN).dur - 1;
+  }
+  function playerLit() {
+    if (heldLight()) return true;
+    const now = G.time;
+    if (G.litCheckT === undefined || now - G.litCheckT > 0.5) {
+      G.litCheckT = now; G.litNear = false;
+      const W = G.world, p = G.player.pos, x0 = Math.floor(p.x), y0 = Math.floor(p.y), z0 = Math.floor(p.z), GLOW = OM.Blocks.GLOW;
+      for (let y = y0 - 2; y <= y0 + 4 && !G.litNear; y++) for (let z = z0 - 4; z <= z0 + 4 && !G.litNear; z++) for (let x = x0 - 4; x <= x0 + 4; x++) {
+        const id = W.getBlock(x, y, z);
+        if (id === OM.B.GLOWLAMP || (GLOW[id] && id !== OM.B.LAVA)) { G.litNear = true; break; }
+      }
+    }
+    return G.litNear;
+  }
+  /** The light in your hand, and the hand lantern's charge running down (one point a second; coal refills it). */
+  function updateHandLight(dt) {
+    const on = G.state !== 'menu' && heldLight();
+    const L = G.handLight;
+    L.intensity += ((on ? 1.7 : 0) - L.intensity) * Math.min(1, dt * 8);
+    L.position.copy(G.camera.position);
+    const s = G.inventory.selectedItem();
+    if (s && s.id === OM.I.LANTERN && !G.player.creative && G.state === 'playing') {
+      G.lanternT = (G.lanternT || 0) + dt;
+      if (G.lanternT >= 1) {
+        G.lanternT = 0;
+        const max = OM.Items.get(OM.I.LANTERN).dur - 1;
+        if ((s.dmg || 0) < max) {
+          s.dmg = (s.dmg || 0) + 1;
+          if (s.dmg >= max) toast('Your hand lantern has gone out — craft it with a piece of coal to refill it', 3200);
+          G.inventory.render();
+        }
+      }
+    }
+  }
+
   function frame(dt) {
     const st = G.state;
     if (st === 'loading') { loadingStep(); return; }
@@ -1253,6 +1308,8 @@
       G.interaction.update(dt, G.input, st === 'playing' && !G.travel);
       OM.Furnaces.update(Math.min(dt, 0.25));
       if (!G.travel) OM.Crops.update(Math.min(dt, 0.25));
+      if (G.started && !G.travel) G.companion.update(Math.min(dt, 0.1), G.time);
+      updateHandLight(dt);
       G.inventory.update();
       if (G.started && !G.travel) G.mobs.update(Math.min(dt, 0.1), { daylight: G.sky.daylight, realm: G.realm });
       updatePortals(dt);

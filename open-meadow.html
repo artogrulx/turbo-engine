@@ -1258,7 +1258,7 @@ body.touch #hint { top: 58px; }
  * world hooks in interaction.js, which makes everything here easy to test on its own.
  *
  * Item ids: blocks 1-99 (the block id), plants 101-120, buckets 200-201, materials 210-237, food 240-246,
- *           bow 250, boat 251, tools 300-319 (tier * 4 + kind), hoes 350-354, armour 400-419 (tier * 4 + piece).          */
+ *           bow 250, boat 251, glimmer jar 252, hand lantern 253, tools 300-319 (tier * 4 + kind), hoes 350-354, armour 400-419 (tier * 4 + piece).          */
 (function () {
   'use strict';
   const OM = window.OM;
@@ -1293,6 +1293,12 @@ body.touch #hint { top: 58px; }
   // the boat: right-click water to set it down, right-click it to climb in (see boats.js)
   I.BOAT = 251;
   Items.defs[251] = { id: 251, name: 'Boat', kind: 'boat', material: 'boat', max: 1, icon: null };
+  // Glimmer, the moth in the jar: right-click to let it out and it keeps you company (see companion.js)
+  I.GLIMMER_JAR = 252;
+  Items.defs[252] = { id: 252, name: 'Glimmer Jar', kind: 'companion', material: 'glimmer_jar', max: 1, icon: null };
+  // a hand lantern lights your way while you hold it; its charge (shown as wear) runs down and coal refills it
+  I.LANTERN = 253;
+  Items.defs[253] = { id: 253, name: 'Hand Lantern', kind: 'lantern', material: 'lantern', dur: 600, max: 1, icon: null };
 
   // --------------------------------------------------------------------- tools
   const KINDS = ['pickaxe', 'axe', 'shovel', 'sword'];
@@ -1467,6 +1473,9 @@ body.touch #hint { top: 58px; }
   shaped(['PSP', 'SPS', 'PSP'], { P: I.BLAST_POWDER, S: B.SAND }, B.BLAST_KEG, 1);
   shaped([' ST', 'S T', ' ST'], { S: I.STICK, T: I.STRING }, I.BOW, 1);
   shaped(['P P', 'PPP'], { P: G.planks }, I.BOAT, 1);
+  shaped(['GPG', 'GLG', 'GGG'], { G: B.GLASS, P: G.planks, L: B.GLOWLAMP }, I.GLIMMER_JAR, 1);
+  shaped(['I', 'G', 'C'], { I: I.IRON_INGOT, G: B.GLASS, C: I.COAL }, I.LANTERN, 1);
+  shapeless([I.LANTERN, I.COAL], I.LANTERN, 1);                       // refill a lantern that has run down
   shaped(['F', 'S', 'E'], { F: I.FLINT, S: I.STICK, E: I.FEATHER }, I.ARROW, 4);
   shaped(['SS', 'SS'], { S: B.SAND }, B.SANDSTONE, 1);
   shaped(['DD', 'DD'], { D: B.DUSKSTONE }, B.DUSK_BRICKS, 4);
@@ -1607,7 +1616,7 @@ body.touch #hint { top: 58px; }
   // entries: [itemId, min, max, chance]
   const LOOT = {
     village: [[I.BREAD, 1, 4, 0.8], [I.GRAIN_SEEDS, 2, 6, 0.7], [I.APPLE, 1, 3, 0.6], [I.IRON_INGOT, 1, 3, 0.45], [I.RAW_MEAT, 1, 3, 0.4],
-      [I.JADE, 1, 3, 0.4], [I.BOOK, 1, 1, 0.3], [I.HIDE, 1, 3, 0.4], [B.GLOWLAMP, 1, 2, 0.25], [I.STICK, 2, 6, 0.4]],
+      [I.JADE, 1, 3, 0.4], [I.BOOK, 1, 1, 0.3], [I.HIDE, 1, 3, 0.4], [B.GLOWLAMP, 1, 2, 0.25], [I.STICK, 2, 6, 0.4], [I.GLIMMER_JAR, 1, 1, 0.12], [I.LANTERN, 1, 1, 0.15]],
     dungeon: [[I.BONE, 2, 6, 0.8], [I.STRING, 1, 4, 0.6], [I.BLAST_POWDER, 1, 3, 0.5], [I.IRON_INGOT, 1, 4, 0.6], [I.GOLD_INGOT, 1, 3, 0.45],
       [I.DIAMOND, 1, 2, 0.22], [I.BREAD, 1, 2, 0.5], [I.ARROW, 4, 10, 0.5], [I.GILDED_APPLE, 1, 1, 0.08], [I.JADE, 1, 4, 0.3],
       [OM.Crafting.armorId(2, 0), 1, 1, 0.12], [I.BOW, 1, 1, 0.12], [I.GRAIN_SEEDS, 2, 4, 0.3]],
@@ -1727,7 +1736,7 @@ body.touch #hint { top: 58px; }
   const TRADES = {
     farmer: { name: 'Farmer', offers: [[I.GRAIN, 12, I.JADE, 1], [B.PUMPKIN, 3, I.JADE, 1], [I.JADE, 1, I.BREAD, 4], [I.JADE, 1, I.APPLE, 3], [I.JADE, 2, I.PUMPKIN_PIE, 2], [I.JADE, 3, I.GRAIN_SEEDS, 16]] },
     smith: { name: 'Smith', offers: [[I.COAL, 12, I.JADE, 1], [I.IRON_INGOT, 4, I.JADE, 1], [I.JADE, 2, I.IRON_INGOT, 3], [I.JADE, 6, OM.Crafting.toolId(2, 0), 1], [I.JADE, 9, OM.Crafting.armorId(2, 1), 1], [I.JADE, 14, I.DIAMOND, 1]] },
-    librarian: { name: 'Librarian', offers: [[I.PAPER, 18, I.JADE, 1], [I.BOOK, 2, I.JADE, 1], [I.JADE, 2, B.GLOWLAMP, 3], [I.JADE, 5, B.BOOKSHELF, 1], [I.JADE, 3, I.ARROW, 16], [I.JADE, 8, I.BOW, 1]] },
+    librarian: { name: 'Librarian', offers: [[I.PAPER, 18, I.JADE, 1], [I.BOOK, 2, I.JADE, 1], [I.JADE, 2, B.GLOWLAMP, 3], [I.JADE, 5, B.BOOKSHELF, 1], [I.JADE, 3, I.ARROW, 16], [I.JADE, 8, I.BOW, 1], [I.JADE, 6, I.GLIMMER_JAR, 1]] },
     butcher: { name: 'Butcher', offers: [[I.RAW_MEAT, 8, I.JADE, 1], [I.HIDE, 6, I.JADE, 1], [I.JADE, 1, I.COOKED_MEAT, 4], [I.JADE, 4, OM.Crafting.armorId(0, 1), 1], [I.JADE, 6, B.WOOL_WHITE, 8]] }
   };
   const PROFESSIONS = Object.keys(TRADES);
@@ -2780,7 +2789,7 @@ body.touch #hint { top: 58px; }
       } else if (item.kind === 'armor') {
         const tier = OM.Crafting ? OM.Crafting.ARMOR_TIERS[item.tierIdx] : null;
         drawSprite(ctx, armorSprite(item.slot, tier ? tier.color : [180, 180, 180]));
-      } else if (item.kind === 'material' || item.kind === 'igniter' || item.kind === 'seeker' || item.kind === 'food' || item.kind === 'seeds' || item.kind === 'bow' || item.kind === 'boat') {
+      } else if (item.kind === 'material' || item.kind === 'igniter' || item.kind === 'seeker' || item.kind === 'food' || item.kind === 'seeds' || item.kind === 'bow' || item.kind === 'boat' || item.kind === 'companion' || item.kind === 'lantern') {
         drawSprite(ctx, materialSprite(item.kind === 'igniter' ? 'igniter' : item.material));
       } else {
         drawBucket(ctx, item.kind === 'water_bucket');
@@ -2968,6 +2977,20 @@ body.touch #hint { top: 58px; }
     } else if (key === 'bow') {
       for (let a = -60; a <= 60; a += 6) { const r = a * Math.PI / 180; s.p(4 + Math.cos(r) * 8.5 - 1, 8 + Math.sin(r) * 8.5, [150, 104, 56]); s.p(4 + Math.cos(r) * 7.6 - 1, 8 + Math.sin(r) * 7.6, [118, 80, 42]); }
       s.line(7, 1, 7, 15, [230, 230, 236]);
+    } else if (key === 'glimmer_jar') {
+      s.poly([[4, 4], [12, 4], [12.5, 14], [3.5, 14]], [150, 196, 210]);           // glass
+      s.poly([[5, 5], [11, 5], [11.4, 13], [4.6, 13]], [40, 58, 78]);              // the dark inside
+      s.poly([[4, 2], [12, 2], [12, 4], [4, 4]], [150, 104, 56]);                  // wooden lid
+      s.poly([[6.5, 8], [8, 6.6], [9.5, 8], [8, 9.4]], [255, 236, 150]);           // the moth's glow
+      s.p(6, 7, [210, 236, 255]); s.p(10, 7, [210, 236, 255]); s.p(5, 9, [180, 220, 250]); s.p(11, 9, [180, 220, 250]);   // wings
+      s.p(5, 6, [230, 250, 255]); s.line(4, 6, 4, 12, [200, 236, 246]);
+    } else if (key === 'lantern') {
+      s.line(6, 1, 10, 1, [90, 90, 98]); s.line(8, 1, 8, 3, [90, 90, 98]);
+      s.poly([[5, 3], [11, 3], [11, 4], [5, 4]], [70, 70, 78]);
+      s.poly([[5, 4], [11, 4], [11.5, 12], [4.5, 12]], [210, 214, 222]);
+      s.poly([[6, 5], [10, 5], [10.4, 11], [5.6, 11]], [255, 196, 90]);
+      s.poly([[7, 7], [9, 7], [9, 10], [7, 10]], [255, 246, 200]);
+      s.poly([[4, 12], [12, 12], [12, 14], [4, 14]], [70, 70, 78]);
     } else if (key === 'boat') {
       s.poly([[1, 7], [15, 7], [13, 12], [3, 12]], [150, 102, 56]);
       s.poly([[1, 7], [15, 7], [14.4, 8.4], [1.6, 8.4]], [196, 146, 88]);
@@ -3446,11 +3469,11 @@ body.touch #hint { top: 58px; }
       const worms = [], n = rng() < 0.2 ? 0 : 1 + Math.floor(rng() * 2.4);
       for (let w = 0; w < n; w++) {
         let x = gx * CAVE_CELL + rng() * CAVE_CELL, z = gz * CAVE_CELL + rng() * CAVE_CELL, y;
-        let mouth = rng() < 0.38;
+        let mouth = rng() < 0.25;
         const top = this.heightAt(Math.floor(x), Math.floor(z));
         if (mouth && (top <= SEA + 3 || Math.hypot(x, z) < 40 || this.villageNear(x, z, 30))) mouth = false;
         y = mouth ? top + 1 : 12 + rng() * 38;
-        let yaw = rng() * Math.PI * 2, pitch = mouth ? -0.55 - rng() * 0.25 : (rng() - 0.5) * 0.5;
+        let yaw = rng() * Math.PI * 2, pitch = mouth ? -0.85 - rng() * 0.2 : (rng() - 0.5) * 0.5;
         const len = 70 + Math.floor(rng() * 60), r0 = 1.35 + rng() * 1.25, phase = rng() * 6;
         const sp = [];
         let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
@@ -3461,15 +3484,15 @@ body.touch #hint { top: 58px; }
         };
         for (let i = 0; i < len; i++) {
           let r = r0 * (0.8 + 0.35 * Math.sin(i * 0.13 + phase));
-          if (mouth && i < 10) r = Math.max(1.5, Math.min(r, 2.1));
+          if (mouth && i < 8) r = Math.max(1.5, Math.min(r, 2.0));
           add(x, y, z, r);
           if (i > 12 && rng() < 0.014) add(x + (rng() - 0.5) * 3, y + 1, z + (rng() - 0.5) * 3, 3.6 + rng() * 2.4);   // a chamber
           const cp = Math.cos(pitch);
           x += Math.cos(yaw) * cp; z += Math.sin(yaw) * cp; y += Math.sin(pitch);
           yaw += (rng() - 0.5) * 0.4;
-          pitch = mouth && i < 12 ? pitch : pitch * 0.9 + (rng() - 0.5) * 0.22;
+          pitch = mouth && i < 8 ? pitch : pitch * 0.9 + (rng() - 0.5) * 0.22;
           if (y < 8) pitch = Math.abs(pitch) * 0.5 + 0.05;
-          if (y > 58 && !(mouth && i < 12)) pitch = -Math.abs(pitch) - 0.05;
+          if (y > 58 && !(mouth && i < 8)) pitch = -Math.abs(pitch) - 0.05;
         }
         worms.push({ spheres: sp, box: [x0, y0, z0, x1, y1, z1], mouth: mouth ? [Math.floor(sp[0]), Math.floor(sp[2])] : null });
       }
@@ -3506,7 +3529,7 @@ body.touch #hint { top: 58px; }
           const sp = w.spheres;
           for (let i = 0; i < sp.length; i += 4) {
             const cx = sp[i], cy = sp[i + 1], cz = sp[i + 2], r = sp[i + 3], r2 = r * r;
-            const roof = w.mouth && i < 72 ? 0 : 4;              // only a cave's mouth breaks the surface; the rest keeps 4 blocks of rock overhead
+            const roof = w.mouth && i < 40 ? 0 : 4;              // only a cave's mouth breaks the surface; the rest keeps 4 blocks of rock overhead
             if (cx + r < X0 || cx - r > X0 + 16 || cz + r < Z0 || cz - r > Z0 + 16) continue;
             const lx0 = Math.max(0, Math.floor(cx - r) - X0), lx1 = Math.min(15, Math.ceil(cx + r) - X0);
             const lz0 = Math.max(0, Math.floor(cz - r) - Z0), lz1 = Math.min(15, Math.ceil(cz + r) - Z0);
@@ -8181,6 +8204,480 @@ body.touch #hint { top: 58px; }
 
 </script>
 <script>
+/* Open Meadow — engine/companion.js
+ * Glimmer: a small glowing moth kept in a glass jar. Let it out (right-click with the jar) and it flutters at your
+ * shoulder, answers when you talk in the chat (say its name, or just talk while it is close), finds ore, warns you
+ * about the dark, points you home and explains recipes — all from what it can read in the world, no outside service.
+ *
+ * But it changes. Each day it spends out of the jar it drifts further from the friendly helper it started as:
+ *   stage 0  bright and cheerful
+ *   stage 1  quieter, cryptic, a little wrong
+ *   stage 2  it knows things it should not (where you have been, what you carry, how often you died)
+ *   stage 3  on that night it becomes the Hollow Moth and hunts you until dawn. It cannot be hurt — only light
+ *            (a glowlamp or a lit hand lantern in your hand, or a glowing block close by) keeps it at bay.
+ * Kindness slows the change (thank it, feed it a glowlamp), cruelty speeds it up (insults, a blow), and a moth that
+ * trusts you enough never turns. Surviving the night breaks the spell for a while: it wakes as a moth again.
+ * Single player and per player in a shared room (other players do not see your Glimmer). */
+(function () {
+  'use strict';
+  const OM = window.OM;
+  const B = OM.B, I = OM.I;
+  const NAME = 'Glimmer';
+  const TRUST0 = 5, TRUST_MAX = 10;
+
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const fmt = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (v[k] !== undefined ? v[k] : m));
+  function compass(dx, dz) {
+    const a = (Math.atan2(dx, -dz) * 180) / Math.PI, names = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+    return names[((Math.round(a / 45) % 8) + 8) % 8];
+  }
+
+  // ------------------------------------------------------------------ what it says (all original lines)
+  const LINES = {
+    release: ['Oh! Light! Air! Hello, hello — I am Glimmer. I will stay close. Talk to me any time (press T).'],
+    greet: [['Hello again! The meadow smells of rain today.', 'Hi! I was just counting the stars that are not out yet.', 'Hello, friend!'],
+      ['Hello.', 'You came back to talk. Good.', 'Hm? Oh. Hello.'],
+      ['Hello, {name}. I was watching you.', 'I know. I heard you coming.', 'You say hello as if I had gone anywhere.'],
+      ['Hello. Not long now.', 'Hello. Tonight, I think.']],
+    who: [['I am Glimmer! A moth made of a little bit of lamplight. I like warm things and you.', 'Glimmer. I lived in the jar until you opened it. Thank you for that!'],
+      ['I am Glimmer. I think. I used to be sure.', 'A moth. A light. Something that remembers the jar.'],
+      ['I am what flies beside you while you are not looking.', 'You know my name. You gave it no thought at all.'],
+      ['I am getting bigger.']],
+    help: [['Ask me where to find ore (diamonds, iron, gold, coal, jade), how long until night, whether it is safe, the way home, the nearest village, or how to make something — "how do I make a boat?"'],
+      ['Ore. Night. Danger. Home. Recipes. Ask, and I will look.'],
+      ['I can find anything you want. I have been finding things for a while now.'],
+      ['Help? You should keep a light.']],
+    thanks: [['You are welcome! This is fun.', 'Aw. Happy to help!', 'Any time!'],
+      ['...thank you. That helps, somehow.', 'Kind words keep the jar-cold away.'],
+      ['Nobody has thanked me in a long while. Thank you.', 'Say it again. It makes the noise quieter.'],
+      ['It may not be enough.', 'Keep saying it.']],
+    insult: [['Oh. That stung a bit.', 'I am only trying to help...'],
+      ['I will remember that.', 'That was unkind.'],
+      ['I remember everything you say.', 'Careful.'],
+      ['Tonight, then.']],
+    hurt: ['Ow! Why would you do that?', 'That hurt.', 'I will not forget that.'],
+    feed: ['Mmm, warm light! Thank you!', 'Oh, that tastes like summer.', 'Light! I feel brighter already.'],
+    jar: ['Back in the jar? All right. Let me out again soon!', 'Cosy. Goodnight!'],
+    refuse_jar: ['No. I do not want to go back in there.', 'The jar is too small now.'],
+    unknown: [['Hmm? I did not quite follow. Ask me "help" to hear what I can do.', 'I like the sound of your voice anyway!'],
+      ['...', 'I heard you. I am thinking.', 'Say it differently.'],
+      ['I know what you meant.', 'You keep talking. I keep listening.'],
+      ['Shh.']],
+    feel: [['Wonderful! Every leaf is so green.', 'Bright and fluttery!'],
+      ['Strange. Like the jar is still around me.', 'Fine. Mostly.'],
+      ['Hungry.', 'Awake. Very awake.'],
+      ['Big.']],
+    joke: [['Why did the moth stay home? Too many lamps out there to choose from!', 'What do you call a sheep with no wool? A woolhorn on a hot day!'],
+      ['Here is one: what goes around and never comes back? ...I forgot the end.'],
+      ['Here is a joke: you think the lamp keeps you safe.'],
+      ['No more jokes.']],
+    sing: [['La la la, the meadow is wide, la la la, I am by your side!'], ['Hmm hmm hmm... I forget the words.'], ['La. La. La. In the dark. In the dark.'], ['...']],
+    // spoken on its own now and then
+    ambient: [['What a lovely day for digging!', 'Did you know glowlamps keep the dark away? I love them.', 'If you find a village, the librarian likes jade.', 'I saw a butterfly. We are cousins, sort of.'],
+      ['Do you ever hear something under the ground?', 'I dreamt of the jar again.', 'The nights feel longer than they used to.', 'Do not mind me.'],
+      ['You have changed {edits} blocks of this world. I counted.', 'You died {deaths} times. I was there every time.', 'You carry {food} food. It will not be enough.', 'You were at {oldpos} not long ago. Why did you leave?', 'I know where your bed is. {bed}', 'Your spawn is {spawn}. I could find it in the dark.'],
+      ['Keep a light close tonight.', 'I can feel the jar breaking.', 'Tonight.']],
+    dusk: [['The sun is setting — stay near some light!'], ['It is getting dark.'], ['Here comes the dark. I like it more than I used to.'], ['Here it comes.']],
+    lowhp: [['You are hurt! Eat something and rest a moment.'], ['You are bleeding light.'], ['So fragile.'], ['Soon.']],
+    hunt_start: ['THE JAR IS GONE.', 'You let me out. Now run.', 'Keep your light burning. If you can.'],
+    hunt_kept: ['Put the light down.', 'You cannot hold it forever.', 'I can wait.', 'Darkness is patient.'],
+    hunt_hit: ['There you are.', 'Found you.', 'So small.'],
+    dawn: ['...the sun. I am small again. I am sorry. I could not stop it.', 'Morning. I — what happened? Why are you looking at me like that?'],
+    far: ['I heard that, you know. From all the way over here.']
+  };
+
+  // what each question looks for
+  const ORE = [[/diamond/, B.DIAMOND_ORE, 'diamonds'], [/iron/, B.IRON_ORE, 'iron'], [/gold/, B.GOLD_ORE, 'gold'], [/coal/, B.COAL_ORE, 'coal'],
+    [/jade/, B.JADE_ORE, 'jade'], [/lava/, B.LAVA, 'lava']];
+
+  class Companion {
+    /** o: { world, scene, player, inventory, sky, say(text, phase), toast, audio, lit(), realm(), spawn(), bed(), gen } */
+    constructor(o) {
+      Object.assign(this, o);
+      this.reset();
+      this.build();
+    }
+    reset() {
+      this.out = false; this.x = 0; this.y = 0; this.z = 0;
+      this.days = 0; this.trust = TRUST0; this.anger = false; this.hunting = false; this.huntsSurvived = 0;
+      this.deaths = 0; this.lastT = null; this.talkedToday = false; this.lastKind = -100; this.oldPos = [];
+      this.ambientT = 60 + Math.random() * 60; this.queue = []; this.hitCd = 0; this.duskSaid = false; this.lowSaid = false;
+      this.linger = 0; this.lingerPos = null; this.posT = 0; this.t = 0; this.blink = 0;
+    }
+
+    // ------------------------------------------------------------------ looks
+    build() {
+      const mk = (geo, color, opts) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial(Object.assign({ color, transparent: true, depthWrite: false }, opts || {})));
+      const wingGeo = new THREE.PlaneGeometry(0.34, 0.24); wingGeo.translate(0.17, 0, 0);
+      const moth = new THREE.Group();
+      this.body = mk(new THREE.BoxGeometry(0.1, 0.1, 0.3), 0xffe08a, { transparent: false, depthWrite: true });
+      this.head = mk(new THREE.BoxGeometry(0.09, 0.09, 0.08), 0xfff4c8, { transparent: false, depthWrite: true }); this.head.position.z = -0.18;
+      this.halo = mk(new THREE.SphereGeometry(0.2, 10, 8), 0xffd070, { opacity: 0.12, blending: THREE.AdditiveBlending });
+      this.wings = [];
+      for (const side of [1, -1]) {
+        const w = mk(wingGeo, 0xe4f4ff, { opacity: 0.82, side: THREE.DoubleSide });
+        const pivot = new THREE.Group(); pivot.add(w); pivot.scale.x = side; pivot.position.y = 0.04;
+        w.rotation.x = -Math.PI / 2;
+        moth.add(pivot); this.wings.push(pivot);
+      }
+      for (const side of [1, -1]) { const a = mk(new THREE.BoxGeometry(0.015, 0.015, 0.14), 0xfff4c8, { transparent: false }); a.position.set(side * 0.03, 0.05, -0.27); a.rotation.y = side * 0.4; moth.add(a); }
+      moth.add(this.body, this.head, this.halo);
+      // the Hollow Moth: the same shape, huge and dark, with burning eyes
+      const hollow = new THREE.Group();
+      this.hbody = mk(new THREE.BoxGeometry(0.32, 0.32, 1.1), 0x16141c, { transparent: false, depthWrite: true });
+      this.hwings = [];
+      const hwGeo = new THREE.PlaneGeometry(1.5, 1.0); hwGeo.translate(0.75, 0, 0);
+      for (const side of [1, -1]) {
+        const w = mk(hwGeo, 0x2a2532, { opacity: 0.93, side: THREE.DoubleSide, depthWrite: true });
+        const pivot = new THREE.Group(); pivot.add(w); pivot.scale.x = side; pivot.position.y = 0.1;
+        w.rotation.x = -Math.PI / 2;
+        hollow.add(pivot); this.hwings.push(pivot);
+      }
+      for (const side of [1, -1]) { const e = mk(new THREE.BoxGeometry(0.09, 0.06, 0.05), 0xff4a36, { transparent: false }); e.position.set(side * 0.1, 0.1, -0.56); hollow.add(e); }
+      hollow.add(this.hbody);
+      moth.visible = hollow.visible = false;
+      this.moth = moth; this.hollow = hollow;
+      this.scene.add(moth); this.scene.add(hollow);
+    }
+    tint() {
+      const s = this.stage();
+      this.body.material.color.setHex([0xffe08a, 0xc6f59a, 0xf2f2f2, 0xd8d8e8][s]);
+      this.halo.material.color.setHex([0xffd070, 0x9cf07a, 0xe8e8ff, 0xb0a8d8][s]);
+      for (const w of this.wings) w.children[0].material.color.setHex([0xe4f4ff, 0xd6f0cc, 0xf0f0f0, 0xbab4c8][s]);
+    }
+
+    // ------------------------------------------------------------------ state
+    /** 0 friendly, 1 cryptic, 2 uncanny, 3 will hunt tonight. */
+    stage() {
+      if (!this.out) return 0;
+      let e = this.days - Math.floor((this.trust - TRUST0) / 2.5) + (this.anger ? 2 : 0);
+      if (this.trust >= 9) e = Math.min(e, 1.5);          // a moth that trusts you never turns
+      return e < 1 ? 0 : e < 2 ? 1 : e < 3 ? 2 : 3;
+    }
+    addTrust(n) { this.trust = Math.max(0, Math.min(TRUST_MAX, this.trust + n)); this.tint(); }
+    night() { const t = this.sky.time; return t > 0.8 || t < 0.2; }
+    pos() { return { x: this.x, y: this.y, z: this.z }; }
+
+    release(x, y, z) {
+      if (this.out) return false;
+      this.out = true; this.x = x; this.y = y + 1.4; this.z = z;
+      this.days = 0; this.anger = false; this.hunting = false; this.lastT = this.sky.time;
+      this.tint();
+      this.speak(pick(LINES.release), 0.2);
+      return true;
+    }
+    /** Back into the jar (only while it still wants to be your friend). */
+    recall() {
+      if (!this.out) return false;
+      if (this.stage() >= 2 || this.hunting) { this.speak(pick(LINES.refuse_jar)); return false; }
+      this.speak(pick(LINES.jar));
+      this.out = false; this.moth.visible = false;
+      return true;
+    }
+
+    // ------------------------------------------------------------------ talking
+    speak(text, delay) { this.queue.push({ t: delay === undefined ? 0.7 + Math.random() * 0.8 : delay, text }); }
+    line(kind) { const set = LINES[kind]; const s = Math.min(3, this.stage()); return pick(Array.isArray(set[0]) ? set[Math.min(s, set.length - 1)] : set); }
+    /** Facts it can drop into its creepier lines. */
+    facts() {
+      const P = this.player, W = this.world;
+      let edits = 0;
+      if (W.edits) for (const m of W.edits.values()) edits += m.size;
+      const old = this.oldPos.length ? this.oldPos[0] : null;
+      const sp = this.spawn ? this.spawn() : null, bed = this.bed ? this.bed() : null;
+      const where = (x, z) => { const d = Math.round(Math.hypot(x - P.pos.x, z - P.pos.z)); return d < 3 ? 'right here' : d + ' blocks ' + compass(x - P.pos.x, z - P.pos.z); };
+      return {
+        edits, deaths: this.deaths, food: this.inventory.count ? [I.BREAD, I.COOKED_MEAT, I.APPLE, I.RAW_MEAT, I.MELON_SLICE, I.PUMPKIN_PIE].reduce((n, id) => n + this.inventory.count(id), 0) : 0,
+        oldpos: old ? old.map(Math.floor).join(' ') : 'the place you started',
+        bed: bed ? 'It is ' + where(bed.bx, bed.bz) + '.' : 'You have not slept anywhere yet. I noticed.',
+        spawn: sp ? (where(sp.x, sp.z) === 'right here' ? 'right here' : where(sp.x, sp.z) + ' from here') : 'somewhere behind you',
+        name: 'friend'
+      };
+    }
+    /** The player said something in the chat. `heard` is false when Glimmer is far away and the name was not used. */
+    hear(text) {
+      if (!this.out || this.realm() !== 'meadow') return false;
+      const t = text.toLowerCase(), P = this.player;
+      const near = Math.hypot(this.x - P.pos.x, this.y - P.pos.y, this.z - P.pos.z) < 12;
+      const named = /glimmer|\bmoth\b/.test(t);
+      if (!near && !named) return false;
+      this.talkedToday = true;
+      if (this.hunting) { this.speak(pick(LINES.hunt_kept)); return true; }
+      if (!near && this.stage() >= 2) this.speak(pick(LINES.far), 0.4);
+      let r = null;
+      if (/\b(stupid|dumb|hate you|shut up|idiot|ugly|annoying|go away|useless|shut it|be quiet)\b/.test(t)) { this.addTrust(-2); r = this.line('insult'); }
+      else if (/\b(thank|thanks|thx|good job|love you|you'?re (great|the best|nice)|well done|good moth|cute)\b/.test(t)) {
+        if (this.t - this.lastKind > 30) { this.addTrust(1); this.lastKind = this.t; }
+        r = this.line('thanks');
+      }
+      else if (/how (do|can|to) (i |you )?(make|craft|build)|recipe|craft (a|an|the)?\s*\w/.test(t)) r = this.recipe(t);
+      else if (/(diamond|iron|gold|coal|jade|lava|\bores?\b)/.test(t)) r = this.findOre(t);
+      else if (/\b(night|dark|time|sunset|sundown|dusk|day)\b/.test(t)) r = this.timeAnswer();
+      else if (/\b(danger|monsters?|creatures?|safe|enem(y|ies)|mobs?|hostile)\b/.test(t)) r = this.dangerAnswer();
+      else if (/\bvillages?\b/.test(t)) r = this.villageAnswer();
+      else if (/\b(home|bed|spawn|lost|way back|where am i)\b/.test(t)) r = this.homeAnswer();
+      else if (/who are you|what are you|your name/.test(t)) r = this.line('who');
+      else if (/\b(help|what can you do|commands?)\b/.test(t)) r = this.line('help');
+      else if (/how are you|how do you feel|you ok|are you okay/.test(t)) r = this.line('feel');
+      else if (/\b(joke|funny)\b/.test(t)) r = this.line('joke');
+      else if (/\b(sing|song|music)\b/.test(t)) r = this.line('sing');
+      else if (/\b(hi|hello|hey|hiya|morning|evening|yo)\b/.test(t)) r = this.line('greet');
+      else r = this.line('unknown');
+      this.speak(fmt(r, this.facts()));
+      return true;
+    }
+
+    // ---- the things it can look up in the world
+    findOre(t) {
+      const want = ORE.filter(([re]) => re.test(t));
+      const list = want.length ? want : ORE.slice(0, 5);
+      const P = this.player, W = this.world, R = 18;
+      const px = Math.floor(P.pos.x), py = Math.floor(P.pos.y), pz = Math.floor(P.pos.z);
+      let best = null;
+      const ids = new Map(list.map(([, id, name]) => [id, name]));
+      for (let y = Math.max(1, py - R); y <= py + R; y++) for (let z = pz - R; z <= pz + R; z++) for (let x = px - R; x <= px + R; x++) {
+        const id = W.getBlock(x, y, z);
+        if (!ids.has(id)) continue;
+        const d = (x - px) * (x - px) + (y - py) * (y - py) + (z - pz) * (z - pz);
+        if (!best || d < best.d) best = { d, x, y, z, name: ids.get(id) };
+      }
+      const s = this.stage();
+      if (!best) return ['I cannot sense any ' + (want.length ? want.map((w) => w[2]).join(' or ') : 'ore') + ' nearby. Try digging deeper, or somewhere else.',
+        'None here. The stone is quiet.', 'Nothing close. You will have to go deeper. Into the dark.', 'No.'][s];
+      const dx = best.x - px, dz = best.z - pz, dy = best.y - py, flat = Math.round(Math.hypot(dx, dz));
+      const dir = flat < 1 ? 'right here' : flat + ' blocks ' + compass(dx, dz);
+      const depth = dy < -1 ? ', ' + -dy + ' down' : dy > 1 ? ', ' + dy + ' up' : '';
+      const where = dir + depth + ' (at ' + best.x + ' ' + best.y + ' ' + best.z + ')';
+      return ['Ooh, ' + best.name + '! ' + where.charAt(0).toUpperCase() + where.slice(1) + '.',
+        best.name.charAt(0).toUpperCase() + best.name.slice(1) + '. ' + where + '. I think.',
+        'I always know where the ' + best.name + ' is. ' + where + '. I know where everything is.',
+        best.name + '. ' + where + '. Go on. It is dark down there.'][s];
+    }
+    timeAnswer() {
+      const t = this.sky.time, s = this.stage();
+      if (this.realm() !== 'meadow') return 'There is no night here.';
+      const toNight = ((0.78 - t) + 1) % 1, toDay = ((0.25 - t) + 1) % 1;
+      const mins = (f) => Math.max(1, Math.round(f * 24));                // the day is 24 minutes long
+      if (this.night()) return ['It is night! Morning comes in about ' + mins(toDay) + ' minutes. Stay near light.', 'Night. ' + mins(toDay) + ' minutes until morning.', 'Night. My favourite. ' + mins(toDay) + ' minutes left of it.', 'Night.'][s];
+      return ['Night falls in about ' + mins(toNight) + ' minutes.', 'About ' + mins(toNight) + ' minutes until dark.', 'The dark comes in ' + mins(toNight) + ' minutes. I am counting.', mins(toNight) + ' minutes.'][s];
+    }
+    dangerAnswer() {
+      const P = this.player, list = this.mobs ? this.mobs.alive().filter((m) => m.type.hostile && Math.hypot(m.x - P.pos.x, m.z - P.pos.z) < 24) : [];
+      const s = this.stage();
+      if (!list.length) return ['All clear! Nothing hostile nearby.', 'Nothing close. For now.', 'Nothing near you. Except me.', 'Only me.'][s];
+      const m = list.sort((a, b) => Math.hypot(a.x - P.pos.x, a.z - P.pos.z) - Math.hypot(b.x - P.pos.x, b.z - P.pos.z))[0];
+      const d = Math.round(Math.hypot(m.x - P.pos.x, m.z - P.pos.z));
+      const what = list.length + ' creature' + (list.length > 1 ? 's' : '') + ' about; the closest is a ' + (m.name || m.type.name).toLowerCase() + ', ' + d + ' blocks ' + compass(m.x - P.pos.x, m.z - P.pos.z);
+      return ['Careful! ' + what + '.', what + '.', what + '. It cannot see you yet. I can.', what + '.'][s];
+    }
+    homeAnswer() {
+      const P = this.player, f = this.facts(), b = this.bed ? this.bed() : null, s = this.stage();
+      if (this.realm() !== 'meadow') return 'Home is through the portal.';
+      if (b) return ['Your bed is ' + Math.round(Math.hypot(b.bx - P.pos.x, b.bz - P.pos.z)) + ' blocks ' + compass(b.bx - P.pos.x, b.bz - P.pos.z) + '. Sleep well tonight!', f.bed, f.bed + ' I sit on it while you are away.', f.bed][s];
+      return ['The place we started is ' + f.spawn + '. A bed would make a better home!', 'The start is ' + f.spawn + '.', 'Home? The spawn is ' + f.spawn + '. You never made another one.', f.spawn + '.'][s];
+    }
+    villageAnswer() {
+      const P = this.player, v = this.gen && this.gen.nearestVillage ? this.gen.nearestVillage(1200, P.pos.x, P.pos.z) : null, s = this.stage();
+      if (!v) return 'I cannot sense a village anywhere near.';
+      const d = Math.round(Math.hypot(v.x - P.pos.x, v.z - P.pos.z)), dir = compass(v.x - P.pos.x, v.z - P.pos.z);
+      if (d < 30) return ['We are in a village! Say hello to the villagers.', 'This is a village.', 'They are all asleep in there. Mostly.', 'A village.'][s];
+      return ['There is a village ' + d + ' blocks ' + dir + '. They trade for jade!', 'Village. ' + d + ' blocks ' + dir + '.', 'People live ' + d + ' blocks ' + dir + '. They do not know about me.', d + ' ' + dir + '.'][s];
+    }
+    recipe(t) {
+      const words = t.replace(/[^a-z ]/g, ' ').replace(/\b(how|do|can|to|i|you|make|craft|build|a|an|the|recipe|for|please|glimmer|moth|of|me|tell)\b/g, ' ').trim().split(/\s+/).filter(Boolean);
+      if (!words.length) return 'What would you like to make? Ask "how do I make a boat?"';
+      const C = OM.Crafting, defs = OM.Items.defs;
+      const q = words.join(' ').replace(/s\b/g, '');
+      let best = null;
+      for (const r of C.recipes) {
+        const d = OM.Items.get(r.out);
+        if (!d) continue;
+        const n = d.name.toLowerCase().replace(/s\b/g, '');
+        const score = n === q ? 3 : n.endsWith(q) ? 2 : words.every((w) => n.includes(w.replace(/s$/, ''))) ? 1 : 0;
+        if (score && (!best || score > best.score || (score === best.score && n.length < best.n.length))) best = { r, d, score, n };
+      }
+      if (!best) return 'I do not know a recipe for "' + words.join(' ') + '". The Recipes button in your inventory lists them all.';
+      const nameOf = (spec) => Array.isArray(spec) ? (OM.Items.get(spec[0]) || { name: '?' }).name.toLowerCase().replace(/^(oak|birch|spruce|ember|white|red|mossy) /, '') + ' (any kind)' : (OM.Items.get(spec) || defs[spec] || { name: '?' }).name.toLowerCase();
+      const counts = new Map();
+      const add = (spec) => { const k = nameOf(spec); counts.set(k, (counts.get(k) || 0) + 1); };
+      if (best.r.list) best.r.list.forEach(add);
+      else for (const row of best.r.rows) for (const ch of row) if (ch !== ' ') add(best.r.key[ch]);
+      const parts = Array.from(counts.entries()).map(([k, n]) => n + ' ' + k);
+      const shape = best.r.rows ? ' laid out as ' + best.r.rows.map((r) => '[' + r.replace(/ /g, '·') + ']').join(' ') : ' (in any arrangement)';
+      const table = best.r.rows && (best.r.w > 2 || best.r.h > 2) ? ' on a crafting table' : '';
+      const s = this.stage();
+      const lead = ['Easy! A ' + best.d.name + ' takes ', best.d.name + ': ', 'You want a ' + best.d.name + '. Of course you do. It takes ', best.d.name + ': '][s];
+      return lead + parts.join(', ') + table + shape + '.' + (best.r.count > 1 ? ' You get ' + best.r.count + '.' : '');
+    }
+
+    // ------------------------------------------------------------------ interaction
+    /** Nearest hit along a ray: { t } or null. */
+    raycast(o, d, reach) {
+      if (!this.out || this.realm() !== 'meadow') return null;
+      const r = this.hunting ? 1.1 : 0.45;
+      const cx = this.x - o.x, cy = this.y - o.y, cz = this.z - o.z;
+      const tc = cx * d.x + cy * d.y + cz * d.z;
+      if (tc < 0 || tc > reach + r) return null;
+      const d2 = cx * cx + cy * cy + cz * cz - tc * tc;
+      return d2 <= r * r ? { t: Math.max(0, tc - Math.sqrt(r * r - d2)) } : null;
+    }
+    hitBy() {
+      if (this.hunting) { this.toast('Your blow passes straight through it.'); return; }
+      this.addTrust(-3); this.anger = true;
+      this.speak(pick(LINES.hurt), 0.2);
+      this.blink = 1;
+      this.x += (Math.random() - 0.5) * 4; this.z += (Math.random() - 0.5) * 4; this.y += 1;
+    }
+    /** Right-click: feed it a glowlamp (it loves light), crouch to put it back in the jar, otherwise it says hello. */
+    use(item, sneaking) {
+      if (this.hunting) return 'none';
+      if (sneaking) return this.recall() ? 'jar' : 'none';
+      if (item && item.id === B.GLOWLAMP) { this.addTrust(2); this.speak(pick(LINES.feed), 0.2); return 'fed'; }
+      this.talkedToday = true;
+      this.speak(this.line('greet') + (this.stage() === 0 ? ' (Talk to me with T — try "help".)' : ''), 0.2);
+      return 'talk';
+    }
+    playerDied() { this.deaths++; }
+
+    // ------------------------------------------------------------------ every frame
+    update(dt, time) {
+      this.t += dt;
+      // deliver what it has to say
+      for (let i = this.queue.length - 1; i >= 0; i--) {
+        const q = this.queue[i];
+        if ((q.t -= dt) <= 0) { this.queue.splice(i, 1); this.say(q.text, this.hunting ? 4 : this.stage()); }
+      }
+      const show = this.out && this.realm() === 'meadow';
+      if (!show) { this.moth.visible = this.hollow.visible = false; return; }
+      // a new day: time runs backwards when it wraps past midnight or you sleep
+      const st = this.sky.time;
+      if (this.lastT !== null && st < this.lastT - 0.02) this.newDay();
+      this.lastT = st;
+      const P = this.player, s = this.stage();
+      // the hunt begins on the night of stage 3, and ends at dawn
+      if (!this.hunting && s >= 3 && this.night()) this.startHunt();
+      if (this.hunting && !this.night() && st > 0.24 && st < 0.7) this.endHunt();
+      this.posT -= dt;
+      if (this.posT <= 0) { this.posT = 45; this.oldPos.push([P.pos.x, P.pos.y, P.pos.z]); if (this.oldPos.length > 6) this.oldPos.shift(); }
+
+      if (this.hunting) this.huntStep(dt, time);
+      else this.followStep(dt, time, s);
+
+      // remarks of its own
+      if (!this.hunting) {
+        this.ambientT -= dt;
+        if (this.ambientT <= 0) { this.ambientT = 80 + Math.random() * 90 - s * 15; this.speak(fmt(this.line('ambient'), this.facts()), 0); }
+        const dusk = st > 0.72 && st < 0.78;
+        if (dusk && !this.duskSaid) { this.duskSaid = true; this.speak(this.line('dusk'), 0); }
+        if (!dusk && st < 0.7) this.duskSaid = false;
+        if (P.health <= 6 && !P.dead && !this.lowSaid) { this.lowSaid = true; this.speak(this.line('lowhp'), 0.3); }
+        if (P.health > 12) this.lowSaid = false;
+      }
+    }
+    newDay() {
+      this.days++;
+      if (!this.talkedToday) this.addTrust(-1);               // left alone all day
+      this.talkedToday = false;
+      this.tint();
+    }
+    followStep(dt, time, s) {
+      const P = this.player, m = this.moth;
+      this.hollow.visible = false; m.visible = true;
+      // where it wants to be: just ahead of your right shoulder; in stage 2 it sometimes hangs back and watches
+      let tx, ty, tz;
+      if (this.linger > 0) { this.linger -= dt; [tx, ty, tz] = this.lingerPos; }
+      else {
+        const side = 1.5, back = -2.8;                       // a little ahead and to the right, so it stays in the corner of your eye
+        tx = P.pos.x + Math.cos(P.yaw) * side + Math.sin(P.yaw) * back;
+        tz = P.pos.z - Math.sin(P.yaw) * side + Math.cos(P.yaw) * back;
+        ty = P.pos.y + 1.7 + Math.sin(time * 2.3) * 0.12;
+        if (s >= 2 && Math.random() < dt / 40) {
+          this.linger = 12 + Math.random() * 10;
+          const a = P.yaw + Math.PI + (Math.random() - 0.5);
+          this.lingerPos = [P.pos.x + Math.sin(a) * -9, P.pos.y + 2.5, P.pos.z + Math.cos(a) * -9];
+        }
+      }
+      const d = Math.hypot(tx - this.x, ty - this.y, tz - this.z);
+      if (d > 40) { this.x = tx; this.y = ty; this.z = tz; }
+      const k = Math.min(1, dt * (s >= 1 ? 2.2 : 3.2));
+      this.x += (tx - this.x) * k + (Math.random() - 0.5) * dt * 0.6; this.y += (ty - this.y) * k; this.z += (tz - this.z) * k + (Math.random() - 0.5) * dt * 0.6;
+      m.position.set(this.x, this.y, this.z);
+      // face the way it is flying, or toward you while lingering
+      const fx = this.linger > 0 ? P.pos.x - this.x : tx - this.x, fz = this.linger > 0 ? P.pos.z - this.z : tz - this.z;
+      if (Math.abs(fx) + Math.abs(fz) > 0.02) m.rotation.y = Math.atan2(-fx, -fz);
+      const flap = Math.sin(time * (s >= 2 ? 9 : 16)) * 0.7;
+      this.wings[0].rotation.z = flap; this.wings[1].rotation.z = flap;
+      this.blink = Math.max(0, this.blink - dt * 2);
+      const flicker = s >= 1 && Math.random() < dt * (s * 0.6) ? 0.3 : 1;
+      this.halo.material.opacity = (0.12 + 0.04 * Math.sin(time * 3)) * flicker * (1 - this.blink * 0.8);
+      m.visible = !(this.blink > 0.5 && Math.sin(time * 40) > 0);
+    }
+    startHunt() {
+      this.hunting = true; this.hitCd = 2;
+      const P = this.player;
+      this.x = P.pos.x - Math.sin(P.yaw) * -14; this.z = P.pos.z - Math.cos(P.yaw) * -14; this.y = P.pos.y + 4;   // behind you
+      this.queue.length = 0;
+      this.say(pick(LINES.hunt_start), 4);
+      if (this.toast) this.toast('Something huge is moving in the dark. Keep a light in your hand.', 4200);
+      if (this.audio) this.audio.play('hurt');
+    }
+    endHunt() {
+      this.hunting = false; this.huntsSurvived++;
+      this.days = 1; this.anger = false;
+      this.tint();
+      this.speak(pick(LINES.dawn), 0.8);
+    }
+    huntStep(dt, time) {
+      const P = this.player, h = this.hollow;
+      this.moth.visible = false; h.visible = true;
+      const dx = P.pos.x - this.x, dy = P.pos.y + 1.2 - this.y, dz = P.pos.z - this.z, d = Math.hypot(dx, dy, dz) || 1;
+      const lit = this.lit();
+      let speed = this.anger ? 5.2 : 4.3;
+      let tx = dx / d, ty = dy / d, tz = dz / d;
+      if (lit && d < 8) {                                          // the light holds it off: circle at the edge of it
+        const a = Math.atan2(this.z - P.pos.z, this.x - P.pos.x) + dt * 0.7;
+        const ox = P.pos.x + Math.cos(a) * 8.5, oz = P.pos.z + Math.sin(a) * 8.5;
+        tx = ox - this.x; tz = oz - this.z; ty = (P.pos.y + 3 - this.y); const l = Math.hypot(tx, ty, tz) || 1; tx /= l; ty /= l; tz /= l;
+        speed = 3.5;
+        if (Math.random() < dt * 0.12) this.say(pick(LINES.hunt_kept), 4);
+      }
+      this.x += tx * speed * dt; this.y += ty * speed * dt; this.z += tz * speed * dt;   // it flies through walls
+      h.position.set(this.x, this.y, this.z);
+      h.rotation.y = Math.atan2(-dx, -dz);
+      const flap = Math.sin(time * 5) * 0.55;
+      this.hwings[0].rotation.z = flap; this.hwings[1].rotation.z = flap;
+      this.hitCd -= dt;
+      if (!lit && d < 1.9 && this.hitCd <= 0 && !P.dead) {
+        this.hitCd = 1.5;
+        P.damage(3, 'hollow');
+        if (Math.random() < 0.4) this.say(pick(LINES.hunt_hit), 4);
+      }
+    }
+
+    // ------------------------------------------------------------------ saving
+    serialize() {
+      return { out: this.out, x: +this.x.toFixed(2), y: +this.y.toFixed(2), z: +this.z.toFixed(2), days: this.days, trust: this.trust, anger: this.anger,
+        hunting: this.hunting, survived: this.huntsSurvived, deaths: this.deaths, talked: this.talkedToday, lastT: this.lastT };
+    }
+    deserialize(o) {
+      this.reset();
+      if (!o || typeof o !== 'object') return;
+      const num = (v, d) => (isFinite(v) ? Number(v) : d);
+      this.out = !!o.out; this.x = num(o.x, 0); this.y = num(o.y, 0); this.z = num(o.z, 0);
+      this.days = Math.max(0, num(o.days, 0) | 0); this.trust = Math.max(0, Math.min(TRUST_MAX, num(o.trust, TRUST0)));
+      this.anger = !!o.anger; this.hunting = !!o.hunting; this.huntsSurvived = num(o.survived, 0) | 0; this.deaths = num(o.deaths, 0) | 0;
+      this.talkedToday = !!o.talked; this.lastT = o.lastT === null || o.lastT === undefined ? null : num(o.lastT, null);
+      this.tint();
+    }
+  }
+
+  OM.Companion = Companion;
+  OM.Companion.LINES = LINES;
+  OM.Companion.NAME = NAME;
+})();
+
+</script>
+<script>
 /* Open Meadow — engine/interaction.js
  * Everything the player does to the world with the mouse:
  *   - targeting (voxel ray cast, plants included) with an outline box
@@ -8210,6 +8707,8 @@ body.touch #hint { top: 58px; }
       this.boats = null;   // OM.Boats: right-click a boat to climb in, hit it twice to break it
       this.onBoat = null;  // (boat) => void — climb into this boat
       this.onPlaceBoat = null;   // (x, y, z, yaw) => void — put a boat down (y = hull bottom)
+      this.companion = null;     // OM.Companion: right-click Glimmer to greet or feed it, crouch + right-click to jar it
+      this.onRelease = null;     // () => bool — let Glimmer out of its jar
       this.dir = new THREE.Vector3();
       this.target = null;
       this.mining = false; this.progress = 0; this.mx = 0; this.my = 0; this.mz = 0;
@@ -8296,6 +8795,25 @@ body.touch #hint { top: 58px; }
       if (active && this.mobs) {
         const m = this.mobs.raycast(cam.position, this.dir, 4.2);
         if (m && (!hit || m.t < hit.t)) mobHit = m;
+      }
+      // Glimmer, when it is nearer than anything else
+      if (active && this.companion) {
+        const ch = this.companion.raycast(cam.position, this.dir, 4.2);
+        if (ch && (!hit || ch.t < hit.t) && (!mobHit || ch.t < mobHit.t)) {
+          if (this.mobs) this.mobs.setTarget(null);
+          this.outline.visible = false;
+          this.resetMining();
+          this.cooldown -= dt;
+          if (input.mouseLeft && this.cooldown <= 0) { this.cooldown = 0.6; this.swing(false); this.companion.hitBy(); }
+          else if (input.rightPressed) {
+            const r = this.companion.use(stack, this.player.sneaking);
+            if (r === 'fed') this.use(1);
+            else if (r === 'jar') this.give(OM.I.GLIMMER_JAR, 1);
+          }
+          this.updateParticles(dt);
+          this.updateHeld(dt);
+          return;
+        }
       }
       // a boat nearer than both: right-click climbs in, a hit knocks it (two hits break it)
       if (active && this.boats) {
@@ -8492,6 +9010,12 @@ body.touch #hint { top: 58px; }
         return;
       }
       if (item.kind === 'seeker') { this.useSeeker(hit); return; }
+      if (item.kind === 'lantern') return;                 // it just lights the way while held (main.js)
+      if (item.kind === 'companion') {
+        if (this.onRelease && this.onRelease()) { this.use(1); this.swing(false); if (this.audio) this.audio.play('pop'); }
+        else this.toast('Glimmer is already out — crouch and right-click it to put it back in the jar');
+        return;
+      }
       if (item.kind === 'bow') return;                    // drawn in update()
       if (item.kind === 'armor') { if (this.inventory.equipSelected()) { this.toast('You put on the ' + item.name, 1200); if (this.audio) this.audio.play('place', 'stone'); } return; }
       if (item.kind === 'food') {
@@ -10637,7 +11161,7 @@ body.touch #hint { top: 58px; }
       fatal('Three.js could not be loaded', 'The 3D library is fetched from a CDN (jsDelivr / unpkg). Check your internet connection and reload the page.');
       return;
     }
-    const missing = ['Noise', 'Blocks', 'Textures', 'TerrainGen', 'Mesher', 'World', 'Water', 'Sky', 'Nature', 'Wildlife', 'Player', 'Interaction', 'AudioFX', 'Net', 'RemotePlayers', 'MpUI', 'Inventory', 'Crafting', 'Furnaces', 'Mobs', 'Realms', 'Chests', 'Crops', 'Trades', 'Boats', 'Touch']
+    const missing = ['Noise', 'Blocks', 'Textures', 'TerrainGen', 'Mesher', 'World', 'Water', 'Sky', 'Nature', 'Wildlife', 'Player', 'Interaction', 'AudioFX', 'Net', 'RemotePlayers', 'MpUI', 'Inventory', 'Crafting', 'Furnaces', 'Mobs', 'Realms', 'Chests', 'Crops', 'Trades', 'Boats', 'Touch', 'Companion']
       .filter((k) => !OM[k]);
     if (missing.length) {
       fatal('Some game files did not load', `Missing modules: ${missing.join(', ')}. If the game was just updated, your browser may be mixing the new page with older cached files — refresh with Ctrl+Shift+R (Cmd+Shift+R on a Mac). Otherwise make sure the engine/ folder sits next to index.html.`);
@@ -10813,6 +11337,15 @@ body.touch #hint { top: 58px; }
     G.boats.onBreak = () => { if (!G.player.creative) G.interaction.give(OM.I.BOAT, 1); };
     G.interaction.boats = G.boats;
     G.interaction.onPlaceBoat = (x, y, z, yaw) => G.boats.spawn(x, y, z, yaw);
+    G.companion = new OM.Companion({
+      world: G.world, scene: G.scene, player: G.player, inventory: G.inventory, sky: G.sky, mobs: G.mobs, gen: G.gens.meadow, audio: G.audio, toast,
+      say: (text, stage) => OM.MpUI.chatAdd({ name: OM.Companion.NAME, color: ['#ffe08a', '#b8f08a', '#e8e8ff', '#c8b8ff', '#ff6a50'][stage] || '#ffe08a', text }),
+      lit: () => playerLit(), realm: () => G.realm, spawn: () => G.spawn, bed: () => G.bedSpawn
+    });
+    G.interaction.companion = G.companion;
+    G.interaction.onRelease = () => G.companion.release(G.player.pos.x, G.player.pos.y, G.player.pos.z);
+    G.handLight = new THREE.PointLight(0xffc878, 0, 13, 1.5);     // a glowlamp or lit lantern in your hand lights the way
+    G.scene.add(G.handLight);
     G.interaction.onBoat = (b) => {
       G.boats.mount(b, G.player);
       toast(G.touch ? 'In the boat — the stick rows and steers, ⇩ steps out' : 'In the boat — W / S row, A / D steer, C steps out', 2600);
@@ -10824,7 +11357,7 @@ body.touch #hint { top: 58px; }
       setupMultiplayer(welcome, net);
       const ms = loadMpSave();
       if (!(ms && ms.seed === seed && G.inventory.deserialize(ms.inventory))) G.inventory.starterKit();
-      else { OM.Furnaces.deserialize(ms.furnaces); OM.Chests.deserialize(ms.chests); G.boats.deserialize(ms.boats); }   // furnaces and chests are private to each player in a room (the server only knows blocks)
+      else { OM.Furnaces.deserialize(ms.furnaces); OM.Chests.deserialize(ms.chests); G.boats.deserialize(ms.boats); G.companion.deserialize(ms.companion); }   // furnaces and chests are private to each player in a room (the server only knows blocks)
     } else if (save) {
       try { G.world.deserialize(save.world || {}); } catch (e) { console.warn('[OpenMeadow] world edits could not be restored', e); }
       if (!G.inventory.deserialize(save.inventory)) G.inventory.starterKit();
@@ -10834,6 +11367,7 @@ body.touch #hint { top: 58px; }
       OM.Furnaces.deserialize(save.furnaces);
       OM.Chests.deserialize(save.chests);
       G.boats.deserialize(save.boats);
+      G.companion.deserialize(save.companion);
       G.bedSpawn = save.bedSpawn || null;
     } else G.inventory.starterKit();
 
@@ -10871,9 +11405,10 @@ body.touch #hint { top: 58px; }
       const msg = {
         fall: 'You fell from a great height.', drown: 'You ran out of air.', void: 'You fell out of the world.',
         lava: 'You tried to swim in lava.', fire: 'You burned to a crisp.', mob: 'A creature got you.', blast: 'You were blown up.',
-        arrow: 'You were shot by an arrow.', starve: 'You starved.'
+        arrow: 'You were shot by an arrow.', starve: 'You starved.', hollow: 'The Hollow Moth found you in the dark.'
       }[cause] || 'You blacked out.';
       $('death-reason').textContent = msg;
+      if (G.companion) G.companion.playerDied();
       if (cause === 'void') { respawn(); toast('You fell out of the world — back to the meadow.'); return; }
       setState('dead');
       if (isLocked()) document.exitPointerLock();
@@ -11391,10 +11926,13 @@ body.touch #hint { top: 58px; }
   /** A line typed in the chat box: a /command runs here; anything else goes to the room (or, alone, just to your own log). */
   function sendChat(text) {
     if (text[0] === '/') { runCommand(text); return; }
-    if (G.mp && G.mp.net.connected) { G.mp.net.sendChat(text); return; }
-    const cfg = G.mpCfg || {};
-    OM.MpUI.chatAdd({ name: cfg.name || 'You', color: /^#[0-9a-f]{6}$/i.test(cfg.color) ? cfg.color : '#ffe08a', text });
-    if (G.mp) say('Not connected — only you can see that.');
+    if (G.mp && G.mp.net.connected) G.mp.net.sendChat(text);
+    else {
+      const cfg = G.mpCfg || {};
+      OM.MpUI.chatAdd({ name: cfg.name || 'You', color: /^#[0-9a-f]{6}$/i.test(cfg.color) ? cfg.color : '#ffe08a', text });
+      if (G.mp) say('Not connected — only you can see that.');
+    }
+    if (G.companion) G.companion.hear(text);                  // Glimmer listens when it is close or hears its name
   }
   function compass(dx, dz) {
     const a = (Math.atan2(dx, -dz) * 180) / Math.PI, names = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
@@ -11590,7 +12128,7 @@ body.touch #hint { top: 58px; }
   function saveGame(silent) {
     if (!G.started) return false;
     if (G.mp) { // the world is on the server: keep only this player's inventory, per server + room
-      const ok = store.set(mpSaveKey(), JSON.stringify({ version: 1, seed: G.seed, savedAt: Date.now(), inventory: G.inventory.serialize(), furnaces: OM.Furnaces.serialize(), chests: OM.Chests.serialize(), boats: G.boats.serialize(), mode: G.mode }));
+      const ok = store.set(mpSaveKey(), JSON.stringify({ version: 1, seed: G.seed, savedAt: Date.now(), inventory: G.inventory.serialize(), furnaces: OM.Furnaces.serialize(), chests: OM.Chests.serialize(), boats: G.boats.serialize(), companion: G.companion.serialize(), mode: G.mode }));
       if (!silent) toast(ok ? 'Inventory saved (the world lives on the server)' : 'Could not save — browser storage is unavailable or full');
       return ok;
     }
@@ -11599,7 +12137,7 @@ body.touch #hint { top: 58px; }
       version: 1, seed: G.seed, time: G.sky.time, savedAt: Date.now(),
       player: { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, pitch: P.pitch, health: P.health, food: P.food },
       realm: G.realm, gatePos: G.gatePos, end: G.endState, bedSpawn: G.bedSpawn || null, mode: G.mode,
-      inventory: G.inventory.serialize(), furnaces: OM.Furnaces.serialize(), chests: OM.Chests.serialize(), boats: G.boats.serialize(), world: G.world.serialize()
+      inventory: G.inventory.serialize(), furnaces: OM.Furnaces.serialize(), chests: OM.Chests.serialize(), boats: G.boats.serialize(), companion: G.companion.serialize(), world: G.world.serialize()
     };
     const ok = store.set(SAVE_KEY, JSON.stringify(data));
     if (ok) G.save = data;
@@ -11704,6 +12242,47 @@ body.touch #hint { top: 58px; }
     return best;
   }
 
+  /** True when you hold a light (a glowlamp, or a hand lantern with charge left) or stand close to a glowing block. */
+  function heldLight() {
+    const s = G.inventory.selectedItem();
+    if (!s) return false;
+    if (s.id === OM.B.GLOWLAMP) return true;
+    return s.id === OM.I.LANTERN && (s.dmg || 0) < OM.Items.get(OM.I.LANTERN).dur - 1;
+  }
+  function playerLit() {
+    if (heldLight()) return true;
+    const now = G.time;
+    if (G.litCheckT === undefined || now - G.litCheckT > 0.5) {
+      G.litCheckT = now; G.litNear = false;
+      const W = G.world, p = G.player.pos, x0 = Math.floor(p.x), y0 = Math.floor(p.y), z0 = Math.floor(p.z), GLOW = OM.Blocks.GLOW;
+      for (let y = y0 - 2; y <= y0 + 4 && !G.litNear; y++) for (let z = z0 - 4; z <= z0 + 4 && !G.litNear; z++) for (let x = x0 - 4; x <= x0 + 4; x++) {
+        const id = W.getBlock(x, y, z);
+        if (id === OM.B.GLOWLAMP || (GLOW[id] && id !== OM.B.LAVA)) { G.litNear = true; break; }
+      }
+    }
+    return G.litNear;
+  }
+  /** The light in your hand, and the hand lantern's charge running down (one point a second; coal refills it). */
+  function updateHandLight(dt) {
+    const on = G.state !== 'menu' && heldLight();
+    const L = G.handLight;
+    L.intensity += ((on ? 1.7 : 0) - L.intensity) * Math.min(1, dt * 8);
+    L.position.copy(G.camera.position);
+    const s = G.inventory.selectedItem();
+    if (s && s.id === OM.I.LANTERN && !G.player.creative && G.state === 'playing') {
+      G.lanternT = (G.lanternT || 0) + dt;
+      if (G.lanternT >= 1) {
+        G.lanternT = 0;
+        const max = OM.Items.get(OM.I.LANTERN).dur - 1;
+        if ((s.dmg || 0) < max) {
+          s.dmg = (s.dmg || 0) + 1;
+          if (s.dmg >= max) toast('Your hand lantern has gone out — craft it with a piece of coal to refill it', 3200);
+          G.inventory.render();
+        }
+      }
+    }
+  }
+
   function frame(dt) {
     const st = G.state;
     if (st === 'loading') { loadingStep(); return; }
@@ -11775,6 +12354,8 @@ body.touch #hint { top: 58px; }
       G.interaction.update(dt, G.input, st === 'playing' && !G.travel);
       OM.Furnaces.update(Math.min(dt, 0.25));
       if (!G.travel) OM.Crops.update(Math.min(dt, 0.25));
+      if (G.started && !G.travel) G.companion.update(Math.min(dt, 0.1), G.time);
+      updateHandLight(dt);
       G.inventory.update();
       if (G.started && !G.travel) G.mobs.update(Math.min(dt, 0.1), { daylight: G.sky.daylight, realm: G.realm });
       updatePortals(dt);

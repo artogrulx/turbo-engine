@@ -15,7 +15,7 @@
   // entries: [itemId, min, max, chance]
   const LOOT = {
     village: [[I.BREAD, 1, 4, 0.8], [I.GRAIN_SEEDS, 2, 6, 0.7], [I.APPLE, 1, 3, 0.6], [I.IRON_INGOT, 1, 3, 0.45], [I.RAW_MEAT, 1, 3, 0.4],
-      [I.JADE, 1, 3, 0.4], [I.BOOK, 1, 1, 0.3], [I.HIDE, 1, 3, 0.4], [B.GLOWLAMP, 1, 2, 0.25], [I.STICK, 2, 6, 0.4]],
+      [I.JADE, 1, 3, 0.4], [I.BOOK, 1, 1, 0.3], [I.HIDE, 1, 3, 0.4], [B.GLOWLAMP, 1, 2, 0.25], [I.STICK, 2, 6, 0.4], [I.GLIMMER_JAR, 1, 1, 0.12], [I.LANTERN, 1, 1, 0.15]],
     dungeon: [[I.BONE, 2, 6, 0.8], [I.STRING, 1, 4, 0.6], [I.BLAST_POWDER, 1, 3, 0.5], [I.IRON_INGOT, 1, 4, 0.6], [I.GOLD_INGOT, 1, 3, 0.45],
       [I.DIAMOND, 1, 2, 0.22], [I.BREAD, 1, 2, 0.5], [I.ARROW, 4, 10, 0.5], [I.GILDED_APPLE, 1, 1, 0.08], [I.JADE, 1, 4, 0.3],
       [OM.Crafting.armorId(2, 0), 1, 1, 0.12], [I.BOW, 1, 1, 0.12], [I.GRAIN_SEEDS, 2, 4, 0.3]],
@@ -135,7 +135,7 @@
   const TRADES = {
     farmer: { name: 'Farmer', offers: [[I.GRAIN, 12, I.JADE, 1], [B.PUMPKIN, 3, I.JADE, 1], [I.JADE, 1, I.BREAD, 4], [I.JADE, 1, I.APPLE, 3], [I.JADE, 2, I.PUMPKIN_PIE, 2], [I.JADE, 3, I.GRAIN_SEEDS, 16]] },
     smith: { name: 'Smith', offers: [[I.COAL, 12, I.JADE, 1], [I.IRON_INGOT, 4, I.JADE, 1], [I.JADE, 2, I.IRON_INGOT, 3], [I.JADE, 6, OM.Crafting.toolId(2, 0), 1], [I.JADE, 9, OM.Crafting.armorId(2, 1), 1], [I.JADE, 14, I.DIAMOND, 1]] },
-    librarian: { name: 'Librarian', offers: [[I.PAPER, 18, I.JADE, 1], [I.BOOK, 2, I.JADE, 1], [I.JADE, 2, B.GLOWLAMP, 3], [I.JADE, 5, B.BOOKSHELF, 1], [I.JADE, 3, I.ARROW, 16], [I.JADE, 8, I.BOW, 1]] },
+    librarian: { name: 'Librarian', offers: [[I.PAPER, 18, I.JADE, 1], [I.BOOK, 2, I.JADE, 1], [I.JADE, 2, B.GLOWLAMP, 3], [I.JADE, 5, B.BOOKSHELF, 1], [I.JADE, 3, I.ARROW, 16], [I.JADE, 8, I.BOW, 1], [I.JADE, 6, I.GLIMMER_JAR, 1]] },
     butcher: { name: 'Butcher', offers: [[I.RAW_MEAT, 8, I.JADE, 1], [I.HIDE, 6, I.JADE, 1], [I.JADE, 1, I.COOKED_MEAT, 4], [I.JADE, 4, OM.Crafting.armorId(0, 1), 1], [I.JADE, 6, B.WOOL_WHITE, 8]] }
   };
   const PROFESSIONS = Object.keys(TRADES);

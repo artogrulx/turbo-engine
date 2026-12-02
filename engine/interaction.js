@@ -27,6 +27,8 @@
       this.boats = null;   // OM.Boats: right-click a boat to climb in, hit it twice to break it
       this.onBoat = null;  // (boat) => void — climb into this boat
       this.onPlaceBoat = null;   // (x, y, z, yaw) => void — put a boat down (y = hull bottom)
+      this.companion = null;     // OM.Companion: right-click Glimmer to greet or feed it, crouch + right-click to jar it
+      this.onRelease = null;     // () => bool — let Glimmer out of its jar
       this.dir = new THREE.Vector3();
       this.target = null;
       this.mining = false; this.progress = 0; this.mx = 0; this.my = 0; this.mz = 0;
@@ -113,6 +115,25 @@
       if (active && this.mobs) {
         const m = this.mobs.raycast(cam.position, this.dir, 4.2);
         if (m && (!hit || m.t < hit.t)) mobHit = m;
+      }
+      // Glimmer, when it is nearer than anything else
+      if (active && this.companion) {
+        const ch = this.companion.raycast(cam.position, this.dir, 4.2);
+        if (ch && (!hit || ch.t < hit.t) && (!mobHit || ch.t < mobHit.t)) {
+          if (this.mobs) this.mobs.setTarget(null);
+          this.outline.visible = false;
+          this.resetMining();
+          this.cooldown -= dt;
+          if (input.mouseLeft && this.cooldown <= 0) { this.cooldown = 0.6; this.swing(false); this.companion.hitBy(); }
+          else if (input.rightPressed) {
+            const r = this.companion.use(stack, this.player.sneaking);
+            if (r === 'fed') this.use(1);
+            else if (r === 'jar') this.give(OM.I.GLIMMER_JAR, 1);
+          }
+          this.updateParticles(dt);
+          this.updateHeld(dt);
+          return;
+        }
       }
       // a boat nearer than both: right-click climbs in, a hit knocks it (two hits break it)
       if (active && this.boats) {
@@ -309,6 +330,12 @@
         return;
       }
       if (item.kind === 'seeker') { this.useSeeker(hit); return; }
+      if (item.kind === 'lantern') return;                 // it just lights the way while held (main.js)
+      if (item.kind === 'companion') {
+        if (this.onRelease && this.onRelease()) { this.use(1); this.swing(false); if (this.audio) this.audio.play('pop'); }
+        else this.toast('Glimmer is already out — crouch and right-click it to put it back in the jar');
+        return;
+      }
       if (item.kind === 'bow') return;                    // drawn in update()
       if (item.kind === 'armor') { if (this.inventory.equipSelected()) { this.toast('You put on the ' + item.name, 1200); if (this.audio) this.audio.play('place', 'stone'); } return; }
       if (item.kind === 'food') {

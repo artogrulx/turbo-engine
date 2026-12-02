@@ -40,6 +40,17 @@ You need a recent desktop browser with WebGL2 and an internet connection on firs
 
 **Boats:** craft one from five planks in a U shape, right-click water (or the ground) to set it down and right-click it to climb in. `W` / `S` row, `A` / `D` steer and `C` steps out. Boats are fast on water and crawl on land. Hit one twice to pick it up again.
 
+**Glimmer:** craft a **Glimmer Jar** (glass around a glowlamp, with a plank lid), find one in a village chest or buy one from a librarian.
+- **Letting it out:** right-click with the jar. A small glowing moth flies just ahead of you.
+- **Talking:** talk to it in the chat (say "Glimmer" if it is far away). It finds ore (`where is iron?`), says how long until night, warns about creatures, points home or to the nearest village, and explains any recipe (`how do I make a boat?`).
+- **Caring for it:** right-click it to say hello, right-click it with a glowlamp to feed it, and crouch and right-click it to put it back in the jar.
+- **How it changes:** each day it spends out of the jar it changes:
+  - **Stage 1:** quieter and cryptic.
+  - **Stage 2:** it knows things it shouldn't, like where you have been, what you carry and how often you died.
+  - **Stage 3, at night:** it becomes the **Hollow Moth** and hunts you until dawn. It can't be hurt, but a light in your hand (a glowlamp or a lit **hand lantern**) or a glowing block close by keeps it away.
+- **Trust:** kindness slows the change (thank it, feed it light) and cruelty speeds it up (insults, hitting it). A moth that trusts you enough never turns. Survive the night and it wakes as a moth again.
+- **Hand lantern:** iron ingot over glass over coal. It lights your way while held, burns down in 10 minutes, and crafting it with coal refills it.
+
 **Touch screens:** on a phone or tablet the on-screen controls appear by themselves. The game detects a touch screen, and also notices the moment you touch the screen, then switches back if you pick up a real mouse.
 - **Movement:** a stick on the left (push it to the rim to sprint).
 - **Looking and acting:** drag anywhere on the right to look; tap to use or place; touch and hold to mine or attack.
@@ -82,7 +93,7 @@ Furnaces, chests and portals work in single-player worlds; in a multiplayer room
 - **Farming.** Till grass or dirt with a hoe, plant grain seeds (found in tall grass) and the grain grows through four stages in about three minutes; bone dust makes it grow a stage at once. Village farms are already planted. Pumpkins and melons grow wild in patches.
 - **Armour.** Hide, gold, iron, diamond and emberforged helmets, chestplates, leggings and boots. Worn armour (four slots in the inventory, or right-click a piece) softens blows from creatures, arrows and blasts — up to 80% for a full diamond set — and wears down as it does.
 - **Archery.** A bow (sticks and silk thread) and arrows (flint, stick, feather). The longer you draw, the further and harder the shot.
-- **Building blocks.** Chests (27 slots), doors, beds (sleep through the night and wake there after dying), scaffolding you can climb, bookshelves, six colours of wool, hay bales, glowlamps, sandstone, smooth stone, mossy stone bricks, blocks of iron, gold, diamond, coal and jade, spruce and ember planks, and **blast kegs** (light one with the igniter and stand back). 98 crafting recipes (the boat is the newest) and 9 furnace recipes in all — the Recipes button lists them.
+- **Building blocks.** Chests (27 slots), doors, beds (sleep through the night and wake there after dying), scaffolding you can climb, bookshelves, six colours of wool, hay bales, glowlamps, sandstone, smooth stone, mossy stone bricks, blocks of iron, gold, diamond, coal and jade, spruce and ember planks, and **blast kegs** (light one with the igniter and stand back). 101 crafting recipes (the newest are the boat, the Glimmer Jar and the hand lantern) and 9 furnace recipes in all — the Recipes button lists them.
 - **More creatures** (original designs): rattlebones (archers), thicket weavers (climb walls), bog jellies (split when slain), bog hexers (throw hex bolts), woolhorns (shear them for wool) and snouters in the meadow; ashen reavers around the bastions, ember blobs and ash wraiths in the Ashlands. Iron-fisted **village sentinels** fight anything hostile that comes near a village.
 - **Villages** are common on flat, dry land, and a new world starts within sight of one (`/village` points to the nearest). They have houses with doors, beds, lamps, crafting tables, furnaces, bookshelves and the odd chest of supplies, a roofed well in the plaza, farms with water channels, hay and pumpkins. Villagers are farmers, smiths, librarians or butchers: right-click one to trade for **jade** (and hear a tip about the adventure). Jade ore also hides in the hills.
 - **Treasure.** Buried dungeons (mossy rooms deep underground) and duskstone **bastions** in the Ashlands hold chests of loot — iron, gold, diamonds, armour, gilded apples. The Ashlands also have cinder-sand fields that slow you down, searing rock that burns unless you creep across it, and groves of glowing ember caps.
@@ -120,6 +131,7 @@ engine/
   player.js       AABB physics, swimming, climbing, flying (creative), lava, health, hunger, armour and breath
   interaction.js  targeting, mining, placing, bucket, boats, held item, particles
   boats.js        boats: placing, floating, rowing, riding, saving
+  companion.js    Glimmer the moth companion: chat replies, world look-ups, its changing stages, the Hollow Moth hunt
   touch.js        touch-screen detection and the on-screen controls
   audio.js        synthesised sound effects and ambience
 ```
@@ -138,7 +150,8 @@ engine/
 - Mined blocks and creature loot go straight into your inventory instead of dropping as items.
 - Block light is simple: a glowing block lights everything within about 7 blocks, even through a thin wall, and doors are one block per piece (stack two for a doorway).
 - Not every vanilla block, creature or system exists — there is no redstone, no potions, no enchanting and no horses. The creatures and blocks that are here are original designs.
-- Realms, creatures, boats, furnaces, chest contents and crop growth are not synchronised between players: portals refuse to work in multiplayer rooms, and other players don't see your boat.
+- Glimmer's answers are scripted (no AI service) and it is understood through simple keyword matching, so it may not follow unusual phrasing.
+- Realms, creatures, boats, Glimmer, furnaces, chest contents and crop growth are not synchronised between players: portals refuse to work in multiplayer rooms, and other players don't see your boat.
 - Saves live in `localStorage` (roughly 5 MB per site).
 - Frame rate on integrated graphics may need a lower render distance or shadows turned down.
 
