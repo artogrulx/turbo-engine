@@ -200,6 +200,7 @@
       const old = c.blocks[i];
       if (old === id || (old === B.BEDROCK && !(opts && opts.force))) return false;
       c.blocks[i] = id;
+      c.glowList = null;                                          // the mesher's list of light sources
       if (SOLID[id] && c.water[i]) this.setWaterRaw(x, y, z, 0);
       if (!opts || opts.record !== false) this.recordEdit(c, i, id);
       const cause = opts && opts.cause; // 'remote' = caused by another player: plants vanish without dropping items for us
@@ -207,6 +208,7 @@
       if (!BL.SUPPORTS_PLANT[id]) this.removePlant(x, y + 1, z, cause || 'support');
       this.updateColumn(c, lx, lz, y, id);
       this.markDirtyAround(c, lx, lz);
+      if (BL.GLOW[old] || BL.GLOW[id]) this.markLitAround(c, lx, lz);   // a light reaches into the next chunks
       if (this.water) this.water.scheduleAround(x, y, z);
       return true;
     }
@@ -219,6 +221,15 @@
         let t = y - 1;
         while (t >= 0 && !OPAQUE[c.blocks[col + (t << 8)]]) t--;
         c.height[col] = t;
+      }
+    }
+    /** A light came or went: every meshed neighbour its glow reaches is rebuilt too. */
+    markLitAround(c, lx, lz) {
+      const R = (OM.Mesher && OM.Mesher.LIGHT_R) || 7;
+      const ex0 = lx - R < 0 ? -1 : 0, ex1 = lx + R > 15 ? 1 : 0, ez0 = lz - R < 0 ? -1 : 0, ez1 = lz + R > 15 ? 1 : 0;
+      for (let dz = ez0; dz <= ez1; dz++) for (let dx = ex0; dx <= ex1; dx++) {
+        const n = this.getChunk(c.cx + dx, c.cz + dz);
+        if (n && n.meshed) this.urgent.add(n);
       }
     }
     markDirtyAround(c, lx, lz) {
@@ -345,6 +356,7 @@
         g.setAttribute('uv', new THREE.BufferAttribute(data.uv, 2));
         g.setAttribute('color', new THREE.BufferAttribute(data.col, 3, true));
         if (data.wet) g.setAttribute('aWet', new THREE.BufferAttribute(data.wet, 1, true));
+        if (data.lamp) g.setAttribute('aLamp', new THREE.BufferAttribute(data.lamp, 1, true));
         if (data.wind) g.setAttribute('aWind', new THREE.BufferAttribute(data.wind, 1));
       }
       g.setIndex(new THREE.BufferAttribute(data.idx, 1));

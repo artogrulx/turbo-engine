@@ -1038,7 +1038,7 @@
       } else if (item.kind === 'armor') {
         const tier = OM.Crafting ? OM.Crafting.ARMOR_TIERS[item.tierIdx] : null;
         drawSprite(ctx, armorSprite(item.slot, tier ? tier.color : [180, 180, 180]));
-      } else if (item.kind === 'material' || item.kind === 'igniter' || item.kind === 'seeker' || item.kind === 'food' || item.kind === 'seeds' || item.kind === 'bow') {
+      } else if (item.kind === 'material' || item.kind === 'igniter' || item.kind === 'seeker' || item.kind === 'food' || item.kind === 'seeds' || item.kind === 'bow' || item.kind === 'boat') {
         drawSprite(ctx, materialSprite(item.kind === 'igniter' ? 'igniter' : item.material));
       } else {
         drawBucket(ctx, item.kind === 'water_bucket');
@@ -1226,6 +1226,12 @@
     } else if (key === 'bow') {
       for (let a = -60; a <= 60; a += 6) { const r = a * Math.PI / 180; s.p(4 + Math.cos(r) * 8.5 - 1, 8 + Math.sin(r) * 8.5, [150, 104, 56]); s.p(4 + Math.cos(r) * 7.6 - 1, 8 + Math.sin(r) * 7.6, [118, 80, 42]); }
       s.line(7, 1, 7, 15, [230, 230, 236]);
+    } else if (key === 'boat') {
+      s.poly([[1, 7], [15, 7], [13, 12], [3, 12]], [150, 102, 56]);
+      s.poly([[1, 7], [15, 7], [14.4, 8.4], [1.6, 8.4]], [196, 146, 88]);
+      s.poly([[3.5, 10.5], [12.5, 10.5], [12, 12], [4, 12]], [104, 68, 36]);
+      s.line(6, 8, 6, 11, [120, 82, 44]); s.line(10, 8, 10, 11, [120, 82, 44]);
+      s.line(4, 2, 11, 9, [176, 134, 80]); s.poly([[10, 8], [13, 9], [12, 11], [9.5, 10]], [176, 134, 80]);   // an oar
     } else if (key === 'bread') {
       s.poly([[2, 10], [4, 6], [9, 4.5], [13, 6], [14, 10], [12, 12], [4, 12]], [196, 136, 56]);
       s.line(5, 7, 6, 9, [236, 196, 110]); s.line(8, 6, 9, 8, [236, 196, 110]); s.line(11, 7, 12, 9, [236, 196, 110]);

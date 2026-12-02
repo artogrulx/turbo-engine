@@ -24,6 +24,9 @@
       this.onEat = null;   // (itemDef) => void
       this.bowCharge = 0; this.eatCd = 0;
       this.mobs = null;    // OM.Mobs: a creature under the crosshair is attacked instead of mined
+      this.boats = null;   // OM.Boats: right-click a boat to climb in, hit it twice to break it
+      this.onBoat = null;  // (boat) => void — climb into this boat
+      this.onPlaceBoat = null;   // (x, y, z, yaw) => void — put a boat down (y = hull bottom)
       this.dir = new THREE.Vector3();
       this.target = null;
       this.mining = false; this.progress = 0; this.mx = 0; this.my = 0; this.mz = 0;
@@ -102,7 +105,7 @@
       const stack = this.inventory.selectedItem();
       const item = stack ? OM.Items.get(stack.id) : null;
       const hit = active ? W.raycast(cam.position.x, cam.position.y, cam.position.z, this.dir.x, this.dir.y, this.dir.z, REACH,
-        { plants: true, water: !!(item && item.kind === 'bucket') }) : null;
+        { plants: true, water: !!(item && (item.kind === 'bucket' || item.kind === 'boat')) }) : null;
       this.target = hit;
 
       // a creature nearer than any block is hit instead of mined
@@ -110,6 +113,25 @@
       if (active && this.mobs) {
         const m = this.mobs.raycast(cam.position, this.dir, 4.2);
         if (m && (!hit || m.t < hit.t)) mobHit = m;
+      }
+      // a boat nearer than both: right-click climbs in, a hit knocks it (two hits break it)
+      if (active && this.boats) {
+        const bh = this.boats.raycast(cam.position, this.dir, 4.2);
+        if (bh && (!hit || bh.t < hit.t) && (!mobHit || bh.t < mobHit.t)) {
+          if (this.mobs) this.mobs.setTarget(null);
+          this.outline.visible = false;
+          this.resetMining();
+          this.cooldown -= dt;
+          if (input.mouseLeft && this.cooldown <= 0) {
+            this.cooldown = 0.35;
+            this.swing(false);
+            if (this.audio) this.audio.play('hit', 'wood');
+            if (this.boats.hit(bh.boat, this.player.creative) && this.audio) this.audio.play('break', 'wood');
+          } else if (input.rightPressed && this.onBoat) this.onBoat(bh.boat);
+          this.updateParticles(dt);
+          this.updateHeld(dt);
+          return;
+        }
       }
       if (this.mobs) this.mobs.setTarget(mobHit ? mobHit.mob : null);
 
@@ -272,6 +294,20 @@
         if (b === B.DOOR || b === B.DOOR_OPEN) { this.toggleDoor(hit.x, hit.y, hit.z, b); return; }
       }
       if (!item) return;
+      if (item.kind === 'boat') {
+        if (!hit || !this.onPlaceBoat) return;
+        let x, y, z;
+        if (hit.kind === 'water') {
+          const top = W.water ? W.water.surfaceAt(hit.x, hit.y, hit.z) : -1;
+          x = hit.x + 0.5; z = hit.z + 0.5; y = (top >= 0 ? top : hit.y + 1) - 0.08;
+        } else if (hit.kind === 'block' && hit.ny === 1 && OM.Blocks.SOLID[hit.block]) { x = hit.x + 0.5; y = hit.y + 1; z = hit.z + 0.5; }
+        else return;
+        this.onPlaceBoat(x, y, z, this.player.yaw);
+        this.use(1);
+        this.swing(false);
+        if (this.audio) this.audio.play('place', 'wood');
+        return;
+      }
       if (item.kind === 'seeker') { this.useSeeker(hit); return; }
       if (item.kind === 'bow') return;                    // drawn in update()
       if (item.kind === 'armor') { if (this.inventory.equipSelected()) { this.toast('You put on the ' + item.name, 1200); if (this.audio) this.audio.play('place', 'stone'); } return; }

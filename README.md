@@ -33,12 +33,24 @@ You need a recent desktop browser with WebGL2 and an internet connection on firs
 | `1`–`9` · mouse wheel | Choose hotbar slot |
 | `E` | Open / close the inventory (with a 2×2 crafting grid and a recipe book) |
 | `Esc` | Pause and release the mouse |
+| `T` · `/` | Chat. In a multiplayer room it talks to everyone; anywhere, type `/help` for commands |
 | `F3` | Debug information |
+
+**Chat commands:** `/day`, `/night`, `/time <hour 0-24>` (single player), `/mode survival|creative`, `/tp <x> [y] <z>` (`~` means "where I am", e.g. `/tp ~10 ~ ~`), `/spawn`, `/where`, `/village` (direction and distance to the nearest village), `/seed`, `/clear`.
+
+**Boats:** craft one from five planks in a U shape, right-click water (or the ground) to set it down and right-click it to climb in. `W` / `S` row, `A` / `D` steer and `C` steps out. Boats are fast on water and crawl on land. Hit one twice to pick it up again.
+
+**Touch screens:** on a phone or tablet the on-screen controls appear by themselves. The game detects a touch screen, and also notices the moment you touch the screen, then switches back if you pick up a real mouse.
+- **Movement:** a stick on the left (push it to the rim to sprint).
+- **Looking and acting:** drag anywhere on the right to look; tap to use or place; touch and hold to mine or attack.
+- **Buttons:** Jump (double-tap to fly in creative), Crouch (also steps out of a boat), Mine and Use, plus Pause, Chat and Bag along the top. Tap a hotbar slot to pick it.
+- **Setting:** Settings → *Touch controls* can force them on or off.
 
 The inventory supports click to pick up / place, right-click to split a stack, `Shift`+click to move a stack between storage and hotbar, hovering a slot and pressing `1`–`9` to swap it into the hotbar, a Sort button and a trash slot. An empty bucket scoops up a still water source; a full one pours a new source.
 
 ## What's in the world
 
+- **Caves** — winding tunnels and chambers under the ground, some with a sloping mouth that opens in a meadow or hillside. Ore shows in their walls and the deepest floors hold lava. They never break into the sea, lakes or rivers. Underground is dark, so bring glowlamps: glowlamps, lava, emberstone and other glowing blocks now light up everything within about 7 blocks, by day or night.
 - **Terrain** — meadows, wooded hills with ridges and bare rock on the steep slopes, river valleys, lakes, and sand / gravel / clay shores, generated in 16×16×128 chunks that stream in and out around you. You spawn in an open meadow, never in a tree or underwater.
 - **Vegetation** — oak, birch, big branching oaks and highland spruce, bushes, boulders, coal and iron ore, ferns, cattails, mushrooms, tall grass and ten kinds of flower (poppy, dandelion, cornflower, oxeye daisy, allium, orange and pink tulips, lavender, buttercup, bluebell) laid out in drifting patches of one palette, so meadows bloom in drifts rather than random single flowers. Grass and flowers sway in the wind; pollen drifts through the air.
 - **Wildlife** — up to 30 butterflies (six species) and 36 bees. They pick flowers, settle, hover and feed; butterflies scatter when you get close, bees dart between blooms and sometimes come to look at you. They fade away at night.
@@ -70,25 +82,25 @@ Furnaces, chests and portals work in single-player worlds; in a multiplayer room
 - **Farming.** Till grass or dirt with a hoe, plant grain seeds (found in tall grass) and the grain grows through four stages in about three minutes; bone dust makes it grow a stage at once. Village farms are already planted. Pumpkins and melons grow wild in patches.
 - **Armour.** Hide, gold, iron, diamond and emberforged helmets, chestplates, leggings and boots. Worn armour (four slots in the inventory, or right-click a piece) softens blows from creatures, arrows and blasts — up to 80% for a full diamond set — and wears down as it does.
 - **Archery.** A bow (sticks and silk thread) and arrows (flint, stick, feather). The longer you draw, the further and harder the shot.
-- **Building blocks.** Chests (27 slots), doors, beds (sleep through the night and wake there after dying), scaffolding you can climb, bookshelves, six colours of wool, hay bales, glowlamps, sandstone, smooth stone, mossy stone bricks, blocks of iron, gold, diamond, coal and jade, spruce and ember planks, and **blast kegs** (light one with the igniter and stand back). 97 crafting recipes and 9 furnace recipes in all — the Recipes button lists them.
+- **Building blocks.** Chests (27 slots), doors, beds (sleep through the night and wake there after dying), scaffolding you can climb, bookshelves, six colours of wool, hay bales, glowlamps, sandstone, smooth stone, mossy stone bricks, blocks of iron, gold, diamond, coal and jade, spruce and ember planks, and **blast kegs** (light one with the igniter and stand back). 98 crafting recipes (the boat is the newest) and 9 furnace recipes in all — the Recipes button lists them.
 - **More creatures** (original designs): rattlebones (archers), thicket weavers (climb walls), bog jellies (split when slain), bog hexers (throw hex bolts), woolhorns (shear them for wool) and snouters in the meadow; ashen reavers around the bastions, ember blobs and ash wraiths in the Ashlands. Iron-fisted **village sentinels** fight anything hostile that comes near a village.
-- **Villages** have houses with doors, beds, lamps, crafting tables, furnaces, bookshelves and the odd chest of supplies, a roofed well in the plaza, farms with water channels, hay and pumpkins. Villagers are farmers, smiths, librarians or butchers: right-click one to trade for **jade** (and hear a tip about the adventure). Jade ore also hides in the hills.
+- **Villages** are common on flat, dry land, and a new world starts within sight of one (`/village` points to the nearest). They have houses with doors, beds, lamps, crafting tables, furnaces, bookshelves and the odd chest of supplies, a roofed well in the plaza, farms with water channels, hay and pumpkins. Villagers are farmers, smiths, librarians or butchers: right-click one to trade for **jade** (and hear a tip about the adventure). Jade ore also hides in the hills.
 - **Treasure.** Buried dungeons (mossy rooms deep underground) and duskstone **bastions** in the Ashlands hold chests of loot — iron, gold, diamonds, armour, gilded apples. The Ashlands also have cinder-sand fields that slow you down, searing rock that burns unless you creep across it, and groves of glowing ember caps.
 
 **Backups.** *Export World* (title menu and pause menu) downloads your whole save — every realm's changes, inventory, furnaces and progress — as a JSON file; *Import World* replaces your world with one.
 
 ## Settings and saving
 
-Settings cover render distance (3–12 chunks), shadows, vegetation density, resolution scale, detailed leaves, mouse sensitivity, invert Y, field of view, auto-jump, view bobbing, the day/night cycle and volume.
+Settings cover render distance (3–12 chunks), shadows, vegetation density, resolution scale, detailed leaves, touch controls (auto-detect / on / off), look sensitivity, invert Y, field of view, auto-jump, view bobbing, the day/night cycle and volume.
 
-Your world edits, inventory, position, time of day and settings are stored in the browser's `localStorage`. The game autosaves every minute and whenever you pause or quit; **New World** starts a fresh seed. Clearing site data erases the save.
+Your world edits, inventory, boats, position, time of day and settings are stored in the browser's `localStorage`. The game autosaves every minute and whenever you pause or quit; **New World** starts a fresh seed. Clearing site data erases the save.
 
 ## Project layout
 
 ```
 index.html        page structure: loading, title, pause, settings, inventory and HUD
 style.css         all UI styling
-main.js           boot, the game state machine, pointer lock, input, HUD, settings, saving, main loop
+main.js           boot, the game state machine, pointer lock, input, chat commands, HUD, settings, saving, main loop
 inventory.js      inventory model and its UI
 engine/
   noise.js        seeded random numbers, hashing, simplex noise
@@ -96,17 +108,19 @@ engine/
   crafting.js     items, recipes, tool and armour tiers, harvest levels, smelting and the furnace (pure rules, no DOM)
   survival.js     chests and their loot, growing crops, villager trades (pure rules, no DOM)
   textures.js     procedural textures: blocks, plants, water normals, wings, inventory icons
-  terrain.js      world generator: terrain, trees, plants, springs, ore, lava lakes, villages and farms, dungeons, buried vaults, spawn search
+  terrain.js      world generator: terrain, caves, trees, plants, springs, ore, lava lakes, villages and farms, dungeons, buried vaults, spawn search
   realms.js       the Ashlands (citadels, bastions, groves) and Void Isle generators, portal frames, shrines, travel helpers
   mobs.js         creatures: models, physics, behaviours, combat, projectiles, spawning
-  mesher.js       chunk -> geometry (face culling, ambient occlusion, sky light)
+  mesher.js       chunk -> geometry (face culling, ambient occlusion, sky light, light from glowing blocks)
   world.js        chunk storage and streaming, player edits, ray casting, grass spread
   water.js        water simulation, animated surface mesh and shader
   sky.js          day/night cycle, sky dome, sun and moon, shadows, fog
   nature.js       grass and flower meshes with GPU wind, pollen particles
   wildlife.js     butterflies and bees
   player.js       AABB physics, swimming, climbing, flying (creative), lava, health, hunger, armour and breath
-  interaction.js  targeting, mining, placing, bucket, held item, particles
+  interaction.js  targeting, mining, placing, bucket, boats, held item, particles
+  boats.js        boats: placing, floating, rowing, riding, saving
+  touch.js        touch-screen detection and the on-screen controls
   audio.js        synthesised sound effects and ambience
 ```
 
@@ -120,11 +134,11 @@ engine/
 ## Known limitations
 
 - Water has no pressure — it won't climb back up a U-shaped channel.
-- There are no caves yet, and leaves don't decay when you cut a tree down.
+- Leaves don't decay when you cut a tree down. Caves were added after earlier worlds were made, so in an old world new caves can appear under ground you have not changed (your own edits are kept).
 - Mined blocks and creature loot go straight into your inventory instead of dropping as items.
-- Glowlamps and emberstone glow themselves but don't light up the blocks around them (there is no block light yet), and doors are one block per piece (stack two for a doorway).
-- Not every vanilla block, creature or system exists — there is no redstone, no potions, no enchanting, no boats or horses. The creatures and blocks that are here are original designs.
-- Realms, creatures, furnaces, chest contents and crop growth are not synchronised between players: portals refuse to work in multiplayer rooms.
+- Block light is simple: a glowing block lights everything within about 7 blocks, even through a thin wall, and doors are one block per piece (stack two for a doorway).
+- Not every vanilla block, creature or system exists — there is no redstone, no potions, no enchanting and no horses. The creatures and blocks that are here are original designs.
+- Realms, creatures, boats, furnaces, chest contents and crop growth are not synchronised between players: portals refuse to work in multiplayer rooms, and other players don't see your boat.
 - Saves live in `localStorage` (roughly 5 MB per site).
 - Frame rate on integrated graphics may need a lower render distance or shadows turned down.
 

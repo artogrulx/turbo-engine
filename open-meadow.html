@@ -3,7 +3,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Open Meadow</title>
   <meta name="description" content="Open Meadow — a living voxel meadow you can explore, dig and build in, right in the browser.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2379553a'/%3E%3Crect width='16' height='6' rx='2' fill='%2367b43e'/%3E%3Crect y='5' width='16' height='2' fill='%234f8a30'/%3E%3C/svg%3E">
@@ -448,6 +448,73 @@ input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: 1px
 .citem.hidden { display: none; }
 body.creative #hearts, body.creative #hunger { visibility: hidden; }
 
+/* ---- chat buttons (Send / close; mostly for touch screens) ---- */
+#chat-form:not(.hidden) { display: flex; gap: 6px; align-items: center; }
+#chat-form input { flex: 1; min-width: 0; }
+#chat-form .btn { flex: none; }
+
+/* ---- touch screens: on-screen controls (engine/touch.js) ---- */
+#touch-ui { display: none; }
+body.touch.in-game #touch-ui {
+  display: block; position: fixed; inset: 0; z-index: 4;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+body.touch canvas { touch-action: none; }
+body.touch #hotbar { pointer-events: auto; touch-action: none; }
+body.touch .hint-keys, body:not(.touch) .hint-touch { display: none; }
+body.touch #crosshair { opacity: 0.9; }
+#tc-look { position: absolute; inset: 0; }
+#tc-stick-zone {
+  position: absolute; left: 0; bottom: 0; width: min(42vw, 300px); height: min(58vh, 320px);
+  display: grid; place-items: center;
+}
+#tc-stick {
+  width: 124px; height: 124px; border-radius: 50%; margin-top: 30px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.08) 0 55%, rgba(255, 255, 255, 0.16) 56% 100%);
+  border: 2px solid rgba(255, 255, 255, 0.35); display: grid; place-items: center;
+}
+#tc-knob {
+  width: 54px; height: 54px; border-radius: 50%; display: block;
+  background: rgba(255, 255, 255, 0.55); border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+.tc-btn {
+  position: relative; display: grid; place-items: center; align-content: center;
+  width: 66px; height: 66px; border-radius: 50%; padding: 0;
+  font: 700 15px/1 system-ui, sans-serif; color: #fff; text-shadow: 0 1px 2px #000;
+  background: rgba(10, 18, 12, 0.42); border: 2px solid rgba(255, 255, 255, 0.4);
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.tc-btn small { font-size: 10px; font-weight: 600; opacity: 0.85; margin-top: 2px; }
+.tc-btn.big { width: 82px; height: 82px; font-size: 22px; }
+.tc-btn.small { width: auto; min-width: 46px; height: 40px; border-radius: 12px; padding: 0 12px; font-size: 13px; }
+.tc-btn.on { background: rgba(255, 255, 255, 0.38); border-color: #fff; }
+.tc-top { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); display: flex; gap: 8px; }
+.tc-pad {
+  position: absolute; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+  display: grid; grid-template-columns: 66px 82px; grid-template-rows: 66px 66px 82px; gap: 10px; align-items: center; justify-items: center;
+}
+.tc-pad [data-a="attack"] { grid-column: 1; grid-row: 1; }
+.tc-pad [data-a="use"] { grid-column: 2; grid-row: 1; }
+.tc-pad [data-a="sneak"] { grid-column: 1; grid-row: 3; }
+.tc-pad [data-a="jump"] { grid-column: 2; grid-row: 2 / span 2; align-self: end; }
+#tc-turn {
+  display: none; position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%);
+  padding: 10px 16px; border-radius: 12px; background: rgba(8, 14, 10, 0.75); color: #fff; font-size: 14px; text-align: center;
+  pointer-events: none;
+}
+@media (orientation: portrait) { #tc-turn { display: block; animation: chatfade 0.6s ease 6s forwards; } }
+/* leave room for the controls: the hotbar sits between the stick and the buttons, the chat above the stick */
+body.touch #chat { bottom: auto; top: 60px; width: min(70vw, 460px); }
+body.touch #hint { top: 58px; }
+@media (max-height: 520px) {
+  .tc-btn { width: 56px; height: 56px; font-size: 13px; }
+  .tc-btn.big { width: 68px; height: 68px; }
+  .tc-pad { grid-template-columns: 56px 68px; grid-template-rows: 56px 56px 68px; gap: 8px; }
+  #tc-stick { width: 104px; height: 104px; }
+  #tc-knob { width: 46px; height: 46px; }
+}
+
 </style>
 </head>
 <body>
@@ -470,8 +537,10 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
       <button id="lock-hint-btn" class="btn small" type="button">Capture mouse</button>
     </div>
     <div id="hint">
-      <b>WASD</b> move · <b>Space</b> jump / swim up · <b>Shift</b> sprint · <b>C</b> crouch / dive<br>
-      <b>Left click</b> mine · <b>Right click</b> place / use · <b>1–9 / wheel</b> hotbar · <b>E</b> inventory &amp; crafting · <b>Esc</b> pause
+      <span class="hint-keys"><b>WASD</b> move · <b>Space</b> jump / swim up · <b>Shift</b> sprint · <b>C</b> crouch / dive<br>
+      <b>Left click</b> mine · <b>Right click</b> place / use · <b>1–9 / wheel</b> hotbar · <b>E</b> inventory &amp; crafting · <b>T</b> chat · <b>Esc</b> pause</span>
+      <span class="hint-touch"><b>Left stick</b> move · <b>drag</b> to look · <b>tap</b> use / place · <b>touch and hold</b> mine<br>
+      <b>Bag</b> inventory &amp; crafting · tap the <b>hotbar</b> to pick an item · <b>❚❚</b> pause</span>
     </div>
     <div id="item-name"></div>
     <div id="boss-bar" class="hidden"><span>The Starwyrm</span><div class="boss-track"><i id="boss-hp"></i></div></div>
@@ -491,7 +560,9 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
     <div id="chat" class="hidden">
       <div id="chat-log"></div>
       <form id="chat-form" class="hidden" autocomplete="off">
-        <input id="chat-input" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="Say something — Enter to send, Esc to cancel">
+        <input id="chat-input" type="text" maxlength="200" autocomplete="off" spellcheck="false" enterkeyhint="send" placeholder="Say something, or /help for commands — Enter sends, Esc cancels">
+        <button id="chat-send" class="btn small" type="submit">Send</button>
+        <button id="chat-cancel" class="btn small icon" type="button" aria-label="Close chat">✕</button>
       </form>
     </div>
     <div id="players-list" class="hidden"></div>
@@ -648,7 +719,9 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
         <div class="control"><select id="set-resolution"><option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option></select></div>
         <label for="set-leaves">Detailed leaves</label>
         <div class="control"><input id="set-leaves" type="checkbox"></div>
-        <label for="set-sensitivity">Mouse sensitivity</label>
+        <label for="set-touch">Touch controls</label>
+        <div class="control"><select id="set-touch"><option value="auto">Auto-detect</option><option value="on">On</option><option value="off">Off</option></select></div>
+        <label for="set-sensitivity">Look sensitivity</label>
         <div class="control"><input id="set-sensitivity" type="range" min="0.2" max="3" step="0.05"><output id="set-sensitivity-val"></output></div>
         <label for="set-invert">Invert mouse Y</label>
         <div class="control"><input id="set-invert" type="checkbox"></div>
@@ -685,7 +758,9 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
         <kbd>1 – 9 · Wheel</kbd><span>Choose hotbar slot</span>
         <kbd>E</kbd><span>Open / close inventory and the 2×2 crafting grid (Recipes button lists every recipe)</span>
         <kbd>Esc</kbd><span>Pause and release the mouse</span>
-        <kbd>T</kbd><span>Chat (multiplayer)</span>
+        <kbd>T · /</kbd><span>Chat — talk to the room in multiplayer; alone or not, type /help for commands (/day, /night, /time, /mode, /tp, /spawn, /where, /village, /seed)</span>
+        <kbd>Boat</kbd><span>Craft one from five planks (a U shape), right-click water to set it down, right-click it to climb in · W / S row, A / D steer, C steps out · hit it twice to pick it up</span>
+        <kbd>Touch</kbd><span>On a phone or tablet the on-screen controls appear by themselves: left stick moves (push to the rim to sprint), drag on the right to look, tap to use or place, touch and hold to mine, plus Jump, Crouch, Mine, Use, Bag, Chat and Pause buttons. Tap a hotbar slot to pick it. Settings → Touch controls can force them on or off.</span>
         <kbd>Tab</kbd><span>Hold to list the players (multiplayer)</span>
         <kbd>F3</kbd><span>Debug information</span>
       </div>
@@ -1183,7 +1258,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
  * world hooks in interaction.js, which makes everything here easy to test on its own.
  *
  * Item ids: blocks 1-99 (the block id), plants 101-120, buckets 200-201, materials 210-237, food 240-246,
- *           bow 250, tools 300-319 (tier * 4 + kind), hoes 350-354, armour 400-419 (tier * 4 + piece).          */
+ *           bow 250, boat 251, tools 300-319 (tier * 4 + kind), hoes 350-354, armour 400-419 (tier * 4 + piece).          */
 (function () {
   'use strict';
   const OM = window.OM;
@@ -1215,6 +1290,9 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
   // the bow: hold right-click to draw, let go to loose an arrow (needs arrows in the bag)
   I.BOW = 250;
   Items.defs[250] = { id: 250, name: 'Bow', kind: 'bow', material: 'bow', dur: 200, max: 1, icon: null };
+  // the boat: right-click water to set it down, right-click it to climb in (see boats.js)
+  I.BOAT = 251;
+  Items.defs[251] = { id: 251, name: 'Boat', kind: 'boat', material: 'boat', max: 1, icon: null };
 
   // --------------------------------------------------------------------- tools
   const KINDS = ['pickaxe', 'axe', 'shovel', 'sword'];
@@ -1388,6 +1466,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
   shaped(['S S', 'SSS', 'S S'], { S: I.STICK }, B.SCAFFOLD, 4);
   shaped(['PSP', 'SPS', 'PSP'], { P: I.BLAST_POWDER, S: B.SAND }, B.BLAST_KEG, 1);
   shaped([' ST', 'S T', ' ST'], { S: I.STICK, T: I.STRING }, I.BOW, 1);
+  shaped(['P P', 'PPP'], { P: G.planks }, I.BOAT, 1);
   shaped(['F', 'S', 'E'], { F: I.FLINT, S: I.STICK, E: I.FEATHER }, I.ARROW, 4);
   shaped(['SS', 'SS'], { S: B.SAND }, B.SANDSTONE, 1);
   shaped(['DD', 'DD'], { D: B.DUSKSTONE }, B.DUSK_BRICKS, 4);
@@ -1446,7 +1525,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
   const SMELT = new Map([[I.RAW_IRON, I.IRON_INGOT], [I.EMBER_SCRAP, I.EMBER_INGOT], [B.COBBLE, B.STONE], [B.MOSSY_COBBLE, B.STONE], [B.SAND, B.GLASS], [B.CLAY, B.BRICKS],
     [I.RAW_GOLD, I.GOLD_INGOT], [I.RAW_MEAT, I.COOKED_MEAT], [B.STONE, B.SMOOTH_STONE]]);
   const FUEL = new Map([[I.COAL, 80], [B.COAL_BLOCK, 720], [B.OAK_LOG, 15], [B.BIRCH_LOG, 15], [B.SPRUCE_LOG, 15], [B.PLANKS, 15], [B.BIRCH_PLANKS, 15],
-    [B.SPRUCE_PLANKS, 15], [B.CRAFTING_TABLE, 15], [B.CHEST, 15], [B.BOOKSHELF, 15], [B.SCAFFOLD, 5], [I.STICK, 5], [B.HAY_BALE, 10], [I.BOW, 15]]);
+    [B.SPRUCE_PLANKS, 15], [B.CRAFTING_TABLE, 15], [B.CHEST, 15], [B.BOOKSHELF, 15], [B.SCAFFOLD, 5], [I.STICK, 5], [B.HAY_BALE, 10], [I.BOW, 15], [I.BOAT, 20]]);
   const SMELT_SECONDS = 8;
 
   /** One furnace: slots[0] input, slots[1] fuel, slots[2] output. burn = seconds of fire left. */
@@ -2701,7 +2780,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
       } else if (item.kind === 'armor') {
         const tier = OM.Crafting ? OM.Crafting.ARMOR_TIERS[item.tierIdx] : null;
         drawSprite(ctx, armorSprite(item.slot, tier ? tier.color : [180, 180, 180]));
-      } else if (item.kind === 'material' || item.kind === 'igniter' || item.kind === 'seeker' || item.kind === 'food' || item.kind === 'seeds' || item.kind === 'bow') {
+      } else if (item.kind === 'material' || item.kind === 'igniter' || item.kind === 'seeker' || item.kind === 'food' || item.kind === 'seeds' || item.kind === 'bow' || item.kind === 'boat') {
         drawSprite(ctx, materialSprite(item.kind === 'igniter' ? 'igniter' : item.material));
       } else {
         drawBucket(ctx, item.kind === 'water_bucket');
@@ -2889,6 +2968,12 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
     } else if (key === 'bow') {
       for (let a = -60; a <= 60; a += 6) { const r = a * Math.PI / 180; s.p(4 + Math.cos(r) * 8.5 - 1, 8 + Math.sin(r) * 8.5, [150, 104, 56]); s.p(4 + Math.cos(r) * 7.6 - 1, 8 + Math.sin(r) * 7.6, [118, 80, 42]); }
       s.line(7, 1, 7, 15, [230, 230, 236]);
+    } else if (key === 'boat') {
+      s.poly([[1, 7], [15, 7], [13, 12], [3, 12]], [150, 102, 56]);
+      s.poly([[1, 7], [15, 7], [14.4, 8.4], [1.6, 8.4]], [196, 146, 88]);
+      s.poly([[3.5, 10.5], [12.5, 10.5], [12, 12], [4, 12]], [104, 68, 36]);
+      s.line(6, 8, 6, 11, [120, 82, 44]); s.line(10, 8, 10, 11, [120, 82, 44]);
+      s.line(4, 2, 11, 9, [176, 134, 80]); s.poly([[10, 8], [13, 9], [12, 11], [9.5, 10]], [176, 134, 80]);   // an oar
     } else if (key === 'bread') {
       s.poly([[2, 10], [4, 6], [9, 4.5], [13, 6], [14, 10], [12, 12], [4, 12]], [196, 136, 56]);
       s.line(5, 7, 6, 9, [236, 196, 110]); s.line(8, 6, 9, 8, [236, 196, 110]); s.line(11, 7, 12, 9, [236, 196, 110]);
@@ -2971,7 +3056,8 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
  * Deterministic world generator: rolling meadows, hills with ridges, river
  * valleys, lakes, beaches, forests, voxel trees with branches, bushes,
  * boulders, ore veins (coal, iron, gold, jade, diamond), hillside springs, procedural plant scattering, pumpkin and
- * melon patches, villages (houses, farms, a well), buried dungeons, sealed vaults and lava lakes.
+ * melon patches, villages (houses, farms, a well), winding caves with open mouths in the hillsides, buried dungeons,
+ * sealed vaults and lava lakes.
  * A chunk can be regenerated at any time and comes out identical; player
  * edits are re-applied on top by world.js. */
 (function () {
@@ -2986,7 +3072,9 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
   const WATER_MARK = 512; // stamp flag: an empty cell holding a water source (village wells and farm channels)
   const DUNGEON_CELL = 72, DUNGEON_CHANCE = 0.45;   // buried treasure rooms
   const TREE_CELL = 5, BUSH_CELL = 7, ROCK_CELL = 11, SPRING_CELL = 48;
-  const VILLAGE_CELL = 176, VILLAGE_CHANCE = 0.55;   // a village candidate per 176x176 blocks
+  const VILLAGE_CELL = 128, VILLAGE_CHANCE = 0.8;    // a village candidate per 128x128 blocks (kept only on flat, dry land)
+  const CAVE_CELL = 64, CAVE_REACH = 2;      // cave tunnels start in 64x64 cells and wander up to two cells away
+  const CAVE_LAVA_Y = 6;                     // tunnel floors this deep fill with lava
   const VAULT_CELL = 512;                    // one sealed vault (the way to the Void Isle) per 512x512 blocks
   const LAVA_CELL = 52, LAVA_CHANCE = 0.4;   // one candidate lava lake per 52x52 blocks, 40% of which are kept
   const isLeaves = (id) => id === B.OAK_LEAVES || id === B.BIRCH_LEAVES || id === B.SPRUCE_LEAVES;
@@ -3101,6 +3189,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
       this.vaultCache = new Map();
       this.villageCache = new Map();
       this.dungeonCache = new Map();
+      this.caveCache = new Map();
       this.hm = new Int16Array(18 * 18);
       this.riv = new Float32Array(18 * 18);
       this.fr = new Float32Array(18 * 18);
@@ -3258,7 +3347,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
             put(cx + dx, h, cz + dz, (dx + dz) % 2 === 0 ? B.COBBLE : B.GRAVEL);
           }
           for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-            if (dx || dz) { put(cx + dx, h, cz + dz, B.COBBLE); put(cx + dx, h + 1, cz + dz, B.COBBLE); }
+            if (dx || dz) { for (let y = h - 4; y <= h + 1; y++) put(cx + dx, y, cz + dz, B.COBBLE); }   // the shaft is lined all the way down
             else { for (let y = h - 3; y <= h; y++) water(cx, y, cz); put(cx, h - 4, cz, B.COBBLE); }
             if (dx && dz) { put(cx + dx, h + 2, cz + dz, B.OAK_LOG); put(cx + dx, h + 3, cz + dz, B.OAK_LOG); }
             put(cx + dx, h + 4, cz + dz, B.PLANKS);
@@ -3343,6 +3432,97 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
           if (v && Math.hypot(v.x - x, v.z - z) < range + v.r) return v;
         }
       return null;
+    }
+
+    /** The cave tunnels that start in one CAVE_CELL square: "worms" of overlapping spheres that wind through the stone,
+     *  widen into the odd chamber, and (about a third of them) open onto the surface as a sloping cave mouth.
+     *  Returns a list of { spheres: [x, y, z, r, ...], box: [x0, y0, z0, x1, y1, z1], mouth: [x, z] | null }. */
+    caveWorms(gx, gz) {
+      const key = (gx + 50000) * 100003 + gz + 50000;
+      const known = this.caveCache.get(key);
+      if (known) return known;
+      if (this.caveCache.size > 900) this.caveCache.clear();
+      const s = this.seed, rng = N.mulberry32(N.hashInt(gx, 31, gz, s + 1201));
+      const worms = [], n = rng() < 0.2 ? 0 : 1 + Math.floor(rng() * 2.4);
+      for (let w = 0; w < n; w++) {
+        let x = gx * CAVE_CELL + rng() * CAVE_CELL, z = gz * CAVE_CELL + rng() * CAVE_CELL, y;
+        let mouth = rng() < 0.38;
+        const top = this.heightAt(Math.floor(x), Math.floor(z));
+        if (mouth && (top <= SEA + 3 || Math.hypot(x, z) < 40 || this.villageNear(x, z, 30))) mouth = false;
+        y = mouth ? top + 1 : 12 + rng() * 38;
+        let yaw = rng() * Math.PI * 2, pitch = mouth ? -0.55 - rng() * 0.25 : (rng() - 0.5) * 0.5;
+        const len = 70 + Math.floor(rng() * 60), r0 = 1.35 + rng() * 1.25, phase = rng() * 6;
+        const sp = [];
+        let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
+        const add = (px, py, pz, r) => {
+          sp.push(px, py, pz, r);
+          x0 = Math.min(x0, px - r); y0 = Math.min(y0, py - r); z0 = Math.min(z0, pz - r);
+          x1 = Math.max(x1, px + r); y1 = Math.max(y1, py + r); z1 = Math.max(z1, pz + r);
+        };
+        for (let i = 0; i < len; i++) {
+          let r = r0 * (0.8 + 0.35 * Math.sin(i * 0.13 + phase));
+          if (mouth && i < 10) r = Math.max(1.5, Math.min(r, 2.1));
+          add(x, y, z, r);
+          if (i > 12 && rng() < 0.014) add(x + (rng() - 0.5) * 3, y + 1, z + (rng() - 0.5) * 3, 3.6 + rng() * 2.4);   // a chamber
+          const cp = Math.cos(pitch);
+          x += Math.cos(yaw) * cp; z += Math.sin(yaw) * cp; y += Math.sin(pitch);
+          yaw += (rng() - 0.5) * 0.4;
+          pitch = mouth && i < 12 ? pitch : pitch * 0.9 + (rng() - 0.5) * 0.22;
+          if (y < 8) pitch = Math.abs(pitch) * 0.5 + 0.05;
+          if (y > 58 && !(mouth && i < 12)) pitch = -Math.abs(pitch) - 0.05;
+        }
+        worms.push({ spheres: sp, box: [x0, y0, z0, x1, y1, z1], mouth: mouth ? [Math.floor(sp[0]), Math.floor(sp[2])] : null });
+      }
+      this.caveCache.set(key, worms);
+      return worms;
+    }
+    /** True when a cave mouth opens within r blocks of (x, z) (keeps the spawn point on solid ground). */
+    caveMouthNear(x, z, r) {
+      const R = Math.ceil((r + 4) / CAVE_CELL);
+      const gx0 = Math.floor(x / CAVE_CELL), gz0 = Math.floor(z / CAVE_CELL);
+      for (let gz = gz0 - R; gz <= gz0 + R; gz++) for (let gx = gx0 - R; gx <= gx0 + R; gx++)
+        for (const w of this.caveWorms(gx, gz)) {
+          if (!w.mouth) continue;
+          const sp = w.spheres;
+          for (let i = 0; i < Math.min(sp.length, 64); i += 4) if (Math.hypot(sp[i] - x, sp[i + 2] - z) < r + sp[i + 3]) return true;
+        }
+      return false;
+    }
+    /** Hollows the caves out of a freshly filled chunk. Never opens a cave next to sea, lake or river water (a tunnel
+     *  keeps at least two blocks of rock between itself and any water above or beside it), never touches bedrock,
+     *  and the deepest tunnel floors fill with lava. */
+    carveCaves(ch) {
+      const hm = this.hm, blocks = ch.blocks, X0 = ch.x0, Z0 = ch.z0;
+      const gx0 = Math.floor(X0 / CAVE_CELL) - CAVE_REACH, gx1 = Math.floor((X0 + 15) / CAVE_CELL) + CAVE_REACH;
+      const gz0 = Math.floor(Z0 / CAVE_CELL) - CAVE_REACH, gz1 = Math.floor((Z0 + 15) / CAVE_CELL) + CAVE_REACH;
+      const safe = (k, y) => {                                   // no water within reach of this cell
+        for (const n of [k, k + 1, k - 1, k + 18, k - 18]) if (hm[n] < SEA && y >= hm[n] - 2) return false;
+        return true;
+      };
+      for (let gz = gz0; gz <= gz1; gz++) for (let gx = gx0; gx <= gx1; gx++)
+        for (const w of this.caveWorms(gx, gz)) {
+          const b = w.box;
+          if (b[3] < X0 || b[0] > X0 + 16 || b[5] < Z0 || b[2] > Z0 + 16) continue;
+          const sp = w.spheres;
+          for (let i = 0; i < sp.length; i += 4) {
+            const cx = sp[i], cy = sp[i + 1], cz = sp[i + 2], r = sp[i + 3], r2 = r * r;
+            const roof = w.mouth && i < 72 ? 0 : 4;              // only a cave's mouth breaks the surface; the rest keeps 4 blocks of rock overhead
+            if (cx + r < X0 || cx - r > X0 + 16 || cz + r < Z0 || cz - r > Z0 + 16) continue;
+            const lx0 = Math.max(0, Math.floor(cx - r) - X0), lx1 = Math.min(15, Math.ceil(cx + r) - X0);
+            const lz0 = Math.max(0, Math.floor(cz - r) - Z0), lz1 = Math.min(15, Math.ceil(cz + r) - Z0);
+            const y0 = Math.max(2, Math.floor(cy - r * 0.8)), y1 = Math.min(CY - 2, Math.ceil(cy + r * 0.8));
+            for (let lz = lz0; lz <= lz1; lz++) for (let lx = lx0; lx <= lx1; lx++) {
+              const dx = X0 + lx + 0.5 - cx, dz = Z0 + lz + 0.5 - cz, k = (lx + 1) + (lz + 1) * 18, h = hm[k];
+              for (let y = y0; y <= Math.min(y1, h - roof); y++) {
+                const dy = (y + 0.5 - cy) * 1.25;                // slightly flattened: tunnels are wider than tall
+                if (dx * dx + dy * dy + dz * dz > r2) continue;
+                const idx = lx + lz * 16 + y * 256, cur = blocks[idx];
+                if (!cur || cur === B.BEDROCK || cur === B.LAVA || !safe(k, y)) continue;
+                blocks[idx] = y <= CAVE_LAVA_Y ? B.LAVA : 0;
+              }
+            }
+          }
+        }
     }
 
     /** A buried dungeon: a mossy cobblestone room with one or two treasure chests, somewhere under the hills. */
@@ -3607,7 +3787,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
         const lower = nbr.some((v) => v < h), cliff = nbr.some((v) => Math.abs(v - h) > 3);
         if (!lower || cliff) continue;
         const idx = lx + lz * 16 + h * 256;
-        if (ch.blocks[idx] !== B.GRASS || ch.blocks[idx + 256] !== 0) continue;
+        if (ch.blocks[idx] !== B.GRASS || ch.blocks[idx + 256] !== 0 || !ch.blocks[idx - 256]) continue;   // not over a cave
         ch.blocks[idx] = 0;
         ch.water[idx] = WATER_SOURCE;
         ch.plants.delete(idx + 256);
@@ -3649,6 +3829,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
         }
         for (let y = h + 1; y <= SEA; y++) water[base + y * 256] = WATER_SOURCE;
       }
+      this.carveCaves(ch);
       this.placeStructures(ch);
       this.placePlants(ch);
       this.placeSprings(ch);
@@ -3661,6 +3842,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
       if (h <= SEA + 2 || h > SEA + 30 || forest > 0.12 || river > 0) return -100;
       if (this.lavaNear(x, z, 16)) return -60;                 // never start beside a lava lake
       if (this.villageNear(x, z, 46)) return -45;              // nor inside a village
+      if (this.caveMouthNear(x, z, 10)) return -42;            // nor at the lip of a cave
       let maxd = 0;
       const probes = [[3, 0], [-3, 0], [0, 3], [0, -3], [2, 2], [-2, -2], [2, -2], [-2, 2]];
       for (const [dx, dz] of probes) maxd = Math.max(maxd, Math.abs(Math.floor(this.sample(x + dx, z + dz).h) - h));
@@ -3678,7 +3860,32 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
       return 3 - maxd + flowers * 2.2 - hill * 2;
     }
 
+    /** The village nearest (x, z) (default: the world's centre), within `range` blocks, or null. */
+    nearestVillage(range, x, z) {
+      x = x || 0; z = z || 0;
+      let best = null, bd = 1e18;
+      const R = Math.ceil(range / VILLAGE_CELL) + 1, gx0 = Math.floor(x / VILLAGE_CELL), gz0 = Math.floor(z / VILLAGE_CELL);
+      for (let gz = gz0 - R; gz <= gz0 + R; gz++) for (let gx = gx0 - R; gx <= gx0 + R; gx++) {
+        const v = this.village(gx, gz);
+        if (!v) continue;
+        const d = Math.hypot(v.x - x, v.z - z);
+        if (d < range && d < bd) { bd = d; best = v; }
+      }
+      return best;
+    }
+
     findSpawn() {
+      // a new world starts within sight of a village when there is one near the centre of the map
+      const v = this.nearestVillage(420);
+      if (v) {
+        let vb = null, vs = -1e9;
+        for (let rad = 40; rad <= 84; rad += 6) for (let i = 0; i < 28; i++) {
+          const a = (i / 28) * Math.PI * 2, x = Math.round(v.x + Math.cos(a) * rad), z = Math.round(v.z + Math.sin(a) * rad);
+          const sc = this.spawnScore(x, z) - rad * 0.01;
+          if (sc > vs) { vs = sc; vb = { x, z }; }
+        }
+        if (vb && vs > 0.5) return { x: vb.x + 0.5, y: this.heightAt(vb.x, vb.z) + 1, z: vb.z + 0.5, village: { x: v.x, z: v.z } };
+      }
       let best = { x: 0, z: 0 }, bestScore = -1e9;
       for (let ring = 0; ring <= 120; ring++) {
         const steps = ring === 0 ? 1 : ring * 6;
@@ -4167,7 +4374,8 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
  *   opaque  – normal blocks
  *   cutout  – alpha-tested blocks (leaves, glass)
  * Hidden faces are culled, every vertex gets smooth ambient occlusion and a
- * cheap sky-light term (darker inside holes, caves and under overhangs), and
+ * cheap sky-light term (darker inside holes, caves and under overhangs), brightened near
+ * glowing blocks (glowlamps, lava, emberstone...: a simple block light reaching LIGHT_R blocks), and
  * faces touching water are flagged "wet" so the shader can add caustics.
  * The chunk is copied with a 1-voxel border from its 8 neighbours first, so
  * the inner loop never has to branch on chunk boundaries. */
@@ -4182,6 +4390,9 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
   const pad = new Uint8Array(PA * PH);
   const padW = new Uint8Array(PA * PH);
   const padTop = new Int16Array(PA);
+  const LIGHT_R = 7;                       // how far a glowing block lights its surroundings
+  const blk = new Float32Array(PA * PH);   // block light over the padded volume (0..1)
+  let anyLight = false;
   const AO_CURVE = [0.5, 0.66, 0.83, 1.0];
 
   // ---- face tables -----------------------------------------------------------
@@ -4230,15 +4441,15 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
     alloc(old) {
       const c = this.cap;
       const pos = new Float32Array(c * 3), nor = new Int8Array(c * 3), uv = new Float32Array(c * 2);
-      const col = new Uint8Array(c * 3), wet = new Uint8Array(c), idx = new Uint32Array(c * 1.5);
+      const col = new Uint8Array(c * 3), wet = new Uint8Array(c), lamp = new Uint8Array(c), idx = new Uint32Array(c * 1.5);
       if (old) {
-        pos.set(old.pos); nor.set(old.nor); uv.set(old.uv); col.set(old.col); wet.set(old.wet); idx.set(old.idx);
+        pos.set(old.pos); nor.set(old.nor); uv.set(old.uv); col.set(old.col); wet.set(old.wet); lamp.set(old.lamp); idx.set(old.idx);
       }
-      Object.assign(this, { pos, nor, uv, col, wet, idx });
+      Object.assign(this, { pos, nor, uv, col, wet, lamp, idx });
     }
     ensure(nv) {
       if (this.v + nv <= this.cap) return;
-      const old = { pos: this.pos, nor: this.nor, uv: this.uv, col: this.col, wet: this.wet, idx: this.idx };
+      const old = { pos: this.pos, nor: this.nor, uv: this.uv, col: this.col, wet: this.wet, lamp: this.lamp, idx: this.idx };
       while (this.v + nv > this.cap) this.cap *= 2;
       this.alloc(old);
     }
@@ -4248,7 +4459,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
       const v = this.v, i = this.i;
       return {
         pos: this.pos.slice(0, v * 3), nor: this.nor.slice(0, v * 3), uv: this.uv.slice(0, v * 2),
-        col: this.col.slice(0, v * 3), wet: this.wet.slice(0, v),
+        col: this.col.slice(0, v * 3), wet: this.wet.slice(0, v), lamp: this.lamp.slice(0, v),
         idx: v < 65536 ? Uint16Array.from(this.idx.subarray(0, i)) : this.idx.slice(0, i)
       };
     }
@@ -4290,7 +4501,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
   }
 
   let minLight = 0.24;
-  function sky(q) {
+  function skyRaw(q) {
     const col = q % PA;
     const y = (q - col) / PA - 1;
     const top = padTop[col];
@@ -4298,11 +4509,56 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
     const v = 1 - (top - y + 1) * 0.13;
     return v < minLight ? minLight : v;
   }
+  /** Light at a cell: the sky, or a nearby glowing block if that is brighter. */
+  function sky(q) { const v = skyRaw(q); return anyLight && blk[q] > v ? blk[q] : v; }
+  /** How much a glowing block outshines the sky at a cell (the warm glow the shader adds, even at night). */
+  function lampAt(q) { const v = blk[q] - 0.55 * skyRaw(q); return v > 0 ? v : 0; }
 
-  const ao = [0, 0, 0, 0], li = [0, 0, 0, 0], tint = [1, 1, 1];
+  /** The glowing blocks of a chunk (cached; world.setBlock clears the cache). */
+  function glowList(c) {
+    if (c.glowList) return c.glowList;
+    const out = [], b = c.blocks, n = Math.min(CY, c.maxY + 1) * 256;
+    for (let i = 0; i < n; i++) if (GLOW[b[i]]) out.push(i);
+    c.glowList = out;
+    return out;
+  }
+  /** Spreads light from every glowing block within LIGHT_R of the padded volume (no shadows: cheap, and caves are narrow). */
+  function fillLight(world, ch) {
+    anyLight = false;
+    const x0 = ch.x0 - 1, z0 = ch.z0 - 1;   // world position of pad column (0, 0)
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const c = world.getChunk(ch.cx + dx, ch.cz + dz);
+      if (!c || !c.generated) continue;
+      const list = glowList(c);
+      for (let k = 0; k < list.length; k++) {
+        const i = list[k], sx = c.x0 + (i & 15), sz = c.z0 + ((i >> 4) & 15), sy = i >> 8;
+        const px = sx - x0, pz = sz - z0;
+        if (px < -LIGHT_R || px > PW - 1 + LIGHT_R || pz < -LIGHT_R || pz > PW - 1 + LIGHT_R) continue;
+        if (!anyLight) { blk.fill(0); anyLight = true; }
+        const ax = Math.max(0, px - LIGHT_R), bx = Math.min(PW - 1, px + LIGHT_R);
+        const az = Math.max(0, pz - LIGHT_R), bz = Math.min(PW - 1, pz + LIGHT_R);
+        const ay = Math.max(0, sy + 1 - LIGHT_R), by = Math.min(PH - 1, sy + 1 + LIGHT_R);
+        for (let y = ay; y <= by; y++) {
+          const ddy = y - (sy + 1);
+          for (let z = az; z <= bz; z++) {
+            const ddz = z - pz;
+            for (let x = ax; x <= bx; x++) {
+              const ddx = x - px, d = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
+              if (d > LIGHT_R) continue;
+              const v = 0.96 * (1 - d / (LIGHT_R + 1.5)), q = x + z * PW + y * PA;
+              if (v > blk[q]) blk[q] = v;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  const ao = [0, 0, 0, 0], li = [0, 0, 0, 0], lm = [0, 0, 0, 0], tint = [1, 1, 1];
 
   function build(world, ch, uvTable, fancyLeaves) {
     fillPad(world, ch);
+    fillLight(world, ch);
     minLight = world.minLight || 0.24;
     gOpaque.reset(); gCutout.reset();
     const gen = world.gen;
@@ -4332,12 +4588,13 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
             const s1 = pad[q1], s2 = pad[q2], s3 = pad[q3];
             const a1 = AO_OCC[s1], a2 = AO_OCC[s2], a3 = AO_OCC[s3];
             const lvl = a1 && a2 ? 0 : 3 - (a1 + a2 + a3);
-            let sum = sky(np), n = 1;
-            if (!OPAQUE[s1]) { sum += sky(q1); n++; }
-            if (!OPAQUE[s2]) { sum += sky(q2); n++; }
-            if (!OPAQUE[s3] && (!OPAQUE[s1] || !OPAQUE[s2])) { sum += sky(q3); n++; }
+            let sum = sky(np), n = 1, lsum = anyLight ? lampAt(np) : 0;
+            if (!OPAQUE[s1]) { sum += sky(q1); n++; if (anyLight) lsum += lampAt(q1); }
+            if (!OPAQUE[s2]) { sum += sky(q2); n++; if (anyLight) lsum += lampAt(q2); }
+            if (!OPAQUE[s3] && (!OPAQUE[s1] || !OPAQUE[s2])) { sum += sky(q3); n++; if (anyLight) lsum += lampAt(q3); }
             ao[k] = lvl;
             li[k] = AO_CURVE[lvl] * (sum / n) * jit;
+            lm[k] = AO_CURVE[lvl] * (lsum / n);
           }
           let r = 1, gg = 1, b = 1;
           if ((tmode === 1 && f === 2) || tmode === 2) { r = tr; gg = tg; b = tb; }
@@ -4357,6 +4614,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
             const L = glow ? 255 : li[k] * 255;
             g.col[vi * 3] = Math.min(255, L * r); g.col[vi * 3 + 1] = Math.min(255, L * gg); g.col[vi * 3 + 2] = Math.min(255, L * b);
             g.wet[vi] = wet;
+            g.lamp[vi] = glow ? 0 : Math.min(255, lm[k] * 255);   // block light: a warm glow the shader adds even at night
           }
           const I = g.idx;
           if (ao[0] + ao[2] >= ao[1] + ao[3]) {
@@ -4372,7 +4630,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
     return { opaque: gOpaque.result(), cutout: gCutout.result() };
   }
 
-  OM.Mesher = { build, FACES };
+  OM.Mesher = { build, FACES, LIGHT_R };
 })();
 
 </script>
@@ -4579,6 +4837,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
       const old = c.blocks[i];
       if (old === id || (old === B.BEDROCK && !(opts && opts.force))) return false;
       c.blocks[i] = id;
+      c.glowList = null;                                          // the mesher's list of light sources
       if (SOLID[id] && c.water[i]) this.setWaterRaw(x, y, z, 0);
       if (!opts || opts.record !== false) this.recordEdit(c, i, id);
       const cause = opts && opts.cause; // 'remote' = caused by another player: plants vanish without dropping items for us
@@ -4586,6 +4845,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
       if (!BL.SUPPORTS_PLANT[id]) this.removePlant(x, y + 1, z, cause || 'support');
       this.updateColumn(c, lx, lz, y, id);
       this.markDirtyAround(c, lx, lz);
+      if (BL.GLOW[old] || BL.GLOW[id]) this.markLitAround(c, lx, lz);   // a light reaches into the next chunks
       if (this.water) this.water.scheduleAround(x, y, z);
       return true;
     }
@@ -4598,6 +4858,15 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
         let t = y - 1;
         while (t >= 0 && !OPAQUE[c.blocks[col + (t << 8)]]) t--;
         c.height[col] = t;
+      }
+    }
+    /** A light came or went: every meshed neighbour its glow reaches is rebuilt too. */
+    markLitAround(c, lx, lz) {
+      const R = (OM.Mesher && OM.Mesher.LIGHT_R) || 7;
+      const ex0 = lx - R < 0 ? -1 : 0, ex1 = lx + R > 15 ? 1 : 0, ez0 = lz - R < 0 ? -1 : 0, ez1 = lz + R > 15 ? 1 : 0;
+      for (let dz = ez0; dz <= ez1; dz++) for (let dx = ex0; dx <= ex1; dx++) {
+        const n = this.getChunk(c.cx + dx, c.cz + dz);
+        if (n && n.meshed) this.urgent.add(n);
       }
     }
     markDirtyAround(c, lx, lz) {
@@ -4724,6 +4993,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
         g.setAttribute('uv', new THREE.BufferAttribute(data.uv, 2));
         g.setAttribute('color', new THREE.BufferAttribute(data.col, 3, true));
         if (data.wet) g.setAttribute('aWet', new THREE.BufferAttribute(data.wet, 1, true));
+        if (data.lamp) g.setAttribute('aLamp', new THREE.BufferAttribute(data.lamp, 1, true));
         if (data.wind) g.setAttribute('aWind', new THREE.BufferAttribute(data.wind, 1));
       }
       g.setIndex(new THREE.BufferAttribute(data.idx, 1));
@@ -7649,6 +7919,268 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
 
 </script>
 <script>
+/* Open Meadow — engine/boats.js
+ * Wooden boats. Craft one from five planks, right-click water (or the ground) to set it down, right-click it to climb
+ * in. While aboard, W / S row forward and back, A / D turn, and C (crouch) steps out. Boats float on any water, glide
+ * fast on it, and only crawl over dry land. Hit a boat twice to break it back into an item.
+ * Boats are kept per realm and saved with the world (single player; in a shared room each player's boats are their own). */
+(function () {
+  'use strict';
+  const OM = window.OM;
+  const SOLID = OM.Blocks.SOLID;
+  const HALF_W = 0.62, HALF_L = 0.95;           // hull footprint (the collision uses a circle of radius HALF_W)
+  const WATER_SPEED = 7.2, LAND_SPEED = 1.1, TURN = 2.3, GRAV = 22;
+  const SEAT = 0.12;                            // the rider's feet sit this far above the hull bottom
+
+  function hullGeometry() {
+    // a flat-bottomed punt: floor, two long sides and two short ends, with darker gunwales (vertex colours)
+    const boxes = [
+      [0, 0.08, 0, HALF_W * 2, 0.16, HALF_L * 2, 0.82],
+      [-HALF_W + 0.06, 0.32, 0, 0.12, 0.46, HALF_L * 2, 1],
+      [HALF_W - 0.06, 0.32, 0, 0.12, 0.46, HALF_L * 2, 1],
+      [0, 0.3, -HALF_L + 0.06, HALF_W * 2 - 0.24, 0.42, 0.12, 0.94],
+      [0, 0.3, HALF_L - 0.06, HALF_W * 2 - 0.24, 0.42, 0.12, 0.94],
+      [0, 0.22, 0.1, HALF_W * 2 - 0.24, 0.08, 0.3, 0.7]         // the bench
+    ];
+    const geos = [];
+    for (const [x, y, z, w, h, d, shade] of boxes) {
+      const g = new THREE.BoxGeometry(w, h, d);
+      g.translate(x, y, z);
+      const n = g.attributes.position.count, col = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        const top = g.attributes.position.getY(i) > y;
+        const k = shade * (top ? 1 : 0.8);
+        col[i * 3] = 0.62 * k; col[i * 3 + 1] = 0.42 * k; col[i * 3 + 2] = 0.24 * k;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      geos.push(g.toNonIndexed ? g.toNonIndexed() : g);
+    }
+    // merge by hand (no BufferGeometryUtils in the plain build)
+    let total = 0;
+    for (const g of geos) total += g.attributes.position.count;
+    const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), col = new Float32Array(total * 3);
+    let o = 0;
+    for (const g of geos) {
+      pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); col.set(g.attributes.color.array, o * 3);
+      o += g.attributes.position.count;
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return out;
+  }
+
+  class Boats {
+    constructor(world, scene) {
+      this.world = world; this.scene = scene;
+      this.list = []; this.riding = null; this.realm = 'meadow';
+      this.geo = null; this.mat = null;
+      this.onBreak = null;            // (boat) => give the item back (main.js)
+    }
+    ensureAssets() {
+      if (this.geo) return;
+      this.geo = hullGeometry();
+      this.mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    }
+    /** Puts a boat down; y is the hull bottom. */
+    spawn(x, y, z, yaw, realm) {
+      this.ensureAssets();
+      const mesh = new THREE.Mesh(this.geo, this.mat);
+      this.scene.add(mesh);
+      const b = { x, y, z, yaw: yaw || 0, vx: 0, vy: 0, vz: 0, speed: 0, realm: realm || this.realm, mesh, hits: 0, hitT: 0, rock: 0, inWater: false };
+      this.list.push(b);
+      this.syncMesh(b, 0);
+      return b;
+    }
+    remove(b) {
+      if (this.riding === b) this.riding = null;
+      this.scene.remove(b.mesh);
+      this.list.splice(this.list.indexOf(b), 1);
+    }
+    clear() { for (const b of this.list.slice()) this.remove(b); }
+    setRealm(r) { this.realm = r; if (this.riding && this.riding.realm !== r) this.riding = null; for (const b of this.list) b.mesh.visible = b.realm === r; }
+
+    /** Nearest boat along a ray (skipping the one you sit in): { boat, t } or null. */
+    raycast(o, d, reach) {
+      let best = null;
+      for (const b of this.list) {
+        if (b.realm !== this.realm || b === this.riding) continue;
+        const r = HALF_L, min = [b.x - r, b.y, b.z - r], max = [b.x + r, b.y + 0.62, b.z + r];
+        const org = [o.x, o.y, o.z], dir = [d.x, d.y, d.z];
+        let t0 = 0, t1 = reach, ok = true;
+        for (let a = 0; a < 3 && ok; a++) {
+          if (Math.abs(dir[a]) < 1e-9) { if (org[a] < min[a] || org[a] > max[a]) ok = false; }
+          else {
+            let ta = (min[a] - org[a]) / dir[a], tb = (max[a] - org[a]) / dir[a];
+            if (ta > tb) { const s = ta; ta = tb; tb = s; }
+            if (ta > t0) t0 = ta;
+            if (tb < t1) t1 = tb;
+            if (t0 > t1) ok = false;
+          }
+        }
+        if (ok && (!best || t0 < best.t)) best = { boat: b, t: t0 };
+      }
+      return best;
+    }
+    /** A hit from the player: two hits within a second (one in creative) break the boat. Returns true if it broke. */
+    hit(b, creative) {
+      b.hits = b.hitT > 0 ? b.hits + 1 : 1;
+      b.hitT = 1;
+      b.rock = 1;
+      if (creative || b.hits >= 2) {
+        if (this.onBreak) this.onBreak(b);
+        this.remove(b);
+        return true;
+      }
+      return false;
+    }
+
+    /** The water surface under/around the hull, or -1. */
+    waterLevel(b) {
+      const W = this.world.water;
+      if (!W) return -1;
+      const ix = Math.floor(b.x), iz = Math.floor(b.z), iy = Math.floor(b.y + 0.3);
+      for (let y = iy + 1; y >= iy - 1; y--) {
+        const s = W.surfaceAt(ix, y, iz);
+        if (s >= 0) return s;
+      }
+      return -1;
+    }
+    blocked(x, y, z) {
+      // a circle of radius HALF_W at hull height (y + 0.15 .. y + 0.55) against solid blocks
+      const W = this.world;
+      for (const yy of [Math.floor(y + 0.15), Math.floor(y + 0.55)])
+        for (const [dx, dz] of [[0, 0], [HALF_W, 0], [-HALF_W, 0], [0, HALF_W], [0, -HALF_W], [0.44, 0.44], [-0.44, 0.44], [0.44, -0.44], [-0.44, -0.44]]) {
+          const id = W.getBlock(Math.floor(x + dx), yy, Math.floor(z + dz));
+          if (id > 0 && SOLID[id]) return true;
+        }
+      return false;
+    }
+    onGround(b) {
+      const W = this.world;
+      for (const [dx, dz] of [[0, 0], [0.4, 0.4], [-0.4, 0.4], [0.4, -0.4], [-0.4, -0.4]]) {
+        const id = W.getBlock(Math.floor(b.x + dx), Math.floor(b.y - 0.02), Math.floor(b.z + dz));
+        if (id > 0 && SOLID[id]) return true;
+      }
+      return false;
+    }
+
+    /** inp: the rider's move input (forward/back/left/right) or null. Returns the yaw change this step (the rider turns with the boat). */
+    stepBoat(b, dt, inp) {
+      const lvl = this.waterLevel(b);
+      b.inWater = lvl >= 0 && lvl > b.y - 0.05;
+      let dyaw = 0;
+      if (inp) {
+        const turn = (inp.left ? 1 : 0) - (inp.right ? 1 : 0);
+        dyaw = turn * TURN * dt * (b.inWater ? 1 : 0.6);
+        b.yaw += dyaw;
+        const thrust = (inp.forward ? 1 : 0) - (inp.back ? 0.5 : 0);
+        const top = b.inWater ? WATER_SPEED : LAND_SPEED;
+        b.speed += (thrust * top - b.speed) * Math.min(1, dt * (thrust ? 1.6 : 0.8));
+      } else b.speed *= Math.max(0, 1 - dt * (b.inWater ? 0.9 : 6));
+      if (!b.inWater && Math.abs(b.speed) > LAND_SPEED) b.speed *= Math.max(0, 1 - dt * 5);
+      // the hull points along -Z of its local frame, like the camera
+      const fx = -Math.sin(b.yaw), fz = -Math.cos(b.yaw);
+      b.vx = fx * b.speed; b.vz = fz * b.speed;
+      // float, or fall
+      if (b.inWater) {
+        const target = lvl - 0.08;      // the floor rides just above the water line, so no water shows inside the hull
+        b.vy += (target - b.y) * 30 * dt - b.vy * 6 * dt;
+      } else b.vy -= GRAV * dt;
+      // move one axis at a time
+      const nx = b.x + b.vx * dt;
+      if (!this.blocked(nx, b.y, b.z)) b.x = nx;
+      else if (!this.blocked(nx, b.y + 1, b.z) && !b.inWater && this.onGround(b) && Math.abs(b.speed) > 0.2) { b.x = nx; b.y += 1; }   // hop a one-block step on land
+      else { b.vx = 0; b.speed *= 0.4; }
+      const nz = b.z + b.vz * dt;
+      if (!this.blocked(b.x, b.y, nz)) b.z = nz;
+      else if (!this.blocked(b.x, b.y + 1, nz) && !b.inWater && this.onGround(b) && Math.abs(b.speed) > 0.2) { b.z = nz; b.y += 1; }
+      else { b.vz = 0; b.speed *= 0.4; }
+      const ny = b.y + b.vy * dt;
+      if (b.vy < 0 && this.blockedBelow(b, ny)) { b.y = Math.floor(ny) + 1; b.vy = 0; }
+      else if (b.vy > 0 && this.blocked(b.x, ny + 0.5, b.z)) b.vy = 0;
+      else b.y = ny;
+      if (b.y < -40) b.y = -40;
+      b.hitT -= dt;
+      b.rock = Math.max(0, b.rock - dt * 2.5);
+      return dyaw;
+    }
+    blockedBelow(b, ny) {
+      const W = this.world, y = Math.floor(ny);
+      for (const [dx, dz] of [[0, 0], [0.4, 0.4], [-0.4, 0.4], [0.4, -0.4], [-0.4, -0.4]]) {
+        const id = W.getBlock(Math.floor(b.x + dx), y, Math.floor(b.z + dz));
+        if (id > 0 && SOLID[id]) return true;
+      }
+      return false;
+    }
+    syncMesh(b, t) {
+      const bob = b.inWater ? Math.sin(t * 2.1 + b.x * 0.3) * 0.03 : 0;
+      b.mesh.position.set(b.x, b.y + bob, b.z);
+      b.mesh.rotation.set(Math.sin(t * 1.7 + b.z) * (b.inWater ? 0.02 : 0) + b.rock * 0.18 * Math.sin(t * 30), b.yaw, 0, 'YXZ');
+    }
+
+    /** Runs the boats. When the player rides one, the player is carried in its seat and `inp` steers it. */
+    update(dt, t, player, inp) {
+      for (const b of this.list) {
+        if (b.realm !== this.realm) continue;
+        if (!this.world.isAreaReady || this.world.isAreaReady(b.x, b.z)) {
+          const rider = b === this.riding;
+          const dyaw = this.stepBoat(b, dt, rider ? inp : null);
+          if (rider && player) {
+            player.prev.copy(player.pos);
+            player.pos.set(b.x, b.y + SEAT, b.z);
+            player.vel.set(b.vx, 0, b.vz);
+            player.yaw += dyaw;
+            player.onGround = false; player.fallStart = null;
+          }
+        }
+        this.syncMesh(b, t);
+      }
+    }
+    mount(b, player) {
+      this.riding = b;
+      b.speed = 0;
+      player.flying = false; player.sneaking = false; player.height = 1.8; player.eye = 1.12;   // sitting down
+      player.inWater = false; player.headUnder = false; player.submerged = 0; player.air = player.maxAir; player.drownTimer = 0;
+      player.prev.set(b.x, b.y + SEAT, b.z); player.pos.copy(player.prev); player.vel.set(0, 0, 0);
+      player.yaw = b.yaw;
+    }
+    /** Steps out beside the boat, onto dry land if there is some, else on top of it. */
+    dismount(player) {
+      const b = this.riding;
+      if (!b) return;
+      this.riding = null;
+      player.eye = 1.62; player.height = 1.8;
+      const W = this.world, solid = (x, y, z) => { const id = W.getBlock(Math.floor(x), Math.floor(y), Math.floor(z)); return id > 0 && SOLID[id]; };
+      const sides = [[1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]].map(([dx, dz]) => {
+        const c = Math.cos(b.yaw), s = Math.sin(b.yaw);
+        return [b.x + dx * c + dz * s, b.z - dx * s + dz * c];
+      });
+      for (const [x, z] of sides) for (const dy of [0, 1, -1]) {
+        const y = Math.floor(b.y + 0.3) + dy;
+        if (solid(x, y - 1, z) && !solid(x, y, z) && !solid(x, y + 1, z)) { player.spawnAt(x, y + 0.01, z); return; }
+      }
+      player.spawnAt(b.x, b.y + 0.7, b.z);
+    }
+
+    serialize() { return this.list.map((b) => [b.realm, +b.x.toFixed(2), +b.y.toFixed(2), +b.z.toFixed(2), +b.yaw.toFixed(3)]); }
+    deserialize(list) {
+      this.clear();
+      if (!Array.isArray(list)) return;
+      for (const e of list.slice(0, 200)) if (Array.isArray(e) && typeof e[0] === 'string' && [1, 2, 3, 4].every((i) => isFinite(e[i]))) {
+        const b = this.spawn(e[1], e[2], e[3], e[4], e[0]);
+        b.mesh.visible = b.realm === this.realm;
+      }
+    }
+  }
+
+  OM.Boats = Boats;
+  OM.Boats.SEAT = SEAT;
+})();
+
+</script>
+<script>
 /* Open Meadow — engine/interaction.js
  * Everything the player does to the world with the mouse:
  *   - targeting (voxel ray cast, plants included) with an outline box
@@ -7675,6 +8207,9 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
       this.onEat = null;   // (itemDef) => void
       this.bowCharge = 0; this.eatCd = 0;
       this.mobs = null;    // OM.Mobs: a creature under the crosshair is attacked instead of mined
+      this.boats = null;   // OM.Boats: right-click a boat to climb in, hit it twice to break it
+      this.onBoat = null;  // (boat) => void — climb into this boat
+      this.onPlaceBoat = null;   // (x, y, z, yaw) => void — put a boat down (y = hull bottom)
       this.dir = new THREE.Vector3();
       this.target = null;
       this.mining = false; this.progress = 0; this.mx = 0; this.my = 0; this.mz = 0;
@@ -7753,7 +8288,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
       const stack = this.inventory.selectedItem();
       const item = stack ? OM.Items.get(stack.id) : null;
       const hit = active ? W.raycast(cam.position.x, cam.position.y, cam.position.z, this.dir.x, this.dir.y, this.dir.z, REACH,
-        { plants: true, water: !!(item && item.kind === 'bucket') }) : null;
+        { plants: true, water: !!(item && (item.kind === 'bucket' || item.kind === 'boat')) }) : null;
       this.target = hit;
 
       // a creature nearer than any block is hit instead of mined
@@ -7761,6 +8296,25 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
       if (active && this.mobs) {
         const m = this.mobs.raycast(cam.position, this.dir, 4.2);
         if (m && (!hit || m.t < hit.t)) mobHit = m;
+      }
+      // a boat nearer than both: right-click climbs in, a hit knocks it (two hits break it)
+      if (active && this.boats) {
+        const bh = this.boats.raycast(cam.position, this.dir, 4.2);
+        if (bh && (!hit || bh.t < hit.t) && (!mobHit || bh.t < mobHit.t)) {
+          if (this.mobs) this.mobs.setTarget(null);
+          this.outline.visible = false;
+          this.resetMining();
+          this.cooldown -= dt;
+          if (input.mouseLeft && this.cooldown <= 0) {
+            this.cooldown = 0.35;
+            this.swing(false);
+            if (this.audio) this.audio.play('hit', 'wood');
+            if (this.boats.hit(bh.boat, this.player.creative) && this.audio) this.audio.play('break', 'wood');
+          } else if (input.rightPressed && this.onBoat) this.onBoat(bh.boat);
+          this.updateParticles(dt);
+          this.updateHeld(dt);
+          return;
+        }
       }
       if (this.mobs) this.mobs.setTarget(mobHit ? mobHit.mob : null);
 
@@ -7923,6 +8477,20 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
         if (b === B.DOOR || b === B.DOOR_OPEN) { this.toggleDoor(hit.x, hit.y, hit.z, b); return; }
       }
       if (!item) return;
+      if (item.kind === 'boat') {
+        if (!hit || !this.onPlaceBoat) return;
+        let x, y, z;
+        if (hit.kind === 'water') {
+          const top = W.water ? W.water.surfaceAt(hit.x, hit.y, hit.z) : -1;
+          x = hit.x + 0.5; z = hit.z + 0.5; y = (top >= 0 ? top : hit.y + 1) - 0.08;
+        } else if (hit.kind === 'block' && hit.ny === 1 && OM.Blocks.SOLID[hit.block]) { x = hit.x + 0.5; y = hit.y + 1; z = hit.z + 0.5; }
+        else return;
+        this.onPlaceBoat(x, y, z, this.player.yaw);
+        this.use(1);
+        this.swing(false);
+        if (this.audio) this.audio.play('place', 'wood');
+        return;
+      }
       if (item.kind === 'seeker') { this.useSeeker(hit); return; }
       if (item.kind === 'bow') return;                    // drawn in update()
       if (item.kind === 'armor') { if (this.inventory.equipSelected()) { this.toast('You put on the ' + item.name, 1200); if (this.audio) this.audio.play('place', 'stone'); } return; }
@@ -8898,11 +9466,11 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
     while (log.children.length > MAX_LINES) log.removeChild(log.firstChild);
     log.scrollTop = log.scrollHeight;
   }
-  function chatOpen() {
+  function chatOpen(prefill) {
     $('chat').classList.add('open');
     $('chat-form').classList.remove('hidden');
     const i = $('chat-input');
-    i.value = '';
+    i.value = prefill || '';
     i.focus();
     $('chat-log').scrollTop = $('chat-log').scrollHeight;
   }
@@ -8931,10 +9499,13 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
       $('mp-server').addEventListener('input', () => { clearTimeout(probeTimer); probeTimer = setTimeout(probe, 700); });
       $('mp-server').addEventListener('change', probe);
       for (const id of ['mp-dl-html', 'mp-dl-zip']) $(id).addEventListener('click', (e) => { if ($(id).classList.contains('disabled')) e.preventDefault(); });
-      $('chat-form').addEventListener('submit', (e) => e.preventDefault());
+      const send = () => { const t = $('chat-input').value.trim(); if (t) api.onChatSend(t); api.onChatClose(false); };
+      // Enter, the Send button, or a phone keyboard's "send" key (which may only submit the form)
+      $('chat-form').addEventListener('submit', (e) => { e.preventDefault(); send(); });
+      $('chat-cancel').addEventListener('click', (e) => { e.preventDefault(); api.onChatClose(true); });
       $('chat-input').addEventListener('keydown', (e) => {
-        if (e.code === 'Enter') { e.preventDefault(); const t = $('chat-input').value.trim(); if (t) api.onChatSend(t); api.onChatClose(false); }
-        else if (e.code === 'Escape') { e.preventDefault(); api.onChatClose(true); }
+        if (e.code === 'Enter' || e.key === 'Enter') { e.preventDefault(); send(); }
+        else if (e.code === 'Escape' || e.key === 'Escape') { e.preventDefault(); api.onChatClose(true); }
         e.stopPropagation();
       });
     },
@@ -8985,6 +9556,210 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
     },
     showPlayers(on) { $('players-list').classList.toggle('hidden', !on); }
   };
+})();
+
+</script>
+<script>
+/* Open Meadow — engine/touch.js
+ * Touch-screen detection and on-screen controls for phones and tablets.
+ *
+ * Detection ("auto", the default): the controls switch on when the device's main pointer is a finger
+ * (pointer: coarse), and also the moment anything touches the screen — so a touch laptop or a tablet with a
+ * keyboard gets them when you use the screen, and loses them again as soon as you use a real mouse.
+ * The setting can also force them on or off.
+ *
+ * Controls while playing:
+ *   left thumb   – a movement stick (push it to the rim to sprint; it rows and steers a boat)
+ *   right side   – drag anywhere to look around; tap to use / place; touch and hold to mine or attack
+ *   buttons      – Jump (double-tap to fly in creative), Crouch (also steps out of a boat), Mine, Use,
+ *                  and along the top: Pause, Chat, Bag. Tap a hotbar slot to select it.
+ * Purely DOM; main.js passes in the hooks (api) and reads G.input exactly as it does for the keyboard. */
+(function () {
+  'use strict';
+  const OM = window.OM;
+  const HOLD_MS = 300, TAP_MOVE = 12, STICK_R = 52, LOOK_GAIN = 2.1;
+
+  const mq = (q) => { try { return window.matchMedia && window.matchMedia(q).matches; } catch (e) { return false; } };
+  /** True on a device whose main pointer is a finger. */
+  function looksTouch() {
+    if (mq('(pointer: coarse)')) return true;
+    const pts = navigator.maxTouchPoints || 0;
+    return pts > 0 && !mq('(any-pointer: fine)');
+  }
+
+  const Touch = {
+    active: false, pref: 'auto', api: null, root: null,
+    ptrs: new Map(),       // pointerId -> { role, ... }
+    stick: { x: 0, y: 0 },
+
+    /** api: { input, look(dx, dy), select(i), tap(), jumpTap(), pause(), inventory(), chat(), playing(), onChange(on) } */
+    setup(api) {
+      this.api = api;
+      this.build();
+      // the live detector: a finger on the screen turns the controls on, a real mouse turns them off (auto mode only)
+      const seen = (kind) => {
+        if (this.pref !== 'auto') return;
+        if (kind === 'touch' && !this.active) this.set(true);
+        else if (kind === 'mouse' && this.active) this.set(false);
+      };
+      window.addEventListener('pointerdown', (e) => seen(e.pointerType), true);
+      window.addEventListener('touchstart', () => seen('touch'), { capture: true, passive: true });
+      // a mouse that moves a fair way (not the single synthetic move some browsers send after a tap) also counts
+      let mx = null, my = null, travel = 0;
+      window.addEventListener('pointermove', (e) => {
+        if (e.pointerType !== 'mouse' || !this.active || this.pref !== 'auto') return;
+        if (mx !== null) travel += Math.abs(e.clientX - mx) + Math.abs(e.clientY - my);
+        mx = e.clientX; my = e.clientY;
+        if (travel > 60) { travel = 0; mx = null; seen('mouse'); }
+      }, true);
+      this.setPref(this.pref, true);
+    },
+    setPref(p, force) {
+      this.pref = p === 'on' || p === 'off' ? p : 'auto';
+      const want = this.pref === 'on' ? true : this.pref === 'off' ? false : (this.active || looksTouch());
+      if (force || want !== this.active) this.set(want);
+    },
+    set(on) {
+      this.active = !!on;
+      document.body.classList.toggle('touch', this.active);
+      if (!this.active) this.reset();
+      if (this.api && this.api.onChange) this.api.onChange(this.active);
+    },
+
+    build() {
+      const root = document.createElement('div');
+      root.id = 'touch-ui';
+      root.innerHTML =
+        '<div id="tc-look"></div>' +
+        '<div id="tc-stick-zone"><div id="tc-stick"><i id="tc-knob"></i></div></div>' +
+        '<div class="tc-top">' +
+          '<button type="button" class="tc-btn small" data-a="pause" aria-label="Pause">❚❚</button>' +
+          '<button type="button" class="tc-btn small" data-a="chat" aria-label="Chat">Chat</button>' +
+          '<button type="button" class="tc-btn small" data-a="inv" aria-label="Inventory">Bag</button>' +
+        '</div>' +
+        '<div class="tc-pad">' +
+          '<button type="button" class="tc-btn" data-a="attack" aria-label="Mine or attack (hold)">Mine</button>' +
+          '<button type="button" class="tc-btn" data-a="use" aria-label="Use or place">Use</button>' +
+          '<button type="button" class="tc-btn" data-a="sneak" aria-label="Crouch (hold)">▼<small>Crouch</small></button>' +
+          '<button type="button" class="tc-btn big" data-a="jump" aria-label="Jump">▲<small>Jump</small></button>' +
+        '</div>' +
+        '<div id="tc-turn">Turn your device sideways for the best view</div>';
+      document.body.appendChild(root);
+      this.root = root;
+      const opts = { passive: false };
+      root.addEventListener('pointerdown', (e) => this.down(e), opts);
+      window.addEventListener('pointermove', (e) => this.move(e), opts);
+      window.addEventListener('pointerup', (e) => this.up(e), opts);
+      window.addEventListener('pointercancel', (e) => this.up(e), opts);
+      root.addEventListener('contextmenu', (e) => e.preventDefault());
+      // stop the browser from scrolling, zooming or sending fake mouse clicks while a finger is on the controls
+      for (const t of ['touchstart', 'touchmove', 'touchend']) root.addEventListener(t, (e) => { if (e.cancelable) e.preventDefault(); }, opts);
+      // tap a hotbar slot to select it
+      const bar = document.getElementById('hotbar');
+      if (bar) bar.addEventListener('pointerdown', (e) => {
+        if (!this.active || !this.api.playing()) return;
+        const slot = e.target.closest('.slot');
+        if (!slot) return;
+        e.preventDefault();
+        const i = Array.prototype.indexOf.call(bar.children, slot);
+        if (i >= 0) this.api.select(i);
+      });
+    },
+
+    // ---------------------------------------------------------------- pointers
+    down(e) {
+      if (!this.active || !this.api.playing()) return;
+      e.preventDefault();
+      const t = e.target, inp = this.api.input;
+      const btn = t.closest && t.closest('.tc-btn');
+      try { this.root.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
+      if (btn) {
+        const a = btn.dataset.a;
+        btn.classList.add('on');
+        this.ptrs.set(e.pointerId, { role: 'btn', a, el: btn });
+        if (a === 'jump') { inp.keys.add('Space'); this.api.jumpTap(); }
+        else if (a === 'sneak') inp.keys.add('KeyC');
+        else if (a === 'attack') { inp.mouseLeft = true; inp.leftPressed = true; }
+        else if (a === 'use') { inp.mouseRight = true; inp.rightPressed = true; }
+        else if (a === 'pause') this.api.pause();
+        else if (a === 'inv') this.api.inventory();
+        else if (a === 'chat') this.api.chat();
+        return;
+      }
+      if (t.closest && t.closest('#tc-stick-zone')) {
+        const r = document.getElementById('tc-stick').getBoundingClientRect();
+        this.ptrs.set(e.pointerId, { role: 'stick', cx: r.left + r.width / 2, cy: r.top + r.height / 2 });
+        this.moveStick(e.clientX, e.clientY, this.ptrs.get(e.pointerId));
+        return;
+      }
+      // anywhere else: look (drag), use (tap) or mine (hold)
+      const p = { role: 'look', x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t0: performance.now(), dragged: false, holding: false };
+      p.timer = setTimeout(() => {
+        if (!p.dragged && this.ptrs.get(e.pointerId) === p) { p.holding = true; inp.mouseLeft = true; inp.leftPressed = true; }
+      }, HOLD_MS);
+      this.ptrs.set(e.pointerId, p);
+    },
+    move(e) {
+      const p = this.ptrs.get(e.pointerId);
+      if (!p) return;
+      e.preventDefault();
+      if (p.role === 'stick') this.moveStick(e.clientX, e.clientY, p);
+      else if (p.role === 'look') {
+        const dx = e.clientX - p.x, dy = e.clientY - p.y;
+        p.x = e.clientX; p.y = e.clientY;
+        if (Math.abs(e.clientX - p.sx) + Math.abs(e.clientY - p.sy) > TAP_MOVE) p.dragged = true;
+        if (dx || dy) this.api.look(dx * LOOK_GAIN, dy * LOOK_GAIN);
+      }
+    },
+    up(e) {
+      const p = this.ptrs.get(e.pointerId);
+      if (!p) return;
+      this.ptrs.delete(e.pointerId);
+      const inp = this.api.input;
+      if (p.role === 'btn') {
+        p.el.classList.remove('on');
+        if (p.a === 'jump') inp.keys.delete('Space');
+        else if (p.a === 'sneak') inp.keys.delete('KeyC');
+        else if (p.a === 'attack') inp.mouseLeft = false;
+        else if (p.a === 'use') inp.mouseRight = false;
+      } else if (p.role === 'stick') this.releaseStick();
+      else if (p.role === 'look') {
+        clearTimeout(p.timer);
+        if (p.holding) inp.mouseLeft = false;
+        else if (!p.dragged && performance.now() - p.t0 < HOLD_MS && e.type !== 'pointercancel') this.api.tap();
+      }
+    },
+
+    moveStick(x, y, p) {
+      let dx = x - p.cx, dy = y - p.cy;
+      const d = Math.hypot(dx, dy), k = d > STICK_R ? STICK_R / d : 1;
+      dx *= k; dy *= k;
+      const knob = document.getElementById('tc-knob');
+      if (knob) knob.style.transform = 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px)';
+      const nx = dx / STICK_R, ny = dy / STICK_R, keys = this.api.input.keys;
+      const set = (code, on) => { if (on) keys.add(code); else keys.delete(code); };
+      set('KeyW', ny < -0.35); set('KeyS', ny > 0.35); set('KeyA', nx < -0.35); set('KeyD', nx > 0.35);
+      this.api.input.sprintLatch = ny < -0.35 && Math.hypot(nx, ny) > 0.94;      // push to the rim to sprint
+      this.stick.x = nx; this.stick.y = ny;
+    },
+    releaseStick() {
+      const keys = this.api.input.keys;
+      for (const c of ['KeyW', 'KeyA', 'KeyS', 'KeyD']) keys.delete(c);
+      this.api.input.sprintLatch = false;
+      this.stick.x = this.stick.y = 0;
+      const knob = document.getElementById('tc-knob');
+      if (knob) knob.style.transform = '';
+    },
+    /** Lets go of everything (on pause, menus, losing focus). */
+    reset() {
+      for (const p of this.ptrs.values()) { if (p.timer) clearTimeout(p.timer); if (p.el) p.el.classList.remove('on'); }
+      this.ptrs.clear();
+      if (this.api) this.releaseStick();
+    }
+  };
+
+  OM.Touch = Touch;
+  OM.Touch.looksTouch = looksTouch;
 })();
 
 </script>
@@ -9772,7 +10547,8 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
   const MP_SAVE = 'openmeadow.mpsave.v1:'; // multiplayer keeps only the inventory locally; the world itself lives on the server
   const DEFAULTS = {
     renderDistance: 6, shadows: 'high', vegetation: 'high', sensitivity: 1, fov: 75,
-    invertY: false, autoJump: true, viewBob: true, dayCycle: true, volume: 0.6, resolution: 1, fancyLeaves: true
+    invertY: false, autoJump: true, viewBob: true, dayCycle: true, volume: 0.6, resolution: 1, fancyLeaves: true,
+    touch: 'auto'   // on-screen touch controls: 'auto' (detect a touch screen), 'on' or 'off'
   };
   const NO_INPUT = { forward: false, back: false, left: false, right: false, jump: false, sneak: false, sprint: false };
   const GAME_KEYS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'KeyW', 'KeyA', 'KeyS', 'KeyD',
@@ -9861,7 +10637,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
       fatal('Three.js could not be loaded', 'The 3D library is fetched from a CDN (jsDelivr / unpkg). Check your internet connection and reload the page.');
       return;
     }
-    const missing = ['Noise', 'Blocks', 'Textures', 'TerrainGen', 'Mesher', 'World', 'Water', 'Sky', 'Nature', 'Wildlife', 'Player', 'Interaction', 'AudioFX', 'Net', 'RemotePlayers', 'MpUI', 'Inventory', 'Crafting', 'Furnaces', 'Mobs', 'Realms', 'Chests', 'Crops', 'Trades']
+    const missing = ['Noise', 'Blocks', 'Textures', 'TerrainGen', 'Mesher', 'World', 'Water', 'Sky', 'Nature', 'Wildlife', 'Player', 'Interaction', 'AudioFX', 'Net', 'RemotePlayers', 'MpUI', 'Inventory', 'Crafting', 'Furnaces', 'Mobs', 'Realms', 'Chests', 'Crops', 'Trades', 'Boats', 'Touch']
       .filter((k) => !OM[k]);
     if (missing.length) {
       fatal('Some game files did not load', `Missing modules: ${missing.join(', ')}. If the game was just updated, your browser may be mixing the new page with older cached files — refresh with Ctrl+Shift+R (Cmd+Shift+R on a Mac). Otherwise make sure the engine/ folder sits next to index.html.`);
@@ -9900,7 +10676,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
         shader.uniforms.uTime = common.uTime;
         shader.uniforms.uCaustics = common.uCaustics;
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nattribute float aWet;\nuniform float uTime;\nvarying float vWet;\nvarying float vGlow;\nvarying vec3 vOmWorld;')
+          .replace('#include <common>', '#include <common>\nattribute float aWet;\nattribute float aLamp;\nuniform float uTime;\nvarying float vWet;\nvarying float vGlow;\nvarying float vLamp;\nvarying vec3 vOmWorld;')
           .replace('#include <begin_vertex>', `#include <begin_vertex>
             vec4 omWp = modelMatrix * vec4(transformed, 1.0);
             float omSway = step(0.4, aWet) * (1.0 - step(0.75, aWet));
@@ -9908,14 +10684,16 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
             transformed.z += cos(uTime * 1.3 + omWp.z * 0.5 + omWp.y * 0.3) * 0.03 * omSway;
             vWet = step(0.75, aWet);
             vGlow = step(0.15, aWet) * (1.0 - step(0.4, aWet));
+            vLamp = aLamp;
             vOmWorld = omWp.xyz;`);
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uCaustics;\nvarying float vWet;\nvarying float vGlow;\nvarying vec3 vOmWorld;')
+          .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uCaustics;\nvarying float vWet;\nvarying float vGlow;\nvarying float vLamp;\nvarying vec3 vOmWorld;')
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
             if (vGlow > 0.5) {
               float shimmer = 0.9 + 0.1 * sin(vOmWorld.x * 3.1 + uTime * 1.3) * sin(vOmWorld.z * 2.7 - uTime * 0.9) + 0.05 * sin(uTime * 2.1 + vOmWorld.y * 5.0);
               totalEmissiveRadiance += diffuseColor.rgb * shimmer * 0.95;
-            }`)
+            }
+            totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.82, 0.58) * (vLamp * vLamp * 0.75);   // glowlamps, lava and the like light up caves and nights`)
           .replace('#include <fog_fragment>', `if (vWet > 0.5) {
               vec2 cp = vOmWorld.xz * 0.9 + vOmWorld.y * 0.3;
               float c1 = sin(cp.x * 2.1 + uTime * 1.3) * sin(cp.y * 2.3 - uTime * 1.1);
@@ -9925,7 +10703,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
             }
             #include <fog_fragment>`);
       };
-      m.customProgramCacheKey = () => (cutout ? 'om-terrain-cutout-v2' : 'om-terrain-v2');
+      m.customProgramCacheKey = () => (cutout ? 'om-terrain-cutout-v3' : 'om-terrain-v3');
       return m;
     };
     return { opaque: make(false), cutout: make(true), water: null, common };
@@ -10031,6 +10809,14 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
     G.mobs = new OM.Mobs(G.world, G.scene, { player: G.player, audio: G.audio, toast, give: (id, n) => G.interaction.give(id, n) });
     G.mobs.onBossDeath = () => { G.endState.bossDead = true; G.endState.bossHealth = null; G.endingTimer = 2.8; OM.Realms.openExit(G.world, null); };
     G.interaction.mobs = G.mobs;
+    G.boats = new OM.Boats(G.world, G.scene);
+    G.boats.onBreak = () => { if (!G.player.creative) G.interaction.give(OM.I.BOAT, 1); };
+    G.interaction.boats = G.boats;
+    G.interaction.onPlaceBoat = (x, y, z, yaw) => G.boats.spawn(x, y, z, yaw);
+    G.interaction.onBoat = (b) => {
+      G.boats.mount(b, G.player);
+      toast(G.touch ? 'In the boat — the stick rows and steers, ⇩ steps out' : 'In the boat — W / S row, A / D steer, C steps out', 2600);
+    };
     hookPlayer();
 
     OM.Furnaces.clear(); OM.Chests.clear(); OM.Chests.realm = 'meadow';
@@ -10038,7 +10824,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
       setupMultiplayer(welcome, net);
       const ms = loadMpSave();
       if (!(ms && ms.seed === seed && G.inventory.deserialize(ms.inventory))) G.inventory.starterKit();
-      else { OM.Furnaces.deserialize(ms.furnaces); OM.Chests.deserialize(ms.chests); }   // furnaces and chests are private to each player in a room (the server only knows blocks)
+      else { OM.Furnaces.deserialize(ms.furnaces); OM.Chests.deserialize(ms.chests); G.boats.deserialize(ms.boats); }   // furnaces and chests are private to each player in a room (the server only knows blocks)
     } else if (save) {
       try { G.world.deserialize(save.world || {}); } catch (e) { console.warn('[OpenMeadow] world edits could not be restored', e); }
       if (!G.inventory.deserialize(save.inventory)) G.inventory.starterKit();
@@ -10047,6 +10833,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
       if (save.end) G.endState = { bossDead: !!save.end.bossDead, bossHealth: save.end.bossHealth || null };
       OM.Furnaces.deserialize(save.furnaces);
       OM.Chests.deserialize(save.chests);
+      G.boats.deserialize(save.boats);
       G.bedSpawn = save.bedSpawn || null;
     } else G.inventory.starterKit();
 
@@ -10062,6 +10849,8 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
 
     setupInput();
     setupUI();
+    setupTouch();
+    OM.MpUI.setEnabled(true);   // the chat box works alone too (/commands); in a room it also talks to everyone
     applySettings(true);
     window.addEventListener('resize', onResize);
     onResize();
@@ -10112,6 +10901,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
     } else P.spawnAt(pos.x, safeY(pos.x, pos.y, pos.z), pos.z);
   }
   function respawn() {
+    if (G.boats.riding) G.boats.dismount(G.player);
     G.player.resetVitals();
     G.interaction.resetMining();
     G.mobs.clear();
@@ -10144,7 +10934,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
     document.body.classList.toggle('in-game', s === 'playing');
     if (s !== 'playing') { clearInput(); setLockHint(false); }
     if (s !== 'inventory' && G.inventory && G.inventory.isOpen) G.inventory.close();
-    if (s !== 'chat' && G.mp) OM.MpUI.chatClose();
+    if (s !== 'chat') OM.MpUI.chatClose();
     if (G.interaction && s !== 'playing') G.interaction.resetMining();
     if (s === 'menu') {
       $('btn-start').textContent = G.started || G.save ? 'Continue' : 'Start Game';
@@ -10157,6 +10947,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
   function clearInput() {
     const i = G.input;
     i.keys.clear(); i.mouseLeft = i.mouseRight = false; i.leftPressed = i.rightPressed = i.middlePressed = false; i.sprintLatch = false;
+    if (OM.Touch) OM.Touch.reset();
   }
 
   // --------------------------------------------------------- pointer lock
@@ -10166,7 +10957,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
   function fallbackMode() { return !lockSupported() || G.lockFailures >= 3; }
   /** Must be called from inside a click/keydown handler. */
   function requestLock() {
-    if (isLocked()) return;
+    if (isLocked() || G.touch) return;                 // touch screens look around with a finger, not a captured mouse
     if (!lockSupported()) { setLockHint(true); return; }
     G.lockAttempt = (G.lockAttempt || 0) + 1;
     try {
@@ -10187,6 +10978,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
   function setLockHint(on) {
     const el = $('lock-hint');
     if (!el) return;
+    if (G.touch) on = false;
     if (on) {
       $('lock-hint-text').textContent = fallbackMode()
         ? 'Mouse capture is blocked here. Look around with the arrow keys — mining and building still work. Press Enter to try capturing again.'
@@ -10265,13 +11057,43 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
       sprint: k.has('ShiftLeft') || k.has('ShiftRight') || G.input.sprintLatch
     };
   }
+  /** On-screen controls for phones and tablets (engine/touch.js); they switch on by themselves on a touch screen. */
+  function setupTouch() {
+    let lastJump = 0;
+    OM.Touch.pref = G.settings.touch;
+    OM.Touch.setup({
+      input: G.input,
+      playing: () => G.state === 'playing',
+      look: (dx, dy) => G.player.look(dx, dy, 0.0022 * G.settings.sensitivity, G.settings.invertY),
+      select: (i) => G.inventory.select(i),
+      tap: () => {                                         // a quick tap: hit the creature in front of you, otherwise use / place
+        const m = G.mobs && G.mobs.target;
+        if (m && !(m.type.talk || m.type.shearable)) { G.input.mouseLeft = true; G.input.leftPressed = true; setTimeout(() => { G.input.mouseLeft = false; }, 90); }
+        else G.input.rightPressed = true;
+      },
+      jumpTap: () => {
+        if (!G.player.creative) return;
+        const now = performance.now();
+        if (now - lastJump < 320) { G.player.flying = !G.player.flying; lastJump = 0; if (G.player.flying) G.player.vel.y = 2; }
+        else lastJump = now;
+      },
+      pause: () => setState('paused'),
+      inventory: () => openInventory('inv'),
+      chat: () => openChat(),
+      onChange: (on) => {
+        G.touch = on;
+        if (on) { setLockHint(false); if (isLocked()) document.exitPointerLock(); }
+        else if (G.state === 'playing' && !isLocked()) setLockHint(true);
+      }
+    });
+  }
   function setupInput() {
     const cv = canvas();
     document.addEventListener('pointerlockchange', onLockChange);
     document.addEventListener('pointerlockerror', () => lockFailed(new Error('pointerlockerror')));
 
     cv.addEventListener('mousedown', (e) => {
-      if (G.state !== 'playing') return;
+      if (G.state !== 'playing' || G.touch) return;
       e.preventDefault();
       if (!isLocked() && !fallbackMode()) { requestLock(); return; }
       const i = G.input;
@@ -10317,7 +11139,8 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
           const n = Number(e.code.slice(5)) - 1;
           if (n >= 0 && n < 9) G.inventory.select(n);
         } else if (e.code === 'KeyE' && !e.repeat) openInventory('inv');
-        else if (e.code === 'KeyT' && G.mp && !e.repeat) { e.preventDefault(); openChat(); }
+        else if (e.code === 'KeyT' && !e.repeat) { e.preventDefault(); openChat(); }
+        else if (e.code === 'Slash' && !e.repeat) { e.preventDefault(); openChat('/'); }
         else if (e.code === 'Tab' && G.mp) OM.MpUI.showPlayers(true);
         else if (e.code === 'Enter' && !isLocked()) { G.lockFailures = 0; requestLock(); }
         else if (e.code === 'Escape' && !isLocked() && performance.now() - G.lastUnlock > 400) setState('paused');
@@ -10385,7 +11208,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
     bindClick('btn-export', exportWorld); bindClick('btn-menu-export', exportWorld);
     bindClick('btn-import', () => $('import-file').click()); bindClick('btn-menu-import', () => $('import-file').click());
     $('import-file').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; importWorld(f); });
-    bindClick('inv-close', () => closeInventory(false));
+    bindClick('inv-close', () => closeInventory(!!G.touch));   // on a touch screen ✕ goes straight back to the game
     bindClick('btn-ending-continue', resume);
     bindClick('lock-hint-btn', () => { G.lockFailures = 0; requestLock(); });
     bindClick('btn-multiplayer', () => {
@@ -10395,7 +11218,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
     bindClick('btn-leave-mp', leaveMultiplayer);
     OM.MpUI.setup({
       onJoin: joinMultiplayer, onLeave: leaveMultiplayer, onBack: () => closeSub('mp-screen'),
-      onChatSend: (text) => { if (G.mp) G.mp.net.sendChat(text); }, onChatClose: (viaEscape) => closeChat(viaEscape)
+      onChatSend: sendChat, onChatClose: (viaEscape) => closeChat(viaEscape)
     });
     if (G.mpCfg && G.mpCfg.fromUrl && !G.mp) { // a shared link like ?server=my-game.onrender.com&room=friends opens the dialog
       G.pendingMpDialog = true;
@@ -10435,11 +11258,13 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
     bindCheck('set-bob', 'viewBob');
     bindCheck('set-daycycle', 'dayCycle');
     bindCheck('set-leaves', 'fancyLeaves');
+    bindSelect('set-touch', 'touch');
     $('seed-label').textContent = String(G.seed);
   }
 
   function applySettings(initial) {
     const s = G.settings;
+    if (OM.Touch && OM.Touch.api) OM.Touch.setPref(s.touch);
     const pd = plantDistanceFor(s);
     G.world.setRenderDistance(s.renderDistance, pd);
     G.nature.setDistance(pd);
@@ -10557,11 +11382,82 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
     window.location.reload();
   }
 
-  function openChat() {
-    if (!G.mp || !G.mp.net.connected) return;
+  function openChat(prefill) {
     setState('chat');
-    OM.MpUI.chatOpen();
+    OM.MpUI.chatOpen(prefill);
     if (isLocked()) document.exitPointerLock();
+  }
+  const say = (text) => OM.MpUI.chatAdd({ sys: true, text });
+  /** A line typed in the chat box: a /command runs here; anything else goes to the room (or, alone, just to your own log). */
+  function sendChat(text) {
+    if (text[0] === '/') { runCommand(text); return; }
+    if (G.mp && G.mp.net.connected) { G.mp.net.sendChat(text); return; }
+    const cfg = G.mpCfg || {};
+    OM.MpUI.chatAdd({ name: cfg.name || 'You', color: /^#[0-9a-f]{6}$/i.test(cfg.color) ? cfg.color : '#ffe08a', text });
+    if (G.mp) say('Not connected — only you can see that.');
+  }
+  function compass(dx, dz) {
+    const a = (Math.atan2(dx, -dz) * 180) / Math.PI, names = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+    return names[((Math.round(a / 45) % 8) + 8) % 8];
+  }
+  function runCommand(line) {
+    const parts = line.slice(1).trim().split(/\s+/), c = (parts[0] || '').toLowerCase(), a = parts.slice(1), P = G.player;
+    const num = (v, base) => { if (v === undefined) return NaN; if (v[0] === '~') return base + (v.length > 1 ? Number(v.slice(1)) : 0); return Number(v); };
+    switch (c) {
+      case 'help': case '?':
+        say('Commands: /day · /night · /time <hour 0-24> · /mode survival|creative · /tp <x> [y] <z> · /spawn · /where · /village · /seed · /clear');
+        break;
+      case 'day': case 'night': case 'time': {
+        if (G.mp) { say('In a shared world the server keeps the time.'); break; }
+        if (G.realm !== 'meadow') { say('This realm has no day or night.'); break; }
+        const h = c === 'day' ? 7 : c === 'night' ? 21 : a[0] === 'day' ? 7 : a[0] === 'noon' ? 12 : a[0] === 'night' ? 21 : a[0] === 'midnight' ? 0 : Number(a[0]);
+        if (!isFinite(h)) { say('Usage: /time <hour 0-24>, or /time day|noon|night|midnight'); break; }
+        G.sky.time = (((h % 24) + 24) % 24) / 24;
+        say('The time is now ' + String(Math.floor(((h % 24) + 24) % 24)).padStart(2, '0') + ':00.');
+        break;
+      }
+      case 'mode': case 'gamemode': case 'gm': {
+        const m = (a[0] || '').toLowerCase();
+        const to = m === 'c' || m === '1' || m === 'creative' ? 'creative' : m === 's' || m === '0' || m === 'survival' ? 'survival' : G.mode === 'creative' ? 'survival' : 'creative';
+        setMode(to);
+        say('Game mode: ' + to + '.');
+        break;
+      }
+      case 'tp': case 'teleport': {
+        const x = num(a[0], P.pos.x), three = a.length >= 3;
+        const z = num(three ? a[2] : a[1], P.pos.z);
+        let y = three ? num(a[1], P.pos.y) : NaN;
+        if (!isFinite(x) || !isFinite(z) || (three && !isFinite(y)) || Math.abs(x) > 1e6 || Math.abs(z) > 1e6) { say('Usage: /tp <x> [y] <z>  (~ means "where I am", e.g. /tp ~10 ~ ~)'); break; }
+        if (!three) y = G.realm === 'meadow' ? G.world.gen.heightAt(Math.floor(x), Math.floor(z)) + 1 : P.pos.y;
+        y = Math.max(1, Math.min(OM.CONST.CY - 2, y));
+        if (G.boats.riding) G.boats.dismount(P);
+        P.spawnAt(x, y, z);
+        say('Teleported to ' + Math.floor(x) + ' ' + Math.floor(y) + ' ' + Math.floor(z) + '.');
+        break;
+      }
+      case 'spawn':
+        if (G.realm !== 'meadow') { say('Go home through a portal first.'); break; }
+        if (G.boats.riding) G.boats.dismount(P);
+        placePlayer(spawnPoint());
+        say('Back at the world spawn.');
+        break;
+      case 'where': case 'pos': {
+        const x = Math.floor(P.pos.x), y = Math.floor(P.pos.y), z = Math.floor(P.pos.z);
+        say('You are at ' + x + ' ' + y + ' ' + z + (G.realm === 'meadow' ? ' — ' + G.world.gen.biomeAt(x, z) : '') + '.');
+        break;
+      }
+      case 'village': {
+        if (G.realm !== 'meadow') { say('There are no villages in this realm.'); break; }
+        const v = G.world.gen.nearestVillage(1500, P.pos.x, P.pos.z);
+        if (!v) { say('No village within 1500 blocks.'); break; }
+        const dx = v.x - P.pos.x, dz = v.z - P.pos.z, d = Math.round(Math.hypot(dx, dz));
+        say(d < 30 ? 'You are in a village.' : 'The nearest village is ' + d + ' blocks ' + compass(dx, dz) + ', at ' + v.x + ' ' + v.z + '.');
+        break;
+      }
+      case 'seed': say('World seed: ' + G.seed); break;
+      case 'clear': $('chat-log').textContent = ''; break;
+      default: say('Unknown command "/' + c + '" — type /help');
+    }
   }
   /** Runs inside the chat box's keydown handler, so requesting the mouse again is allowed (user gesture).
    *  After Escape the mouse is NOT re-requested: browsers treat Escape as "release the mouse" and would cancel
@@ -10582,7 +11478,8 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
   /** Swaps the loaded world, sky, creatures and furnace keys over to another realm. */
   function setRealm(to) {
     G.realm = to;
-    OM.Furnaces.realm = to; OM.Chests.realm = to;
+    if (G.boats.riding) G.boats.dismount(G.player);
+    OM.Furnaces.realm = to; OM.Chests.realm = to; G.boats.setRealm(to);
     G.world.switchRealm(to, G.gens[to]);
     G.sky.setRealm(to);
     G.mobs.clear();
@@ -10693,7 +11590,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
   function saveGame(silent) {
     if (!G.started) return false;
     if (G.mp) { // the world is on the server: keep only this player's inventory, per server + room
-      const ok = store.set(mpSaveKey(), JSON.stringify({ version: 1, seed: G.seed, savedAt: Date.now(), inventory: G.inventory.serialize(), furnaces: OM.Furnaces.serialize(), chests: OM.Chests.serialize(), mode: G.mode }));
+      const ok = store.set(mpSaveKey(), JSON.stringify({ version: 1, seed: G.seed, savedAt: Date.now(), inventory: G.inventory.serialize(), furnaces: OM.Furnaces.serialize(), chests: OM.Chests.serialize(), boats: G.boats.serialize(), mode: G.mode }));
       if (!silent) toast(ok ? 'Inventory saved (the world lives on the server)' : 'Could not save — browser storage is unavailable or full');
       return ok;
     }
@@ -10702,7 +11599,7 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
       version: 1, seed: G.seed, time: G.sky.time, savedAt: Date.now(),
       player: { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, pitch: P.pitch, health: P.health, food: P.food },
       realm: G.realm, gatePos: G.gatePos, end: G.endState, bedSpawn: G.bedSpawn || null, mode: G.mode,
-      inventory: G.inventory.serialize(), furnaces: OM.Furnaces.serialize(), chests: OM.Chests.serialize(), world: G.world.serialize()
+      inventory: G.inventory.serialize(), furnaces: OM.Furnaces.serialize(), chests: OM.Chests.serialize(), boats: G.boats.serialize(), world: G.world.serialize()
     };
     const ok = store.set(SAVE_KEY, JSON.stringify(data));
     if (ok) G.save = data;
@@ -10826,8 +11723,13 @@ body.creative #hearts, body.creative #hunger { visibility: hidden; }
       if (G.world.isAreaReady(P.pos.x, P.pos.z) && !G.travel) {
         G.acc += dt;
         const inp = st === 'playing' ? moveInput() : NO_INPUT;
+        if (G.boats.riding && inp.sneak) G.boats.dismount(P);      // crouch to step out of a boat
         let n = 0;
-        while (G.acc >= STEP && n < 12) { P.step(STEP, inp); G.acc -= STEP; n++; }
+        while (G.acc >= STEP && n < 12) {
+          G.boats.update(STEP, G.time, P, inp);                   // a boat you sit in carries you instead of your legs
+          if (!G.boats.riding) P.step(STEP, inp);
+          G.acc -= STEP; n++;
+        }
         if (n >= 12) G.acc = 0;
       } else { G.acc = 0; P.prev.copy(P.pos); }
       P.updateCamera(cam, dt, G.acc / STEP, { fov: G.settings.fov, bob: G.settings.viewBob });

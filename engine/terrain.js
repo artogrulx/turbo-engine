@@ -2,7 +2,8 @@
  * Deterministic world generator: rolling meadows, hills with ridges, river
  * valleys, lakes, beaches, forests, voxel trees with branches, bushes,
  * boulders, ore veins (coal, iron, gold, jade, diamond), hillside springs, procedural plant scattering, pumpkin and
- * melon patches, villages (houses, farms, a well), buried dungeons, sealed vaults and lava lakes.
+ * melon patches, villages (houses, farms, a well), winding caves with open mouths in the hillsides, buried dungeons,
+ * sealed vaults and lava lakes.
  * A chunk can be regenerated at any time and comes out identical; player
  * edits are re-applied on top by world.js. */
 (function () {
@@ -17,7 +18,9 @@
   const WATER_MARK = 512; // stamp flag: an empty cell holding a water source (village wells and farm channels)
   const DUNGEON_CELL = 72, DUNGEON_CHANCE = 0.45;   // buried treasure rooms
   const TREE_CELL = 5, BUSH_CELL = 7, ROCK_CELL = 11, SPRING_CELL = 48;
-  const VILLAGE_CELL = 176, VILLAGE_CHANCE = 0.55;   // a village candidate per 176x176 blocks
+  const VILLAGE_CELL = 128, VILLAGE_CHANCE = 0.8;    // a village candidate per 128x128 blocks (kept only on flat, dry land)
+  const CAVE_CELL = 64, CAVE_REACH = 2;      // cave tunnels start in 64x64 cells and wander up to two cells away
+  const CAVE_LAVA_Y = 6;                     // tunnel floors this deep fill with lava
   const VAULT_CELL = 512;                    // one sealed vault (the way to the Void Isle) per 512x512 blocks
   const LAVA_CELL = 52, LAVA_CHANCE = 0.4;   // one candidate lava lake per 52x52 blocks, 40% of which are kept
   const isLeaves = (id) => id === B.OAK_LEAVES || id === B.BIRCH_LEAVES || id === B.SPRUCE_LEAVES;
@@ -132,6 +135,7 @@
       this.vaultCache = new Map();
       this.villageCache = new Map();
       this.dungeonCache = new Map();
+      this.caveCache = new Map();
       this.hm = new Int16Array(18 * 18);
       this.riv = new Float32Array(18 * 18);
       this.fr = new Float32Array(18 * 18);
@@ -289,7 +293,7 @@
             put(cx + dx, h, cz + dz, (dx + dz) % 2 === 0 ? B.COBBLE : B.GRAVEL);
           }
           for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-            if (dx || dz) { put(cx + dx, h, cz + dz, B.COBBLE); put(cx + dx, h + 1, cz + dz, B.COBBLE); }
+            if (dx || dz) { for (let y = h - 4; y <= h + 1; y++) put(cx + dx, y, cz + dz, B.COBBLE); }   // the shaft is lined all the way down
             else { for (let y = h - 3; y <= h; y++) water(cx, y, cz); put(cx, h - 4, cz, B.COBBLE); }
             if (dx && dz) { put(cx + dx, h + 2, cz + dz, B.OAK_LOG); put(cx + dx, h + 3, cz + dz, B.OAK_LOG); }
             put(cx + dx, h + 4, cz + dz, B.PLANKS);
@@ -374,6 +378,97 @@
           if (v && Math.hypot(v.x - x, v.z - z) < range + v.r) return v;
         }
       return null;
+    }
+
+    /** The cave tunnels that start in one CAVE_CELL square: "worms" of overlapping spheres that wind through the stone,
+     *  widen into the odd chamber, and (about a third of them) open onto the surface as a sloping cave mouth.
+     *  Returns a list of { spheres: [x, y, z, r, ...], box: [x0, y0, z0, x1, y1, z1], mouth: [x, z] | null }. */
+    caveWorms(gx, gz) {
+      const key = (gx + 50000) * 100003 + gz + 50000;
+      const known = this.caveCache.get(key);
+      if (known) return known;
+      if (this.caveCache.size > 900) this.caveCache.clear();
+      const s = this.seed, rng = N.mulberry32(N.hashInt(gx, 31, gz, s + 1201));
+      const worms = [], n = rng() < 0.2 ? 0 : 1 + Math.floor(rng() * 2.4);
+      for (let w = 0; w < n; w++) {
+        let x = gx * CAVE_CELL + rng() * CAVE_CELL, z = gz * CAVE_CELL + rng() * CAVE_CELL, y;
+        let mouth = rng() < 0.38;
+        const top = this.heightAt(Math.floor(x), Math.floor(z));
+        if (mouth && (top <= SEA + 3 || Math.hypot(x, z) < 40 || this.villageNear(x, z, 30))) mouth = false;
+        y = mouth ? top + 1 : 12 + rng() * 38;
+        let yaw = rng() * Math.PI * 2, pitch = mouth ? -0.55 - rng() * 0.25 : (rng() - 0.5) * 0.5;
+        const len = 70 + Math.floor(rng() * 60), r0 = 1.35 + rng() * 1.25, phase = rng() * 6;
+        const sp = [];
+        let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
+        const add = (px, py, pz, r) => {
+          sp.push(px, py, pz, r);
+          x0 = Math.min(x0, px - r); y0 = Math.min(y0, py - r); z0 = Math.min(z0, pz - r);
+          x1 = Math.max(x1, px + r); y1 = Math.max(y1, py + r); z1 = Math.max(z1, pz + r);
+        };
+        for (let i = 0; i < len; i++) {
+          let r = r0 * (0.8 + 0.35 * Math.sin(i * 0.13 + phase));
+          if (mouth && i < 10) r = Math.max(1.5, Math.min(r, 2.1));
+          add(x, y, z, r);
+          if (i > 12 && rng() < 0.014) add(x + (rng() - 0.5) * 3, y + 1, z + (rng() - 0.5) * 3, 3.6 + rng() * 2.4);   // a chamber
+          const cp = Math.cos(pitch);
+          x += Math.cos(yaw) * cp; z += Math.sin(yaw) * cp; y += Math.sin(pitch);
+          yaw += (rng() - 0.5) * 0.4;
+          pitch = mouth && i < 12 ? pitch : pitch * 0.9 + (rng() - 0.5) * 0.22;
+          if (y < 8) pitch = Math.abs(pitch) * 0.5 + 0.05;
+          if (y > 58 && !(mouth && i < 12)) pitch = -Math.abs(pitch) - 0.05;
+        }
+        worms.push({ spheres: sp, box: [x0, y0, z0, x1, y1, z1], mouth: mouth ? [Math.floor(sp[0]), Math.floor(sp[2])] : null });
+      }
+      this.caveCache.set(key, worms);
+      return worms;
+    }
+    /** True when a cave mouth opens within r blocks of (x, z) (keeps the spawn point on solid ground). */
+    caveMouthNear(x, z, r) {
+      const R = Math.ceil((r + 4) / CAVE_CELL);
+      const gx0 = Math.floor(x / CAVE_CELL), gz0 = Math.floor(z / CAVE_CELL);
+      for (let gz = gz0 - R; gz <= gz0 + R; gz++) for (let gx = gx0 - R; gx <= gx0 + R; gx++)
+        for (const w of this.caveWorms(gx, gz)) {
+          if (!w.mouth) continue;
+          const sp = w.spheres;
+          for (let i = 0; i < Math.min(sp.length, 64); i += 4) if (Math.hypot(sp[i] - x, sp[i + 2] - z) < r + sp[i + 3]) return true;
+        }
+      return false;
+    }
+    /** Hollows the caves out of a freshly filled chunk. Never opens a cave next to sea, lake or river water (a tunnel
+     *  keeps at least two blocks of rock between itself and any water above or beside it), never touches bedrock,
+     *  and the deepest tunnel floors fill with lava. */
+    carveCaves(ch) {
+      const hm = this.hm, blocks = ch.blocks, X0 = ch.x0, Z0 = ch.z0;
+      const gx0 = Math.floor(X0 / CAVE_CELL) - CAVE_REACH, gx1 = Math.floor((X0 + 15) / CAVE_CELL) + CAVE_REACH;
+      const gz0 = Math.floor(Z0 / CAVE_CELL) - CAVE_REACH, gz1 = Math.floor((Z0 + 15) / CAVE_CELL) + CAVE_REACH;
+      const safe = (k, y) => {                                   // no water within reach of this cell
+        for (const n of [k, k + 1, k - 1, k + 18, k - 18]) if (hm[n] < SEA && y >= hm[n] - 2) return false;
+        return true;
+      };
+      for (let gz = gz0; gz <= gz1; gz++) for (let gx = gx0; gx <= gx1; gx++)
+        for (const w of this.caveWorms(gx, gz)) {
+          const b = w.box;
+          if (b[3] < X0 || b[0] > X0 + 16 || b[5] < Z0 || b[2] > Z0 + 16) continue;
+          const sp = w.spheres;
+          for (let i = 0; i < sp.length; i += 4) {
+            const cx = sp[i], cy = sp[i + 1], cz = sp[i + 2], r = sp[i + 3], r2 = r * r;
+            const roof = w.mouth && i < 72 ? 0 : 4;              // only a cave's mouth breaks the surface; the rest keeps 4 blocks of rock overhead
+            if (cx + r < X0 || cx - r > X0 + 16 || cz + r < Z0 || cz - r > Z0 + 16) continue;
+            const lx0 = Math.max(0, Math.floor(cx - r) - X0), lx1 = Math.min(15, Math.ceil(cx + r) - X0);
+            const lz0 = Math.max(0, Math.floor(cz - r) - Z0), lz1 = Math.min(15, Math.ceil(cz + r) - Z0);
+            const y0 = Math.max(2, Math.floor(cy - r * 0.8)), y1 = Math.min(CY - 2, Math.ceil(cy + r * 0.8));
+            for (let lz = lz0; lz <= lz1; lz++) for (let lx = lx0; lx <= lx1; lx++) {
+              const dx = X0 + lx + 0.5 - cx, dz = Z0 + lz + 0.5 - cz, k = (lx + 1) + (lz + 1) * 18, h = hm[k];
+              for (let y = y0; y <= Math.min(y1, h - roof); y++) {
+                const dy = (y + 0.5 - cy) * 1.25;                // slightly flattened: tunnels are wider than tall
+                if (dx * dx + dy * dy + dz * dz > r2) continue;
+                const idx = lx + lz * 16 + y * 256, cur = blocks[idx];
+                if (!cur || cur === B.BEDROCK || cur === B.LAVA || !safe(k, y)) continue;
+                blocks[idx] = y <= CAVE_LAVA_Y ? B.LAVA : 0;
+              }
+            }
+          }
+        }
     }
 
     /** A buried dungeon: a mossy cobblestone room with one or two treasure chests, somewhere under the hills. */
@@ -638,7 +733,7 @@
         const lower = nbr.some((v) => v < h), cliff = nbr.some((v) => Math.abs(v - h) > 3);
         if (!lower || cliff) continue;
         const idx = lx + lz * 16 + h * 256;
-        if (ch.blocks[idx] !== B.GRASS || ch.blocks[idx + 256] !== 0) continue;
+        if (ch.blocks[idx] !== B.GRASS || ch.blocks[idx + 256] !== 0 || !ch.blocks[idx - 256]) continue;   // not over a cave
         ch.blocks[idx] = 0;
         ch.water[idx] = WATER_SOURCE;
         ch.plants.delete(idx + 256);
@@ -680,6 +775,7 @@
         }
         for (let y = h + 1; y <= SEA; y++) water[base + y * 256] = WATER_SOURCE;
       }
+      this.carveCaves(ch);
       this.placeStructures(ch);
       this.placePlants(ch);
       this.placeSprings(ch);
@@ -692,6 +788,7 @@
       if (h <= SEA + 2 || h > SEA + 30 || forest > 0.12 || river > 0) return -100;
       if (this.lavaNear(x, z, 16)) return -60;                 // never start beside a lava lake
       if (this.villageNear(x, z, 46)) return -45;              // nor inside a village
+      if (this.caveMouthNear(x, z, 10)) return -42;            // nor at the lip of a cave
       let maxd = 0;
       const probes = [[3, 0], [-3, 0], [0, 3], [0, -3], [2, 2], [-2, -2], [2, -2], [-2, 2]];
       for (const [dx, dz] of probes) maxd = Math.max(maxd, Math.abs(Math.floor(this.sample(x + dx, z + dz).h) - h));
@@ -709,7 +806,32 @@
       return 3 - maxd + flowers * 2.2 - hill * 2;
     }
 
+    /** The village nearest (x, z) (default: the world's centre), within `range` blocks, or null. */
+    nearestVillage(range, x, z) {
+      x = x || 0; z = z || 0;
+      let best = null, bd = 1e18;
+      const R = Math.ceil(range / VILLAGE_CELL) + 1, gx0 = Math.floor(x / VILLAGE_CELL), gz0 = Math.floor(z / VILLAGE_CELL);
+      for (let gz = gz0 - R; gz <= gz0 + R; gz++) for (let gx = gx0 - R; gx <= gx0 + R; gx++) {
+        const v = this.village(gx, gz);
+        if (!v) continue;
+        const d = Math.hypot(v.x - x, v.z - z);
+        if (d < range && d < bd) { bd = d; best = v; }
+      }
+      return best;
+    }
+
     findSpawn() {
+      // a new world starts within sight of a village when there is one near the centre of the map
+      const v = this.nearestVillage(420);
+      if (v) {
+        let vb = null, vs = -1e9;
+        for (let rad = 40; rad <= 84; rad += 6) for (let i = 0; i < 28; i++) {
+          const a = (i / 28) * Math.PI * 2, x = Math.round(v.x + Math.cos(a) * rad), z = Math.round(v.z + Math.sin(a) * rad);
+          const sc = this.spawnScore(x, z) - rad * 0.01;
+          if (sc > vs) { vs = sc; vb = { x, z }; }
+        }
+        if (vb && vs > 0.5) return { x: vb.x + 0.5, y: this.heightAt(vb.x, vb.z) + 1, z: vb.z + 0.5, village: { x: v.x, z: v.z } };
+      }
       let best = { x: 0, z: 0 }, bestScore = -1e9;
       for (let ring = 0; ring <= 120; ring++) {
         const steps = ring === 0 ? 1 : ring * 6;

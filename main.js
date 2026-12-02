@@ -25,7 +25,8 @@
   const MP_SAVE = 'openmeadow.mpsave.v1:'; // multiplayer keeps only the inventory locally; the world itself lives on the server
   const DEFAULTS = {
     renderDistance: 6, shadows: 'high', vegetation: 'high', sensitivity: 1, fov: 75,
-    invertY: false, autoJump: true, viewBob: true, dayCycle: true, volume: 0.6, resolution: 1, fancyLeaves: true
+    invertY: false, autoJump: true, viewBob: true, dayCycle: true, volume: 0.6, resolution: 1, fancyLeaves: true,
+    touch: 'auto'   // on-screen touch controls: 'auto' (detect a touch screen), 'on' or 'off'
   };
   const NO_INPUT = { forward: false, back: false, left: false, right: false, jump: false, sneak: false, sprint: false };
   const GAME_KEYS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'KeyW', 'KeyA', 'KeyS', 'KeyD',
@@ -114,7 +115,7 @@
       fatal('Three.js could not be loaded', 'The 3D library is fetched from a CDN (jsDelivr / unpkg). Check your internet connection and reload the page.');
       return;
     }
-    const missing = ['Noise', 'Blocks', 'Textures', 'TerrainGen', 'Mesher', 'World', 'Water', 'Sky', 'Nature', 'Wildlife', 'Player', 'Interaction', 'AudioFX', 'Net', 'RemotePlayers', 'MpUI', 'Inventory', 'Crafting', 'Furnaces', 'Mobs', 'Realms', 'Chests', 'Crops', 'Trades']
+    const missing = ['Noise', 'Blocks', 'Textures', 'TerrainGen', 'Mesher', 'World', 'Water', 'Sky', 'Nature', 'Wildlife', 'Player', 'Interaction', 'AudioFX', 'Net', 'RemotePlayers', 'MpUI', 'Inventory', 'Crafting', 'Furnaces', 'Mobs', 'Realms', 'Chests', 'Crops', 'Trades', 'Boats', 'Touch']
       .filter((k) => !OM[k]);
     if (missing.length) {
       fatal('Some game files did not load', `Missing modules: ${missing.join(', ')}. If the game was just updated, your browser may be mixing the new page with older cached files — refresh with Ctrl+Shift+R (Cmd+Shift+R on a Mac). Otherwise make sure the engine/ folder sits next to index.html.`);
@@ -153,7 +154,7 @@
         shader.uniforms.uTime = common.uTime;
         shader.uniforms.uCaustics = common.uCaustics;
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nattribute float aWet;\nuniform float uTime;\nvarying float vWet;\nvarying float vGlow;\nvarying vec3 vOmWorld;')
+          .replace('#include <common>', '#include <common>\nattribute float aWet;\nattribute float aLamp;\nuniform float uTime;\nvarying float vWet;\nvarying float vGlow;\nvarying float vLamp;\nvarying vec3 vOmWorld;')
           .replace('#include <begin_vertex>', `#include <begin_vertex>
             vec4 omWp = modelMatrix * vec4(transformed, 1.0);
             float omSway = step(0.4, aWet) * (1.0 - step(0.75, aWet));
@@ -161,14 +162,16 @@
             transformed.z += cos(uTime * 1.3 + omWp.z * 0.5 + omWp.y * 0.3) * 0.03 * omSway;
             vWet = step(0.75, aWet);
             vGlow = step(0.15, aWet) * (1.0 - step(0.4, aWet));
+            vLamp = aLamp;
             vOmWorld = omWp.xyz;`);
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uCaustics;\nvarying float vWet;\nvarying float vGlow;\nvarying vec3 vOmWorld;')
+          .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uCaustics;\nvarying float vWet;\nvarying float vGlow;\nvarying float vLamp;\nvarying vec3 vOmWorld;')
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
             if (vGlow > 0.5) {
               float shimmer = 0.9 + 0.1 * sin(vOmWorld.x * 3.1 + uTime * 1.3) * sin(vOmWorld.z * 2.7 - uTime * 0.9) + 0.05 * sin(uTime * 2.1 + vOmWorld.y * 5.0);
               totalEmissiveRadiance += diffuseColor.rgb * shimmer * 0.95;
-            }`)
+            }
+            totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.82, 0.58) * (vLamp * vLamp * 0.75);   // glowlamps, lava and the like light up caves and nights`)
           .replace('#include <fog_fragment>', `if (vWet > 0.5) {
               vec2 cp = vOmWorld.xz * 0.9 + vOmWorld.y * 0.3;
               float c1 = sin(cp.x * 2.1 + uTime * 1.3) * sin(cp.y * 2.3 - uTime * 1.1);
@@ -178,7 +181,7 @@
             }
             #include <fog_fragment>`);
       };
-      m.customProgramCacheKey = () => (cutout ? 'om-terrain-cutout-v2' : 'om-terrain-v2');
+      m.customProgramCacheKey = () => (cutout ? 'om-terrain-cutout-v3' : 'om-terrain-v3');
       return m;
     };
     return { opaque: make(false), cutout: make(true), water: null, common };
@@ -284,6 +287,14 @@
     G.mobs = new OM.Mobs(G.world, G.scene, { player: G.player, audio: G.audio, toast, give: (id, n) => G.interaction.give(id, n) });
     G.mobs.onBossDeath = () => { G.endState.bossDead = true; G.endState.bossHealth = null; G.endingTimer = 2.8; OM.Realms.openExit(G.world, null); };
     G.interaction.mobs = G.mobs;
+    G.boats = new OM.Boats(G.world, G.scene);
+    G.boats.onBreak = () => { if (!G.player.creative) G.interaction.give(OM.I.BOAT, 1); };
+    G.interaction.boats = G.boats;
+    G.interaction.onPlaceBoat = (x, y, z, yaw) => G.boats.spawn(x, y, z, yaw);
+    G.interaction.onBoat = (b) => {
+      G.boats.mount(b, G.player);
+      toast(G.touch ? 'In the boat — the stick rows and steers, ⇩ steps out' : 'In the boat — W / S row, A / D steer, C steps out', 2600);
+    };
     hookPlayer();
 
     OM.Furnaces.clear(); OM.Chests.clear(); OM.Chests.realm = 'meadow';
@@ -291,7 +302,7 @@
       setupMultiplayer(welcome, net);
       const ms = loadMpSave();
       if (!(ms && ms.seed === seed && G.inventory.deserialize(ms.inventory))) G.inventory.starterKit();
-      else { OM.Furnaces.deserialize(ms.furnaces); OM.Chests.deserialize(ms.chests); }   // furnaces and chests are private to each player in a room (the server only knows blocks)
+      else { OM.Furnaces.deserialize(ms.furnaces); OM.Chests.deserialize(ms.chests); G.boats.deserialize(ms.boats); }   // furnaces and chests are private to each player in a room (the server only knows blocks)
     } else if (save) {
       try { G.world.deserialize(save.world || {}); } catch (e) { console.warn('[OpenMeadow] world edits could not be restored', e); }
       if (!G.inventory.deserialize(save.inventory)) G.inventory.starterKit();
@@ -300,6 +311,7 @@
       if (save.end) G.endState = { bossDead: !!save.end.bossDead, bossHealth: save.end.bossHealth || null };
       OM.Furnaces.deserialize(save.furnaces);
       OM.Chests.deserialize(save.chests);
+      G.boats.deserialize(save.boats);
       G.bedSpawn = save.bedSpawn || null;
     } else G.inventory.starterKit();
 
@@ -315,6 +327,8 @@
 
     setupInput();
     setupUI();
+    setupTouch();
+    OM.MpUI.setEnabled(true);   // the chat box works alone too (/commands); in a room it also talks to everyone
     applySettings(true);
     window.addEventListener('resize', onResize);
     onResize();
@@ -365,6 +379,7 @@
     } else P.spawnAt(pos.x, safeY(pos.x, pos.y, pos.z), pos.z);
   }
   function respawn() {
+    if (G.boats.riding) G.boats.dismount(G.player);
     G.player.resetVitals();
     G.interaction.resetMining();
     G.mobs.clear();
@@ -397,7 +412,7 @@
     document.body.classList.toggle('in-game', s === 'playing');
     if (s !== 'playing') { clearInput(); setLockHint(false); }
     if (s !== 'inventory' && G.inventory && G.inventory.isOpen) G.inventory.close();
-    if (s !== 'chat' && G.mp) OM.MpUI.chatClose();
+    if (s !== 'chat') OM.MpUI.chatClose();
     if (G.interaction && s !== 'playing') G.interaction.resetMining();
     if (s === 'menu') {
       $('btn-start').textContent = G.started || G.save ? 'Continue' : 'Start Game';
@@ -410,6 +425,7 @@
   function clearInput() {
     const i = G.input;
     i.keys.clear(); i.mouseLeft = i.mouseRight = false; i.leftPressed = i.rightPressed = i.middlePressed = false; i.sprintLatch = false;
+    if (OM.Touch) OM.Touch.reset();
   }
 
   // --------------------------------------------------------- pointer lock
@@ -419,7 +435,7 @@
   function fallbackMode() { return !lockSupported() || G.lockFailures >= 3; }
   /** Must be called from inside a click/keydown handler. */
   function requestLock() {
-    if (isLocked()) return;
+    if (isLocked() || G.touch) return;                 // touch screens look around with a finger, not a captured mouse
     if (!lockSupported()) { setLockHint(true); return; }
     G.lockAttempt = (G.lockAttempt || 0) + 1;
     try {
@@ -440,6 +456,7 @@
   function setLockHint(on) {
     const el = $('lock-hint');
     if (!el) return;
+    if (G.touch) on = false;
     if (on) {
       $('lock-hint-text').textContent = fallbackMode()
         ? 'Mouse capture is blocked here. Look around with the arrow keys — mining and building still work. Press Enter to try capturing again.'
@@ -518,13 +535,43 @@
       sprint: k.has('ShiftLeft') || k.has('ShiftRight') || G.input.sprintLatch
     };
   }
+  /** On-screen controls for phones and tablets (engine/touch.js); they switch on by themselves on a touch screen. */
+  function setupTouch() {
+    let lastJump = 0;
+    OM.Touch.pref = G.settings.touch;
+    OM.Touch.setup({
+      input: G.input,
+      playing: () => G.state === 'playing',
+      look: (dx, dy) => G.player.look(dx, dy, 0.0022 * G.settings.sensitivity, G.settings.invertY),
+      select: (i) => G.inventory.select(i),
+      tap: () => {                                         // a quick tap: hit the creature in front of you, otherwise use / place
+        const m = G.mobs && G.mobs.target;
+        if (m && !(m.type.talk || m.type.shearable)) { G.input.mouseLeft = true; G.input.leftPressed = true; setTimeout(() => { G.input.mouseLeft = false; }, 90); }
+        else G.input.rightPressed = true;
+      },
+      jumpTap: () => {
+        if (!G.player.creative) return;
+        const now = performance.now();
+        if (now - lastJump < 320) { G.player.flying = !G.player.flying; lastJump = 0; if (G.player.flying) G.player.vel.y = 2; }
+        else lastJump = now;
+      },
+      pause: () => setState('paused'),
+      inventory: () => openInventory('inv'),
+      chat: () => openChat(),
+      onChange: (on) => {
+        G.touch = on;
+        if (on) { setLockHint(false); if (isLocked()) document.exitPointerLock(); }
+        else if (G.state === 'playing' && !isLocked()) setLockHint(true);
+      }
+    });
+  }
   function setupInput() {
     const cv = canvas();
     document.addEventListener('pointerlockchange', onLockChange);
     document.addEventListener('pointerlockerror', () => lockFailed(new Error('pointerlockerror')));
 
     cv.addEventListener('mousedown', (e) => {
-      if (G.state !== 'playing') return;
+      if (G.state !== 'playing' || G.touch) return;
       e.preventDefault();
       if (!isLocked() && !fallbackMode()) { requestLock(); return; }
       const i = G.input;
@@ -570,7 +617,8 @@
           const n = Number(e.code.slice(5)) - 1;
           if (n >= 0 && n < 9) G.inventory.select(n);
         } else if (e.code === 'KeyE' && !e.repeat) openInventory('inv');
-        else if (e.code === 'KeyT' && G.mp && !e.repeat) { e.preventDefault(); openChat(); }
+        else if (e.code === 'KeyT' && !e.repeat) { e.preventDefault(); openChat(); }
+        else if (e.code === 'Slash' && !e.repeat) { e.preventDefault(); openChat('/'); }
         else if (e.code === 'Tab' && G.mp) OM.MpUI.showPlayers(true);
         else if (e.code === 'Enter' && !isLocked()) { G.lockFailures = 0; requestLock(); }
         else if (e.code === 'Escape' && !isLocked() && performance.now() - G.lastUnlock > 400) setState('paused');
@@ -638,7 +686,7 @@
     bindClick('btn-export', exportWorld); bindClick('btn-menu-export', exportWorld);
     bindClick('btn-import', () => $('import-file').click()); bindClick('btn-menu-import', () => $('import-file').click());
     $('import-file').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; importWorld(f); });
-    bindClick('inv-close', () => closeInventory(false));
+    bindClick('inv-close', () => closeInventory(!!G.touch));   // on a touch screen ✕ goes straight back to the game
     bindClick('btn-ending-continue', resume);
     bindClick('lock-hint-btn', () => { G.lockFailures = 0; requestLock(); });
     bindClick('btn-multiplayer', () => {
@@ -648,7 +696,7 @@
     bindClick('btn-leave-mp', leaveMultiplayer);
     OM.MpUI.setup({
       onJoin: joinMultiplayer, onLeave: leaveMultiplayer, onBack: () => closeSub('mp-screen'),
-      onChatSend: (text) => { if (G.mp) G.mp.net.sendChat(text); }, onChatClose: (viaEscape) => closeChat(viaEscape)
+      onChatSend: sendChat, onChatClose: (viaEscape) => closeChat(viaEscape)
     });
     if (G.mpCfg && G.mpCfg.fromUrl && !G.mp) { // a shared link like ?server=my-game.onrender.com&room=friends opens the dialog
       G.pendingMpDialog = true;
@@ -688,11 +736,13 @@
     bindCheck('set-bob', 'viewBob');
     bindCheck('set-daycycle', 'dayCycle');
     bindCheck('set-leaves', 'fancyLeaves');
+    bindSelect('set-touch', 'touch');
     $('seed-label').textContent = String(G.seed);
   }
 
   function applySettings(initial) {
     const s = G.settings;
+    if (OM.Touch && OM.Touch.api) OM.Touch.setPref(s.touch);
     const pd = plantDistanceFor(s);
     G.world.setRenderDistance(s.renderDistance, pd);
     G.nature.setDistance(pd);
@@ -810,11 +860,82 @@
     window.location.reload();
   }
 
-  function openChat() {
-    if (!G.mp || !G.mp.net.connected) return;
+  function openChat(prefill) {
     setState('chat');
-    OM.MpUI.chatOpen();
+    OM.MpUI.chatOpen(prefill);
     if (isLocked()) document.exitPointerLock();
+  }
+  const say = (text) => OM.MpUI.chatAdd({ sys: true, text });
+  /** A line typed in the chat box: a /command runs here; anything else goes to the room (or, alone, just to your own log). */
+  function sendChat(text) {
+    if (text[0] === '/') { runCommand(text); return; }
+    if (G.mp && G.mp.net.connected) { G.mp.net.sendChat(text); return; }
+    const cfg = G.mpCfg || {};
+    OM.MpUI.chatAdd({ name: cfg.name || 'You', color: /^#[0-9a-f]{6}$/i.test(cfg.color) ? cfg.color : '#ffe08a', text });
+    if (G.mp) say('Not connected — only you can see that.');
+  }
+  function compass(dx, dz) {
+    const a = (Math.atan2(dx, -dz) * 180) / Math.PI, names = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+    return names[((Math.round(a / 45) % 8) + 8) % 8];
+  }
+  function runCommand(line) {
+    const parts = line.slice(1).trim().split(/\s+/), c = (parts[0] || '').toLowerCase(), a = parts.slice(1), P = G.player;
+    const num = (v, base) => { if (v === undefined) return NaN; if (v[0] === '~') return base + (v.length > 1 ? Number(v.slice(1)) : 0); return Number(v); };
+    switch (c) {
+      case 'help': case '?':
+        say('Commands: /day · /night · /time <hour 0-24> · /mode survival|creative · /tp <x> [y] <z> · /spawn · /where · /village · /seed · /clear');
+        break;
+      case 'day': case 'night': case 'time': {
+        if (G.mp) { say('In a shared world the server keeps the time.'); break; }
+        if (G.realm !== 'meadow') { say('This realm has no day or night.'); break; }
+        const h = c === 'day' ? 7 : c === 'night' ? 21 : a[0] === 'day' ? 7 : a[0] === 'noon' ? 12 : a[0] === 'night' ? 21 : a[0] === 'midnight' ? 0 : Number(a[0]);
+        if (!isFinite(h)) { say('Usage: /time <hour 0-24>, or /time day|noon|night|midnight'); break; }
+        G.sky.time = (((h % 24) + 24) % 24) / 24;
+        say('The time is now ' + String(Math.floor(((h % 24) + 24) % 24)).padStart(2, '0') + ':00.');
+        break;
+      }
+      case 'mode': case 'gamemode': case 'gm': {
+        const m = (a[0] || '').toLowerCase();
+        const to = m === 'c' || m === '1' || m === 'creative' ? 'creative' : m === 's' || m === '0' || m === 'survival' ? 'survival' : G.mode === 'creative' ? 'survival' : 'creative';
+        setMode(to);
+        say('Game mode: ' + to + '.');
+        break;
+      }
+      case 'tp': case 'teleport': {
+        const x = num(a[0], P.pos.x), three = a.length >= 3;
+        const z = num(three ? a[2] : a[1], P.pos.z);
+        let y = three ? num(a[1], P.pos.y) : NaN;
+        if (!isFinite(x) || !isFinite(z) || (three && !isFinite(y)) || Math.abs(x) > 1e6 || Math.abs(z) > 1e6) { say('Usage: /tp <x> [y] <z>  (~ means "where I am", e.g. /tp ~10 ~ ~)'); break; }
+        if (!three) y = G.realm === 'meadow' ? G.world.gen.heightAt(Math.floor(x), Math.floor(z)) + 1 : P.pos.y;
+        y = Math.max(1, Math.min(OM.CONST.CY - 2, y));
+        if (G.boats.riding) G.boats.dismount(P);
+        P.spawnAt(x, y, z);
+        say('Teleported to ' + Math.floor(x) + ' ' + Math.floor(y) + ' ' + Math.floor(z) + '.');
+        break;
+      }
+      case 'spawn':
+        if (G.realm !== 'meadow') { say('Go home through a portal first.'); break; }
+        if (G.boats.riding) G.boats.dismount(P);
+        placePlayer(spawnPoint());
+        say('Back at the world spawn.');
+        break;
+      case 'where': case 'pos': {
+        const x = Math.floor(P.pos.x), y = Math.floor(P.pos.y), z = Math.floor(P.pos.z);
+        say('You are at ' + x + ' ' + y + ' ' + z + (G.realm === 'meadow' ? ' — ' + G.world.gen.biomeAt(x, z) : '') + '.');
+        break;
+      }
+      case 'village': {
+        if (G.realm !== 'meadow') { say('There are no villages in this realm.'); break; }
+        const v = G.world.gen.nearestVillage(1500, P.pos.x, P.pos.z);
+        if (!v) { say('No village within 1500 blocks.'); break; }
+        const dx = v.x - P.pos.x, dz = v.z - P.pos.z, d = Math.round(Math.hypot(dx, dz));
+        say(d < 30 ? 'You are in a village.' : 'The nearest village is ' + d + ' blocks ' + compass(dx, dz) + ', at ' + v.x + ' ' + v.z + '.');
+        break;
+      }
+      case 'seed': say('World seed: ' + G.seed); break;
+      case 'clear': $('chat-log').textContent = ''; break;
+      default: say('Unknown command "/' + c + '" — type /help');
+    }
   }
   /** Runs inside the chat box's keydown handler, so requesting the mouse again is allowed (user gesture).
    *  After Escape the mouse is NOT re-requested: browsers treat Escape as "release the mouse" and would cancel
@@ -835,7 +956,8 @@
   /** Swaps the loaded world, sky, creatures and furnace keys over to another realm. */
   function setRealm(to) {
     G.realm = to;
-    OM.Furnaces.realm = to; OM.Chests.realm = to;
+    if (G.boats.riding) G.boats.dismount(G.player);
+    OM.Furnaces.realm = to; OM.Chests.realm = to; G.boats.setRealm(to);
     G.world.switchRealm(to, G.gens[to]);
     G.sky.setRealm(to);
     G.mobs.clear();
@@ -946,7 +1068,7 @@
   function saveGame(silent) {
     if (!G.started) return false;
     if (G.mp) { // the world is on the server: keep only this player's inventory, per server + room
-      const ok = store.set(mpSaveKey(), JSON.stringify({ version: 1, seed: G.seed, savedAt: Date.now(), inventory: G.inventory.serialize(), furnaces: OM.Furnaces.serialize(), chests: OM.Chests.serialize(), mode: G.mode }));
+      const ok = store.set(mpSaveKey(), JSON.stringify({ version: 1, seed: G.seed, savedAt: Date.now(), inventory: G.inventory.serialize(), furnaces: OM.Furnaces.serialize(), chests: OM.Chests.serialize(), boats: G.boats.serialize(), mode: G.mode }));
       if (!silent) toast(ok ? 'Inventory saved (the world lives on the server)' : 'Could not save — browser storage is unavailable or full');
       return ok;
     }
@@ -955,7 +1077,7 @@
       version: 1, seed: G.seed, time: G.sky.time, savedAt: Date.now(),
       player: { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, pitch: P.pitch, health: P.health, food: P.food },
       realm: G.realm, gatePos: G.gatePos, end: G.endState, bedSpawn: G.bedSpawn || null, mode: G.mode,
-      inventory: G.inventory.serialize(), furnaces: OM.Furnaces.serialize(), chests: OM.Chests.serialize(), world: G.world.serialize()
+      inventory: G.inventory.serialize(), furnaces: OM.Furnaces.serialize(), chests: OM.Chests.serialize(), boats: G.boats.serialize(), world: G.world.serialize()
     };
     const ok = store.set(SAVE_KEY, JSON.stringify(data));
     if (ok) G.save = data;
@@ -1079,8 +1201,13 @@
       if (G.world.isAreaReady(P.pos.x, P.pos.z) && !G.travel) {
         G.acc += dt;
         const inp = st === 'playing' ? moveInput() : NO_INPUT;
+        if (G.boats.riding && inp.sneak) G.boats.dismount(P);      // crouch to step out of a boat
         let n = 0;
-        while (G.acc >= STEP && n < 12) { P.step(STEP, inp); G.acc -= STEP; n++; }
+        while (G.acc >= STEP && n < 12) {
+          G.boats.update(STEP, G.time, P, inp);                   // a boat you sit in carries you instead of your legs
+          if (!G.boats.riding) P.step(STEP, inp);
+          G.acc -= STEP; n++;
+        }
         if (n >= 12) G.acc = 0;
       } else { G.acc = 0; P.prev.copy(P.pos); }
       P.updateCamera(cam, dt, G.acc / STEP, { fov: G.settings.fov, bob: G.settings.viewBob });

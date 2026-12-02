@@ -3,7 +3,8 @@
  *   opaque  – normal blocks
  *   cutout  – alpha-tested blocks (leaves, glass)
  * Hidden faces are culled, every vertex gets smooth ambient occlusion and a
- * cheap sky-light term (darker inside holes, caves and under overhangs), and
+ * cheap sky-light term (darker inside holes, caves and under overhangs), brightened near
+ * glowing blocks (glowlamps, lava, emberstone...: a simple block light reaching LIGHT_R blocks), and
  * faces touching water are flagged "wet" so the shader can add caustics.
  * The chunk is copied with a 1-voxel border from its 8 neighbours first, so
  * the inner loop never has to branch on chunk boundaries. */
@@ -18,6 +19,9 @@
   const pad = new Uint8Array(PA * PH);
   const padW = new Uint8Array(PA * PH);
   const padTop = new Int16Array(PA);
+  const LIGHT_R = 7;                       // how far a glowing block lights its surroundings
+  const blk = new Float32Array(PA * PH);   // block light over the padded volume (0..1)
+  let anyLight = false;
   const AO_CURVE = [0.5, 0.66, 0.83, 1.0];
 
   // ---- face tables -----------------------------------------------------------
@@ -66,15 +70,15 @@
     alloc(old) {
       const c = this.cap;
       const pos = new Float32Array(c * 3), nor = new Int8Array(c * 3), uv = new Float32Array(c * 2);
-      const col = new Uint8Array(c * 3), wet = new Uint8Array(c), idx = new Uint32Array(c * 1.5);
+      const col = new Uint8Array(c * 3), wet = new Uint8Array(c), lamp = new Uint8Array(c), idx = new Uint32Array(c * 1.5);
       if (old) {
-        pos.set(old.pos); nor.set(old.nor); uv.set(old.uv); col.set(old.col); wet.set(old.wet); idx.set(old.idx);
+        pos.set(old.pos); nor.set(old.nor); uv.set(old.uv); col.set(old.col); wet.set(old.wet); lamp.set(old.lamp); idx.set(old.idx);
       }
-      Object.assign(this, { pos, nor, uv, col, wet, idx });
+      Object.assign(this, { pos, nor, uv, col, wet, lamp, idx });
     }
     ensure(nv) {
       if (this.v + nv <= this.cap) return;
-      const old = { pos: this.pos, nor: this.nor, uv: this.uv, col: this.col, wet: this.wet, idx: this.idx };
+      const old = { pos: this.pos, nor: this.nor, uv: this.uv, col: this.col, wet: this.wet, lamp: this.lamp, idx: this.idx };
       while (this.v + nv > this.cap) this.cap *= 2;
       this.alloc(old);
     }
@@ -84,7 +88,7 @@
       const v = this.v, i = this.i;
       return {
         pos: this.pos.slice(0, v * 3), nor: this.nor.slice(0, v * 3), uv: this.uv.slice(0, v * 2),
-        col: this.col.slice(0, v * 3), wet: this.wet.slice(0, v),
+        col: this.col.slice(0, v * 3), wet: this.wet.slice(0, v), lamp: this.lamp.slice(0, v),
         idx: v < 65536 ? Uint16Array.from(this.idx.subarray(0, i)) : this.idx.slice(0, i)
       };
     }
@@ -126,7 +130,7 @@
   }
 
   let minLight = 0.24;
-  function sky(q) {
+  function skyRaw(q) {
     const col = q % PA;
     const y = (q - col) / PA - 1;
     const top = padTop[col];
@@ -134,11 +138,56 @@
     const v = 1 - (top - y + 1) * 0.13;
     return v < minLight ? minLight : v;
   }
+  /** Light at a cell: the sky, or a nearby glowing block if that is brighter. */
+  function sky(q) { const v = skyRaw(q); return anyLight && blk[q] > v ? blk[q] : v; }
+  /** How much a glowing block outshines the sky at a cell (the warm glow the shader adds, even at night). */
+  function lampAt(q) { const v = blk[q] - 0.55 * skyRaw(q); return v > 0 ? v : 0; }
 
-  const ao = [0, 0, 0, 0], li = [0, 0, 0, 0], tint = [1, 1, 1];
+  /** The glowing blocks of a chunk (cached; world.setBlock clears the cache). */
+  function glowList(c) {
+    if (c.glowList) return c.glowList;
+    const out = [], b = c.blocks, n = Math.min(CY, c.maxY + 1) * 256;
+    for (let i = 0; i < n; i++) if (GLOW[b[i]]) out.push(i);
+    c.glowList = out;
+    return out;
+  }
+  /** Spreads light from every glowing block within LIGHT_R of the padded volume (no shadows: cheap, and caves are narrow). */
+  function fillLight(world, ch) {
+    anyLight = false;
+    const x0 = ch.x0 - 1, z0 = ch.z0 - 1;   // world position of pad column (0, 0)
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const c = world.getChunk(ch.cx + dx, ch.cz + dz);
+      if (!c || !c.generated) continue;
+      const list = glowList(c);
+      for (let k = 0; k < list.length; k++) {
+        const i = list[k], sx = c.x0 + (i & 15), sz = c.z0 + ((i >> 4) & 15), sy = i >> 8;
+        const px = sx - x0, pz = sz - z0;
+        if (px < -LIGHT_R || px > PW - 1 + LIGHT_R || pz < -LIGHT_R || pz > PW - 1 + LIGHT_R) continue;
+        if (!anyLight) { blk.fill(0); anyLight = true; }
+        const ax = Math.max(0, px - LIGHT_R), bx = Math.min(PW - 1, px + LIGHT_R);
+        const az = Math.max(0, pz - LIGHT_R), bz = Math.min(PW - 1, pz + LIGHT_R);
+        const ay = Math.max(0, sy + 1 - LIGHT_R), by = Math.min(PH - 1, sy + 1 + LIGHT_R);
+        for (let y = ay; y <= by; y++) {
+          const ddy = y - (sy + 1);
+          for (let z = az; z <= bz; z++) {
+            const ddz = z - pz;
+            for (let x = ax; x <= bx; x++) {
+              const ddx = x - px, d = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
+              if (d > LIGHT_R) continue;
+              const v = 0.96 * (1 - d / (LIGHT_R + 1.5)), q = x + z * PW + y * PA;
+              if (v > blk[q]) blk[q] = v;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  const ao = [0, 0, 0, 0], li = [0, 0, 0, 0], lm = [0, 0, 0, 0], tint = [1, 1, 1];
 
   function build(world, ch, uvTable, fancyLeaves) {
     fillPad(world, ch);
+    fillLight(world, ch);
     minLight = world.minLight || 0.24;
     gOpaque.reset(); gCutout.reset();
     const gen = world.gen;
@@ -168,12 +217,13 @@
             const s1 = pad[q1], s2 = pad[q2], s3 = pad[q3];
             const a1 = AO_OCC[s1], a2 = AO_OCC[s2], a3 = AO_OCC[s3];
             const lvl = a1 && a2 ? 0 : 3 - (a1 + a2 + a3);
-            let sum = sky(np), n = 1;
-            if (!OPAQUE[s1]) { sum += sky(q1); n++; }
-            if (!OPAQUE[s2]) { sum += sky(q2); n++; }
-            if (!OPAQUE[s3] && (!OPAQUE[s1] || !OPAQUE[s2])) { sum += sky(q3); n++; }
+            let sum = sky(np), n = 1, lsum = anyLight ? lampAt(np) : 0;
+            if (!OPAQUE[s1]) { sum += sky(q1); n++; if (anyLight) lsum += lampAt(q1); }
+            if (!OPAQUE[s2]) { sum += sky(q2); n++; if (anyLight) lsum += lampAt(q2); }
+            if (!OPAQUE[s3] && (!OPAQUE[s1] || !OPAQUE[s2])) { sum += sky(q3); n++; if (anyLight) lsum += lampAt(q3); }
             ao[k] = lvl;
             li[k] = AO_CURVE[lvl] * (sum / n) * jit;
+            lm[k] = AO_CURVE[lvl] * (lsum / n);
           }
           let r = 1, gg = 1, b = 1;
           if ((tmode === 1 && f === 2) || tmode === 2) { r = tr; gg = tg; b = tb; }
@@ -193,6 +243,7 @@
             const L = glow ? 255 : li[k] * 255;
             g.col[vi * 3] = Math.min(255, L * r); g.col[vi * 3 + 1] = Math.min(255, L * gg); g.col[vi * 3 + 2] = Math.min(255, L * b);
             g.wet[vi] = wet;
+            g.lamp[vi] = glow ? 0 : Math.min(255, lm[k] * 255);   // block light: a warm glow the shader adds even at night
           }
           const I = g.idx;
           if (ao[0] + ao[2] >= ao[1] + ao[3]) {
@@ -208,5 +259,5 @@
     return { opaque: gOpaque.result(), cutout: gCutout.result() };
   }
 
-  OM.Mesher = { build, FACES };
+  OM.Mesher = { build, FACES, LIGHT_R };
 })();

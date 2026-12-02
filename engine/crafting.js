@@ -4,7 +4,7 @@
  * world hooks in interaction.js, which makes everything here easy to test on its own.
  *
  * Item ids: blocks 1-99 (the block id), plants 101-120, buckets 200-201, materials 210-237, food 240-246,
- *           bow 250, tools 300-319 (tier * 4 + kind), hoes 350-354, armour 400-419 (tier * 4 + piece).          */
+ *           bow 250, boat 251, tools 300-319 (tier * 4 + kind), hoes 350-354, armour 400-419 (tier * 4 + piece).          */
 (function () {
   'use strict';
   const OM = window.OM;
@@ -36,6 +36,9 @@
   // the bow: hold right-click to draw, let go to loose an arrow (needs arrows in the bag)
   I.BOW = 250;
   Items.defs[250] = { id: 250, name: 'Bow', kind: 'bow', material: 'bow', dur: 200, max: 1, icon: null };
+  // the boat: right-click water to set it down, right-click it to climb in (see boats.js)
+  I.BOAT = 251;
+  Items.defs[251] = { id: 251, name: 'Boat', kind: 'boat', material: 'boat', max: 1, icon: null };
 
   // --------------------------------------------------------------------- tools
   const KINDS = ['pickaxe', 'axe', 'shovel', 'sword'];
@@ -209,6 +212,7 @@
   shaped(['S S', 'SSS', 'S S'], { S: I.STICK }, B.SCAFFOLD, 4);
   shaped(['PSP', 'SPS', 'PSP'], { P: I.BLAST_POWDER, S: B.SAND }, B.BLAST_KEG, 1);
   shaped([' ST', 'S T', ' ST'], { S: I.STICK, T: I.STRING }, I.BOW, 1);
+  shaped(['P P', 'PPP'], { P: G.planks }, I.BOAT, 1);
   shaped(['F', 'S', 'E'], { F: I.FLINT, S: I.STICK, E: I.FEATHER }, I.ARROW, 4);
   shaped(['SS', 'SS'], { S: B.SAND }, B.SANDSTONE, 1);
   shaped(['DD', 'DD'], { D: B.DUSKSTONE }, B.DUSK_BRICKS, 4);
@@ -267,7 +271,7 @@
   const SMELT = new Map([[I.RAW_IRON, I.IRON_INGOT], [I.EMBER_SCRAP, I.EMBER_INGOT], [B.COBBLE, B.STONE], [B.MOSSY_COBBLE, B.STONE], [B.SAND, B.GLASS], [B.CLAY, B.BRICKS],
     [I.RAW_GOLD, I.GOLD_INGOT], [I.RAW_MEAT, I.COOKED_MEAT], [B.STONE, B.SMOOTH_STONE]]);
   const FUEL = new Map([[I.COAL, 80], [B.COAL_BLOCK, 720], [B.OAK_LOG, 15], [B.BIRCH_LOG, 15], [B.SPRUCE_LOG, 15], [B.PLANKS, 15], [B.BIRCH_PLANKS, 15],
-    [B.SPRUCE_PLANKS, 15], [B.CRAFTING_TABLE, 15], [B.CHEST, 15], [B.BOOKSHELF, 15], [B.SCAFFOLD, 5], [I.STICK, 5], [B.HAY_BALE, 10], [I.BOW, 15]]);
+    [B.SPRUCE_PLANKS, 15], [B.CRAFTING_TABLE, 15], [B.CHEST, 15], [B.BOOKSHELF, 15], [B.SCAFFOLD, 5], [I.STICK, 5], [B.HAY_BALE, 10], [I.BOW, 15], [I.BOAT, 20]]);
   const SMELT_SECONDS = 8;
 
   /** One furnace: slots[0] input, slots[1] fuel, slots[2] output. burn = seconds of fire left. */

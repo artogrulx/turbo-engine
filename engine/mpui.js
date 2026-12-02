@@ -93,11 +93,11 @@
     while (log.children.length > MAX_LINES) log.removeChild(log.firstChild);
     log.scrollTop = log.scrollHeight;
   }
-  function chatOpen() {
+  function chatOpen(prefill) {
     $('chat').classList.add('open');
     $('chat-form').classList.remove('hidden');
     const i = $('chat-input');
-    i.value = '';
+    i.value = prefill || '';
     i.focus();
     $('chat-log').scrollTop = $('chat-log').scrollHeight;
   }
@@ -126,10 +126,13 @@
       $('mp-server').addEventListener('input', () => { clearTimeout(probeTimer); probeTimer = setTimeout(probe, 700); });
       $('mp-server').addEventListener('change', probe);
       for (const id of ['mp-dl-html', 'mp-dl-zip']) $(id).addEventListener('click', (e) => { if ($(id).classList.contains('disabled')) e.preventDefault(); });
-      $('chat-form').addEventListener('submit', (e) => e.preventDefault());
+      const send = () => { const t = $('chat-input').value.trim(); if (t) api.onChatSend(t); api.onChatClose(false); };
+      // Enter, the Send button, or a phone keyboard's "send" key (which may only submit the form)
+      $('chat-form').addEventListener('submit', (e) => { e.preventDefault(); send(); });
+      $('chat-cancel').addEventListener('click', (e) => { e.preventDefault(); api.onChatClose(true); });
       $('chat-input').addEventListener('keydown', (e) => {
-        if (e.code === 'Enter') { e.preventDefault(); const t = $('chat-input').value.trim(); if (t) api.onChatSend(t); api.onChatClose(false); }
-        else if (e.code === 'Escape') { e.preventDefault(); api.onChatClose(true); }
+        if (e.code === 'Enter' || e.key === 'Enter') { e.preventDefault(); send(); }
+        else if (e.code === 'Escape' || e.key === 'Escape') { e.preventDefault(); api.onChatClose(true); }
         e.stopPropagation();
       });
     },
