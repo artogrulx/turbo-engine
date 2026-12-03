@@ -79,6 +79,12 @@
     const log = $('chat-log');
     const line = document.createElement('div');
     line.className = 'chat-line' + (m.sys ? ' sys' : '');
+    if (m.tag) {
+      const tag = document.createElement('span');
+      tag.className = 'chat-tag';
+      tag.textContent = m.tag;
+      line.appendChild(tag);
+    }
     if (!m.sys) {
       const who = document.createElement('span');
       who.className = 'chat-who';

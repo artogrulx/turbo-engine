@@ -115,7 +115,7 @@
       fatal('Three.js could not be loaded', 'The 3D library is fetched from a CDN (jsDelivr / unpkg). Check your internet connection and reload the page.');
       return;
     }
-    const missing = ['Noise', 'Blocks', 'Textures', 'TerrainGen', 'Mesher', 'World', 'Water', 'Sky', 'Nature', 'Wildlife', 'Player', 'Interaction', 'AudioFX', 'Net', 'RemotePlayers', 'MpUI', 'Inventory', 'Crafting', 'Furnaces', 'Mobs', 'Realms', 'Chests', 'Crops', 'Trades', 'Boats', 'Touch', 'Companion']
+    const missing = ['Noise', 'Blocks', 'Textures', 'TerrainGen', 'Mesher', 'World', 'Water', 'Sky', 'Nature', 'Wildlife', 'Player', 'Interaction', 'AudioFX', 'Net', 'RemotePlayers', 'MpUI', 'Inventory', 'Crafting', 'Furnaces', 'Mobs', 'Realms', 'Chests', 'Crops', 'Trades', 'Boats', 'Touch', 'Companion', 'Messenger']
       .filter((k) => !OM[k]);
     if (missing.length) {
       fatal('Some game files did not load', `Missing modules: ${missing.join(', ')}. If the game was just updated, your browser may be mixing the new page with older cached files — refresh with Ctrl+Shift+R (Cmd+Shift+R on a Mac). Otherwise make sure the engine/ folder sits next to index.html.`);
@@ -339,6 +339,7 @@
     setupUI();
     setupTouch();
     OM.MpUI.setEnabled(true);   // the chat box works alone too (/commands); in a room it also talks to everyone
+    setupMessenger();
     applySettings(true);
     window.addEventListener('resize', onResize);
     onResize();
@@ -881,6 +882,7 @@
   function sendChat(text) {
     if (text[0] === '/') { runCommand(text); return; }
     if (G.mp && G.mp.net.connected) G.mp.net.sendChat(text);
+    else if (G.messenger && G.messenger.ready) groupSend(text);   // alone and signed in: plain chat goes to the group
     else {
       const cfg = G.mpCfg || {};
       OM.MpUI.chatAdd({ name: cfg.name || 'You', color: /^#[0-9a-f]{6}$/i.test(cfg.color) ? cfg.color : '#ffe08a', text });
@@ -888,6 +890,58 @@
     }
     if (G.companion) G.companion.hear(text);                  // Glimmer listens when it is close or hears its name
   }
+  // ------------------------------------------------------------- messenger (the owner's messaging app)
+  const GROUP_TAG = OM.Messenger.GROUP_NAME;
+  const NAME_COLORS = ['#ffd166', '#8ce99a', '#74c0fc', '#ffa8a8', '#e599f7', '#ffc078', '#63e6be', '#a5d8ff'];
+  const nameColor = (n) => { let h = 0; for (const ch of String(n)) h = (h * 31 + ch.charCodeAt(0)) | 0; return NAME_COLORS[Math.abs(h) % NAME_COLORS.length]; };
+  /** Writes in the MINECRAFT gamer group (shown at once, sent in the background). */
+  function groupSend(text) {
+    const M = G.messenger;
+    if (!M.ready) { say(M.signedIn ? M.describe() : 'Sign in to your messaging app first: Settings → Messenger.'); return; }
+    OM.MpUI.chatAdd({ tag: GROUP_TAG, name: (M.me && M.me.display_name) || M.username, color: nameColor((M.me && M.me.display_name) || M.username), text });
+    M.send(text).then((r) => { if (!r.ok) say('Not sent to ' + GROUP_TAG + ': ' + r.text); });
+  }
+  function setupMessenger() {
+    const M = G.messenger = new OM.Messenger();
+    let shown = M.status, busy = false;
+    const paint = (st, text) => {
+      const el = $('msg-status');
+      el.textContent = text;
+      el.classList.toggle('ok', st === 'on');
+      el.classList.toggle('bad', st === 'error' || st === 'nogroup');
+      show('msg-signout', M.signedIn);
+      $('msg-signin').textContent = M.signedIn ? 'Sign in again' : 'Sign in';
+    };
+    M.onStatus = (st, text) => {
+      paint(st, text);
+      if (st !== shown && G.started) {
+        if (st === 'on') say('Messenger: you are in the ' + GROUP_TAG + ' chat. ' + (G.mp ? 'Use /g to write there.' : 'Anything you type goes there (or use /g).'));
+        else if (st === 'nogroup' || (st === 'error' && !M.signedIn)) say('Messenger: ' + text);
+      }
+      shown = st;
+    };
+    M.onMessage = (m, history) => {
+      OM.MpUI.chatAdd({ tag: GROUP_TAG, name: m.sender_name + (m.sender_role === 'owner' ? ' ★' : ''), color: nameColor(m.sender_name), text: m.body });
+      if (!history && G.audio) G.audio.play('pop');
+    };
+    $('msg-server').value = M.server;
+    $('msg-user').value = M.username;
+    const go = async () => {
+      if (busy) return;
+      busy = true; $('msg-signin').disabled = true;
+      const r = await M.signIn($('msg-server').value, $('msg-user').value, $('msg-pass').value);
+      $('msg-pass').value = '';                              // never kept on the page either
+      if (r.ok) $('msg-server').value = M.server;
+      busy = false; $('msg-signin').disabled = false;
+      paint(M.status, r.text);
+    };
+    bindClick('msg-signin', go);
+    bindClick('msg-signout', () => { M.signOut(); });
+    $('msg-form').addEventListener('submit', (e) => { e.preventDefault(); go(); });
+    for (const id of ['msg-server', 'msg-user', 'msg-pass']) $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    paint(M.status, M.describe());
+  }
+
   function compass(dx, dz) {
     const a = (Math.atan2(dx, -dz) * 180) / Math.PI, names = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
     return names[((Math.round(a / 45) % 8) + 8) % 8];
@@ -897,7 +951,7 @@
     const num = (v, base) => { if (v === undefined) return NaN; if (v[0] === '~') return base + (v.length > 1 ? Number(v.slice(1)) : 0); return Number(v); };
     switch (c) {
       case 'help': case '?':
-        say('Commands: /day · /night · /time <hour 0-24> · /mode survival|creative · /tp <x> [y] <z> · /spawn · /where · /village · /seed · /clear');
+        say('Commands: /g <message> (the ' + GROUP_TAG + ' chat) · /day · /night · /time <hour 0-24> · /mode survival|creative · /tp <x> [y] <z> · /spawn · /where · /village · /seed · /clear');
         break;
       case 'day': case 'night': case 'time': {
         if (G.mp) { say('In a shared world the server keeps the time.'); break; }
@@ -944,6 +998,11 @@
         if (!v) { say('No village within 1500 blocks.'); break; }
         const dx = v.x - P.pos.x, dz = v.z - P.pos.z, d = Math.round(Math.hypot(dx, dz));
         say(d < 30 ? 'You are in a village.' : 'The nearest village is ' + d + ' blocks ' + compass(dx, dz) + ', at ' + v.x + ' ' + v.z + '.');
+        break;
+      }
+      case 'g': case 'group': case 'gc': {
+        const msg = line.replace(/^\/\S+\s*/, '');
+        if (msg) groupSend(msg); else say('Messenger: ' + G.messenger.describe());
         break;
       }
       case 'seed': say('World seed: ' + G.seed); break;
@@ -1315,6 +1374,7 @@
       updatePortals(dt);
       if (G.endingTimer > 0 && (G.endingTimer -= dt) <= 0) { G.endingTimer = -1; if (document.pointerLockElement) document.exitPointerLock(); setState('ending'); }
     }
+    if (G.messenger && st !== 'loading') G.messenger.update(Math.min(dt, 1));
     G.audio.update(dt, { daylight: G.sky.daylight, underwater: G.underwater, beeDist: nearestBeeDistance(), paused: !live });
 
     $('underwater-overlay').style.opacity = (G.underwater * 0.85).toFixed(3);

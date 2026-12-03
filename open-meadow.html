@@ -332,11 +332,11 @@ kbd {
 a.btn { text-decoration: none; color: var(--ink); }
 a.btn.primary { color: #0f2410; }
 .btn.disabled { opacity: 0.4; pointer-events: none; }
-input[type="text"] {
+input[type="text"], input[type="password"], input[type="url"] {
   flex: 1; min-width: 0; padding: 8px 11px; border-radius: 10px; color: var(--ink); font: 14px var(--font);
   background: rgba(0, 0, 0, 0.3); border: 1px solid var(--line-strong); -webkit-user-select: text; user-select: text;
 }
-input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+input[type="text"]:focus, input[type="password"]:focus, input[type="url"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .mp-panel { width: min(600px, 100%); }
 .mp-intro { margin: 0 0 12px; }
 .mp-connected {
@@ -514,6 +514,16 @@ body.touch #hint { top: 58px; }
   #tc-stick { width: 104px; height: 104px; }
   #tc-knob { width: 46px; height: 46px; }
 }
+
+/* ---- messenger (settings section and group lines in the chat) ---- */
+.msg-box { margin: 18px 0 6px; padding-top: 14px; border-top: 1px solid var(--line); }
+.msg-box h3 { margin: 0 0 4px; font-size: 16px; }
+.msg-intro { margin: 0 0 10px; font-size: 12px; }
+.msg-buttons { margin-top: 10px; }
+.msg-status { min-height: 1.4em; margin: 8px 0 0; font-size: 13px; }
+.msg-status.ok { color: #b9ec97; }
+.msg-status.bad { color: #ffb4ab; }
+.chat-tag { display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 4px; font-size: 11px; font-weight: 700; background: rgba(120, 170, 255, 0.28); color: #d6e6ff; }
 
 </style>
 </head>
@@ -736,6 +746,23 @@ body.touch #hint { top: 58px; }
         <label for="set-volume">Volume</label>
         <div class="control"><input id="set-volume" type="range" min="0" max="1" step="0.05"><output id="set-volume-val"></output></div>
       </div>
+      <div class="msg-box">
+        <h3>Messenger — <span id="msg-group-name">MINECRAFT gamer</span> chat</h3>
+        <p class="muted msg-intro">Sign in with your messaging-app account to read and write in the group chat from inside the game. Your password is sent only to the messaging server and is not saved here.</p>
+        <form id="msg-form" class="settings-grid" autocomplete="on">
+          <label for="msg-server">Server</label>
+          <div class="control"><input id="msg-server" type="url" autocomplete="url" spellcheck="false" placeholder="https://…onrender.com"></div>
+          <label for="msg-user">Username</label>
+          <div class="control"><input id="msg-user" type="text" autocomplete="username" spellcheck="false" autocapitalize="off" maxlength="64"></div>
+          <label for="msg-pass">Password</label>
+          <div class="control"><input id="msg-pass" type="password" autocomplete="current-password" maxlength="128"></div>
+        </form>
+        <div class="btn-row msg-buttons">
+          <button id="msg-signin" class="btn" type="button">Sign in</button>
+          <button id="msg-signout" class="btn hidden" type="button">Sign out</button>
+        </div>
+        <p id="msg-status" class="muted msg-status"></p>
+      </div>
       <p class="muted">World seed: <span id="seed-label"></span></p>
       <div class="menu-buttons"><button id="btn-settings-back" class="btn primary" type="button">Done</button></div>
     </div>
@@ -758,6 +785,7 @@ body.touch #hint { top: 58px; }
         <kbd>1 – 9 · Wheel</kbd><span>Choose hotbar slot</span>
         <kbd>E</kbd><span>Open / close inventory and the 2×2 crafting grid (Recipes button lists every recipe)</span>
         <kbd>Esc</kbd><span>Pause and release the mouse</span>
+        <kbd>/g</kbd><span>Write in the MINECRAFT gamer group chat of your messaging app (sign in under Settings → Messenger). In single player, plain chat goes to the group too.</span>
         <kbd>T · /</kbd><span>Chat — talk to the room in multiplayer; alone or not, type /help for commands (/day, /night, /time, /mode, /tp, /spawn, /where, /village, /seed)</span>
         <kbd>Boat</kbd><span>Craft one from five planks (a U shape), right-click water to set it down, right-click it to climb in · W / S row, A / D steer, C steps out · hit it twice to pick it up</span>
         <kbd>Touch</kbd><span>On a phone or tablet the on-screen controls appear by themselves: left stick moves (push to the rim to sprint), drag on the right to look, tap to use or place, touch and hold to mine, plus Jump, Crouch, Mine, Use, Bag, Chat and Pause buttons. Tap a hotbar slot to pick it. Settings → Touch controls can force them on or off.</span>
@@ -9976,6 +10004,12 @@ body.touch #hint { top: 58px; }
     const log = $('chat-log');
     const line = document.createElement('div');
     line.className = 'chat-line' + (m.sys ? ' sys' : '');
+    if (m.tag) {
+      const tag = document.createElement('span');
+      tag.className = 'chat-tag';
+      tag.textContent = m.tag;
+      line.appendChild(tag);
+    }
     if (!m.sys) {
       const who = document.createElement('span');
       who.className = 'chat-who';
@@ -10080,6 +10114,193 @@ body.touch #hint { top: 58px; }
     },
     showPlayers(on) { $('players-list').classList.toggle('hidden', !on); }
   };
+})();
+
+</script>
+<script>
+/* Open Meadow — engine/messenger.js
+ * A link to the owner's own messaging app (a separate project: server.py on Render, chat.html, dashboard.html).
+ * Sign in once in Settings with your messaging-app username and password; the game then shows the group chat
+ * called "MINECRAFT gamer" inside its own chat box and can post to it. Who is in that group is decided in the
+ * messaging app's dashboard, not here.
+ *
+ * What is kept in this browser: the server address, the username and the session token the server hands back.
+ * The password is sent once, to the server, at sign-in, and is never stored.
+ *
+ * Server API used (JSON over POST, "Authorization: Bearer <token>"):
+ *   /api/login   { username, password, remember }  -> { token, me }
+ *   /api/logout  {}
+ *   /api/sync    { after }                         -> { me, conversations: [{ id, name, kind?, ... }], messages, cursor }
+ *   /api/history { conv }                          -> { messages }
+ *   /api/send    { conv, body }                    -> { message }
+ * A group appears in `conversations` with a negative id (and kind "group") for its members only; see the
+ * integration notes for the messaging app. Pure logic + fetch; main.js owns the screens. */
+(function () {
+  'use strict';
+  const OM = window.OM;
+  const KEY = 'openmeadow.messenger.v1';
+  const GROUP_NAME = 'MINECRAFT gamer';
+  const DEFAULT_SERVER = 'https://messaging-app-cby7.onrender.com';
+  const POLL_SECONDS = 4, MAX_BODY = 4000;
+
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (e) { return {}; } };
+  const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify(o)); return true; } catch (e) { return false; } };
+
+  /** https://host[:port], or http:// for this computer only. Returns '' when the address is not acceptable. */
+  function cleanServer(raw) {
+    let s = String(raw || '').trim();
+    if (!s) return '';
+    if (!/^[a-z]+:\/\//i.test(s)) s = (/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(s) ? 'http://' : 'https://') + s;
+    let u;
+    try { u = new URL(s); } catch (e) { return ''; }
+    const local = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(u.hostname);
+    if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) return '';
+    return u.origin;
+  }
+  const isGroup = (c) => c && (c.kind === 'group' || c.id < 0) && String(c.name || '').trim().toLowerCase() === GROUP_NAME.toLowerCase();
+
+  class Messenger {
+    constructor() {
+      const d = load();
+      this.server = cleanServer(d.server) || DEFAULT_SERVER;
+      this.username = typeof d.username === 'string' ? d.username : '';
+      this.token = typeof d.token === 'string' ? d.token : '';
+      this.me = null; this.group = null; this.cursor = null;
+      this.status = this.token ? 'connecting' : 'off';     // off | connecting | on | nogroup | error
+      this.error = '';
+      this.busy = false; this.wait = 0; this.fails = 0; this.seen = new Set();
+      this.onMessage = null;   // (msg, isHistory) => void   msg: { id, sender_name, sender_role, body, at, mine }
+      this.onStatus = null;    // (status, text) => void
+    }
+    get signedIn() { return !!this.token; }
+    get ready() { return this.status === 'on' && !!this.group; }
+
+    persist() { save({ server: this.server, username: this.username, token: this.token }); }
+    setStatus(s, text) {
+      this.status = s; this.error = text || '';
+      if (this.onStatus) this.onStatus(s, this.describe());
+    }
+    describe() {
+      switch (this.status) {
+        case 'off': return 'Not signed in. Enter your messaging-app username and password to join the ' + GROUP_NAME + ' chat.';
+        case 'connecting': return 'Connecting to ' + this.server.replace(/^https?:\/\//, '') + '… (a sleeping free server can take about a minute to wake up)';
+        case 'on': return 'Signed in as ' + ((this.me && this.me.display_name) || this.username) + ' — the ' + GROUP_NAME + ' chat shows in the game chat (T).';
+        case 'nogroup': return 'Signed in as ' + ((this.me && this.me.display_name) || this.username) + ', but you are not in the ' + GROUP_NAME +
+          ' group yet. The owner adds people to it in the messaging app\'s dashboard.';
+        default: return this.error || 'Something went wrong.';
+      }
+    }
+
+    async call(path, body, timeoutMs) {
+      const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+      const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs || 75000) : null;
+      try {
+        const headers = { 'Content-Type': 'application/json' };
+        if (this.token) headers.Authorization = 'Bearer ' + this.token;
+        const r = await fetch(this.server + path, { method: 'POST', headers, body: JSON.stringify(body || {}), signal: ctl ? ctl.signal : undefined, cache: 'no-store' });
+        let data = null;
+        try { data = await r.json(); } catch (e) { data = null; }
+        if (!r.ok) { const err = new Error((data && (data.error || data.message)) || ('The server answered ' + r.status + '.')); err.status = r.status; throw err; }
+        return data || {};
+      } catch (e) {
+        if (e.name === 'AbortError') { const err = new Error('The messaging server did not answer in time.'); err.status = 0; throw err; }
+        if (e.status === undefined) { const err = new Error('Could not reach the messaging server (' + this.server.replace(/^https?:\/\//, '') + ').'); err.status = 0; throw err; }
+        throw e;
+      } finally { if (timer) clearTimeout(timer); }
+    }
+
+    /** Signs in; resolves to { ok, text }. */
+    async signIn(server, username, password) {
+      const s = cleanServer(server);
+      if (!s) return { ok: false, text: 'That server address does not look right — it should start with https://' };
+      username = String(username || '').trim();
+      if (!username || !password) return { ok: false, text: 'Type your username and password.' };
+      this.server = s; this.username = username; this.token = '';
+      this.setStatus('connecting');
+      try {
+        const r = await this.call('/api/login', { username, password, remember: true });
+        if (!r.token) throw new Error('The server did not hand back a session.');
+        this.token = r.token; this.me = r.me || null; this.cursor = null; this.group = null; this.seen.clear();
+        this.persist();
+        await this.refresh(true);
+        return { ok: true, text: this.describe() };
+      } catch (e) {
+        this.token = ''; this.persist();
+        this.setStatus('error', e.status === 401 ? 'Wrong username or password.' : e.message);
+        return { ok: false, text: this.describe() };
+      }
+    }
+    async signOut() {
+      const had = this.token;
+      if (had) { try { await this.call('/api/logout', {}, 8000); } catch (e) { /* signed out here anyway */ } }
+      this.token = ''; this.me = null; this.group = null; this.cursor = null; this.seen.clear();
+      this.persist();
+      this.setStatus('off');
+    }
+
+    /** One sync with the server (first time: find the group and show its last few messages). */
+    async refresh(first) {
+      if (!this.token) return;
+      const r = await this.call('/api/sync', { after: this.cursor }, first ? 75000 : 30000);
+      this.me = r.me || this.me;
+      const g = (r.conversations || []).find(isGroup) || null;
+      const joined = g && (!this.group || this.group.id !== g.id);
+      this.group = g;
+      const prevCursor = this.cursor;
+      if (typeof r.cursor === 'number') this.cursor = r.cursor;
+      if (joined) {                                         // just signed in, or just added to the group: show recent history
+        const h = await this.call('/api/history', { conv: g.id }, 30000);
+        for (const m of (h.messages || []).slice(-6)) this.deliver(m, true);
+      }
+      if (prevCursor !== null && g) for (const m of r.messages || []) if (m.conv === g.id) this.deliver(m, false);
+      const st = g ? 'on' : 'nogroup';
+      if (st !== this.status || first) this.setStatus(st);
+    }
+    deliver(m, history) {
+      if (!m || this.seen.has(m.id)) return;
+      this.seen.add(m.id);
+      if (this.seen.size > 500) this.seen = new Set(Array.from(this.seen).slice(-300));
+      const mine = !!(this.me && m.sender_id === this.me.id);
+      if (mine && !history) return;                          // already shown when it was sent
+      if (this.onMessage) this.onMessage({ id: m.id, sender_name: m.sender_name, sender_role: m.sender_role, body: String(m.body || ''), at: m.at, mine }, history);
+    }
+    /** Posts to the group. Resolves to { ok, text }. */
+    async send(text) {
+      text = String(text || '').trim().slice(0, MAX_BODY);
+      if (!text) return { ok: false, text: 'Write a message first.' };
+      if (!this.token) return { ok: false, text: 'Sign in to the messaging app first (Settings → Messenger).' };
+      if (!this.group) return { ok: false, text: 'You are not in the ' + GROUP_NAME + ' group yet.' };
+      try {
+        const r = await this.call('/api/send', { conv: this.group.id, body: text }, 30000);
+        if (r.message) this.seen.add(r.message.id);
+        return { ok: true };
+      } catch (e) {
+        if (e.status === 401) { this.token = ''; this.persist(); this.setStatus('error', 'Your messaging-app session ended — sign in again in Settings.'); }
+        return { ok: false, text: e.message };
+      }
+    }
+
+    /** Call every frame; polls every few seconds while signed in. */
+    update(dt) {
+      if (!this.token || this.busy) return;
+      if ((this.wait -= dt) > 0) return;
+      this.busy = true;
+      const first = this.status === 'connecting' || this.status === 'error';
+      this.refresh(first).then(() => { this.fails = 0; this.wait = POLL_SECONDS; })
+        .catch((e) => {
+          this.fails++;
+          if (e.status === 401) { this.token = ''; this.persist(); this.setStatus('error', 'Your messaging-app session ended — sign in again in Settings.'); return; }
+          this.wait = Math.min(60, POLL_SECONDS * Math.pow(2, Math.min(4, this.fails)));
+          if (this.fails === 1 || this.status !== 'error') this.setStatus('error', e.message + ' Trying again…');
+        })
+        .then(() => { this.busy = false; });
+    }
+  }
+
+  OM.Messenger = Messenger;
+  OM.Messenger.GROUP_NAME = GROUP_NAME;
+  OM.Messenger.DEFAULT_SERVER = DEFAULT_SERVER;
+  OM.Messenger.cleanServer = cleanServer;
 })();
 
 </script>
@@ -11161,7 +11382,7 @@ body.touch #hint { top: 58px; }
       fatal('Three.js could not be loaded', 'The 3D library is fetched from a CDN (jsDelivr / unpkg). Check your internet connection and reload the page.');
       return;
     }
-    const missing = ['Noise', 'Blocks', 'Textures', 'TerrainGen', 'Mesher', 'World', 'Water', 'Sky', 'Nature', 'Wildlife', 'Player', 'Interaction', 'AudioFX', 'Net', 'RemotePlayers', 'MpUI', 'Inventory', 'Crafting', 'Furnaces', 'Mobs', 'Realms', 'Chests', 'Crops', 'Trades', 'Boats', 'Touch', 'Companion']
+    const missing = ['Noise', 'Blocks', 'Textures', 'TerrainGen', 'Mesher', 'World', 'Water', 'Sky', 'Nature', 'Wildlife', 'Player', 'Interaction', 'AudioFX', 'Net', 'RemotePlayers', 'MpUI', 'Inventory', 'Crafting', 'Furnaces', 'Mobs', 'Realms', 'Chests', 'Crops', 'Trades', 'Boats', 'Touch', 'Companion', 'Messenger']
       .filter((k) => !OM[k]);
     if (missing.length) {
       fatal('Some game files did not load', `Missing modules: ${missing.join(', ')}. If the game was just updated, your browser may be mixing the new page with older cached files — refresh with Ctrl+Shift+R (Cmd+Shift+R on a Mac). Otherwise make sure the engine/ folder sits next to index.html.`);
@@ -11385,6 +11606,7 @@ body.touch #hint { top: 58px; }
     setupUI();
     setupTouch();
     OM.MpUI.setEnabled(true);   // the chat box works alone too (/commands); in a room it also talks to everyone
+    setupMessenger();
     applySettings(true);
     window.addEventListener('resize', onResize);
     onResize();
@@ -11927,6 +12149,7 @@ body.touch #hint { top: 58px; }
   function sendChat(text) {
     if (text[0] === '/') { runCommand(text); return; }
     if (G.mp && G.mp.net.connected) G.mp.net.sendChat(text);
+    else if (G.messenger && G.messenger.ready) groupSend(text);   // alone and signed in: plain chat goes to the group
     else {
       const cfg = G.mpCfg || {};
       OM.MpUI.chatAdd({ name: cfg.name || 'You', color: /^#[0-9a-f]{6}$/i.test(cfg.color) ? cfg.color : '#ffe08a', text });
@@ -11934,6 +12157,58 @@ body.touch #hint { top: 58px; }
     }
     if (G.companion) G.companion.hear(text);                  // Glimmer listens when it is close or hears its name
   }
+  // ------------------------------------------------------------- messenger (the owner's messaging app)
+  const GROUP_TAG = OM.Messenger.GROUP_NAME;
+  const NAME_COLORS = ['#ffd166', '#8ce99a', '#74c0fc', '#ffa8a8', '#e599f7', '#ffc078', '#63e6be', '#a5d8ff'];
+  const nameColor = (n) => { let h = 0; for (const ch of String(n)) h = (h * 31 + ch.charCodeAt(0)) | 0; return NAME_COLORS[Math.abs(h) % NAME_COLORS.length]; };
+  /** Writes in the MINECRAFT gamer group (shown at once, sent in the background). */
+  function groupSend(text) {
+    const M = G.messenger;
+    if (!M.ready) { say(M.signedIn ? M.describe() : 'Sign in to your messaging app first: Settings → Messenger.'); return; }
+    OM.MpUI.chatAdd({ tag: GROUP_TAG, name: (M.me && M.me.display_name) || M.username, color: nameColor((M.me && M.me.display_name) || M.username), text });
+    M.send(text).then((r) => { if (!r.ok) say('Not sent to ' + GROUP_TAG + ': ' + r.text); });
+  }
+  function setupMessenger() {
+    const M = G.messenger = new OM.Messenger();
+    let shown = M.status, busy = false;
+    const paint = (st, text) => {
+      const el = $('msg-status');
+      el.textContent = text;
+      el.classList.toggle('ok', st === 'on');
+      el.classList.toggle('bad', st === 'error' || st === 'nogroup');
+      show('msg-signout', M.signedIn);
+      $('msg-signin').textContent = M.signedIn ? 'Sign in again' : 'Sign in';
+    };
+    M.onStatus = (st, text) => {
+      paint(st, text);
+      if (st !== shown && G.started) {
+        if (st === 'on') say('Messenger: you are in the ' + GROUP_TAG + ' chat. ' + (G.mp ? 'Use /g to write there.' : 'Anything you type goes there (or use /g).'));
+        else if (st === 'nogroup' || (st === 'error' && !M.signedIn)) say('Messenger: ' + text);
+      }
+      shown = st;
+    };
+    M.onMessage = (m, history) => {
+      OM.MpUI.chatAdd({ tag: GROUP_TAG, name: m.sender_name + (m.sender_role === 'owner' ? ' ★' : ''), color: nameColor(m.sender_name), text: m.body });
+      if (!history && G.audio) G.audio.play('pop');
+    };
+    $('msg-server').value = M.server;
+    $('msg-user').value = M.username;
+    const go = async () => {
+      if (busy) return;
+      busy = true; $('msg-signin').disabled = true;
+      const r = await M.signIn($('msg-server').value, $('msg-user').value, $('msg-pass').value);
+      $('msg-pass').value = '';                              // never kept on the page either
+      if (r.ok) $('msg-server').value = M.server;
+      busy = false; $('msg-signin').disabled = false;
+      paint(M.status, r.text);
+    };
+    bindClick('msg-signin', go);
+    bindClick('msg-signout', () => { M.signOut(); });
+    $('msg-form').addEventListener('submit', (e) => { e.preventDefault(); go(); });
+    for (const id of ['msg-server', 'msg-user', 'msg-pass']) $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    paint(M.status, M.describe());
+  }
+
   function compass(dx, dz) {
     const a = (Math.atan2(dx, -dz) * 180) / Math.PI, names = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
     return names[((Math.round(a / 45) % 8) + 8) % 8];
@@ -11943,7 +12218,7 @@ body.touch #hint { top: 58px; }
     const num = (v, base) => { if (v === undefined) return NaN; if (v[0] === '~') return base + (v.length > 1 ? Number(v.slice(1)) : 0); return Number(v); };
     switch (c) {
       case 'help': case '?':
-        say('Commands: /day · /night · /time <hour 0-24> · /mode survival|creative · /tp <x> [y] <z> · /spawn · /where · /village · /seed · /clear');
+        say('Commands: /g <message> (the ' + GROUP_TAG + ' chat) · /day · /night · /time <hour 0-24> · /mode survival|creative · /tp <x> [y] <z> · /spawn · /where · /village · /seed · /clear');
         break;
       case 'day': case 'night': case 'time': {
         if (G.mp) { say('In a shared world the server keeps the time.'); break; }
@@ -11990,6 +12265,11 @@ body.touch #hint { top: 58px; }
         if (!v) { say('No village within 1500 blocks.'); break; }
         const dx = v.x - P.pos.x, dz = v.z - P.pos.z, d = Math.round(Math.hypot(dx, dz));
         say(d < 30 ? 'You are in a village.' : 'The nearest village is ' + d + ' blocks ' + compass(dx, dz) + ', at ' + v.x + ' ' + v.z + '.');
+        break;
+      }
+      case 'g': case 'group': case 'gc': {
+        const msg = line.replace(/^\/\S+\s*/, '');
+        if (msg) groupSend(msg); else say('Messenger: ' + G.messenger.describe());
         break;
       }
       case 'seed': say('World seed: ' + G.seed); break;
@@ -12361,6 +12641,7 @@ body.touch #hint { top: 58px; }
       updatePortals(dt);
       if (G.endingTimer > 0 && (G.endingTimer -= dt) <= 0) { G.endingTimer = -1; if (document.pointerLockElement) document.exitPointerLock(); setState('ending'); }
     }
+    if (G.messenger && st !== 'loading') G.messenger.update(Math.min(dt, 1));
     G.audio.update(dt, { daylight: G.sky.daylight, underwater: G.underwater, beeDist: nearestBeeDistance(), paused: !live });
 
     $('underwater-overlay').style.opacity = (G.underwater * 0.85).toFixed(3);

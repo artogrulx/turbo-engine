@@ -51,6 +51,15 @@ You need a recent desktop browser with WebGL2 and an internet connection on firs
 - **Trust:** kindness slows the change (thank it, feed it light) and cruelty speeds it up (insults, hitting it). A moth that trusts you enough never turns. Survive the night and it wakes as a moth again.
 - **Hand lantern:** iron ingot over glass over coal. It lights your way while held, burns down in 10 minutes, and crafting it with coal refills it.
 
+**Messenger (your own messaging app):** the game can join the **MINECRAFT gamer** group chat of the owner's separate messaging app.
+- **Turning it on:** it is off until you sign in. On the title screen open **Settings**, scroll to **Messenger** and type your messaging-app username and password (the server address is filled in already).
+- **What is saved:** the password is sent only to the messaging server and is never saved. The game keeps just the session, so it signs in again by itself next time. **Sign out** forgets it.
+- **Chatting:** the group's messages appear in the game chat with a *MINECRAFT gamer* tag.
+  - **Alone:** anything you type in the chat goes to the group.
+  - **In a multiplayer room:** use `/g <message>`, since plain chat talks to the room.
+- **Who is in the group:** that is decided in the messaging app's dashboard. Someone who isn't a member is told to ask the owner.
+- **Needs the messaging server updated:** the server needs group-chat support for this to work. See *Messenger integration brief* (kept with the reports, not in this repository).
+
 **Touch screens:** on a phone or tablet the on-screen controls appear by themselves. The game detects a touch screen, and also notices the moment you touch the screen, then switches back if you pick up a real mouse.
 - **Movement:** a stick on the left (push it to the rim to sprint).
 - **Looking and acting:** drag anywhere on the right to look; tap to use or place; touch and hold to mine or attack.
@@ -131,6 +140,7 @@ engine/
   player.js       AABB physics, swimming, climbing, flying (creative), lava, health, hunger, armour and breath
   interaction.js  targeting, mining, placing, bucket, boats, held item, particles
   boats.js        boats: placing, floating, rowing, riding, saving
+  messenger.js    sign-in to the owner's messaging app and the MINECRAFT gamer group chat
   companion.js    Glimmer the moth companion: chat replies, world look-ups, its changing stages, the Hollow Moth hunt
   touch.js        touch-screen detection and the on-screen controls
   audio.js        synthesised sound effects and ambience

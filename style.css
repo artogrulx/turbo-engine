@@ -322,11 +322,11 @@ kbd {
 a.btn { text-decoration: none; color: var(--ink); }
 a.btn.primary { color: #0f2410; }
 .btn.disabled { opacity: 0.4; pointer-events: none; }
-input[type="text"] {
+input[type="text"], input[type="password"], input[type="url"] {
   flex: 1; min-width: 0; padding: 8px 11px; border-radius: 10px; color: var(--ink); font: 14px var(--font);
   background: rgba(0, 0, 0, 0.3); border: 1px solid var(--line-strong); -webkit-user-select: text; user-select: text;
 }
-input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+input[type="text"]:focus, input[type="password"]:focus, input[type="url"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .mp-panel { width: min(600px, 100%); }
 .mp-intro { margin: 0 0 12px; }
 .mp-connected {
@@ -504,3 +504,13 @@ body.touch #hint { top: 58px; }
   #tc-stick { width: 104px; height: 104px; }
   #tc-knob { width: 46px; height: 46px; }
 }
+
+/* ---- messenger (settings section and group lines in the chat) ---- */
+.msg-box { margin: 18px 0 6px; padding-top: 14px; border-top: 1px solid var(--line); }
+.msg-box h3 { margin: 0 0 4px; font-size: 16px; }
+.msg-intro { margin: 0 0 10px; font-size: 12px; }
+.msg-buttons { margin-top: 10px; }
+.msg-status { min-height: 1.4em; margin: 8px 0 0; font-size: 13px; }
+.msg-status.ok { color: #b9ec97; }
+.msg-status.bad { color: #ffb4ab; }
+.chat-tag { display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 4px; font-size: 11px; font-weight: 700; background: rgba(120, 170, 255, 0.28); color: #d6e6ff; }

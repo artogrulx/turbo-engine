@@ -6,7 +6,7 @@
   <title>Open Meadow</title>
   <meta name="description" content="Open Meadow — a living voxel meadow you can explore, dig and build in, right in the browser.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2379553a'/%3E%3Crect width='16' height='6' rx='2' fill='%2367b43e'/%3E%3Crect y='5' width='16' height='2' fill='%234f8a30'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=af2df35a5f">
+  <link rel="stylesheet" href="style.css?v=61451f7b35">
 </head>
 <body>
   <noscript><div class="noscript">Open Meadow needs JavaScript enabled.</div></noscript>
@@ -227,6 +227,23 @@
         <label for="set-volume">Volume</label>
         <div class="control"><input id="set-volume" type="range" min="0" max="1" step="0.05"><output id="set-volume-val"></output></div>
       </div>
+      <div class="msg-box">
+        <h3>Messenger — <span id="msg-group-name">MINECRAFT gamer</span> chat</h3>
+        <p class="muted msg-intro">Sign in with your messaging-app account to read and write in the group chat from inside the game. Your password is sent only to the messaging server and is not saved here.</p>
+        <form id="msg-form" class="settings-grid" autocomplete="on">
+          <label for="msg-server">Server</label>
+          <div class="control"><input id="msg-server" type="url" autocomplete="url" spellcheck="false" placeholder="https://…onrender.com"></div>
+          <label for="msg-user">Username</label>
+          <div class="control"><input id="msg-user" type="text" autocomplete="username" spellcheck="false" autocapitalize="off" maxlength="64"></div>
+          <label for="msg-pass">Password</label>
+          <div class="control"><input id="msg-pass" type="password" autocomplete="current-password" maxlength="128"></div>
+        </form>
+        <div class="btn-row msg-buttons">
+          <button id="msg-signin" class="btn" type="button">Sign in</button>
+          <button id="msg-signout" class="btn hidden" type="button">Sign out</button>
+        </div>
+        <p id="msg-status" class="muted msg-status"></p>
+      </div>
       <p class="muted">World seed: <span id="seed-label"></span></p>
       <div class="menu-buttons"><button id="btn-settings-back" class="btn primary" type="button">Done</button></div>
     </div>
@@ -249,6 +266,7 @@
         <kbd>1 – 9 · Wheel</kbd><span>Choose hotbar slot</span>
         <kbd>E</kbd><span>Open / close inventory and the 2×2 crafting grid (Recipes button lists every recipe)</span>
         <kbd>Esc</kbd><span>Pause and release the mouse</span>
+        <kbd>/g</kbd><span>Write in the MINECRAFT gamer group chat of your messaging app (sign in under Settings → Messenger). In single player, plain chat goes to the group too.</span>
         <kbd>T · /</kbd><span>Chat — talk to the room in multiplayer; alone or not, type /help for commands (/day, /night, /time, /mode, /tp, /spawn, /where, /village, /seed)</span>
         <kbd>Boat</kbd><span>Craft one from five planks (a U shape), right-click water to set it down, right-click it to climb in · W / S row, A / D steer, C steps out · hit it twice to pick it up</span>
         <kbd>Touch</kbd><span>On a phone or tablet the on-screen controls appear by themselves: left stick moves (push to the rim to sprint), drag on the right to look, tap to use or place, touch and hold to mine, plus Jump, Crouch, Mine, Use, Bag, Chat and Pause buttons. Tap a hotbar slot to pick it. Settings → Touch controls can force them on or off.</span>
@@ -321,30 +339,31 @@
     window.OPEN_MEADOW_CONFIG = { "server": "" };
   </script>
 
-  <script src="engine/noise.js?v=af2df35a5f"></script>
-  <script src="engine/blocks.js?v=af2df35a5f"></script>
-  <script src="engine/crafting.js?v=af2df35a5f"></script>
-  <script src="engine/survival.js?v=af2df35a5f"></script>
-  <script src="engine/textures.js?v=af2df35a5f"></script>
-  <script src="engine/terrain.js?v=af2df35a5f"></script>
-  <script src="engine/realms.js?v=af2df35a5f"></script>
-  <script src="engine/mesher.js?v=af2df35a5f"></script>
-  <script src="engine/world.js?v=af2df35a5f"></script>
-  <script src="engine/water.js?v=af2df35a5f"></script>
-  <script src="engine/sky.js?v=af2df35a5f"></script>
-  <script src="engine/nature.js?v=af2df35a5f"></script>
-  <script src="engine/wildlife.js?v=af2df35a5f"></script>
-  <script src="engine/player.js?v=af2df35a5f"></script>
-  <script src="engine/mobs.js?v=af2df35a5f"></script>
-  <script src="engine/boats.js?v=af2df35a5f"></script>
-  <script src="engine/companion.js?v=af2df35a5f"></script>
-  <script src="engine/interaction.js?v=af2df35a5f"></script>
-  <script src="engine/audio.js?v=af2df35a5f"></script>
-  <script src="engine/net.js?v=af2df35a5f"></script>
-  <script src="engine/remote.js?v=af2df35a5f"></script>
-  <script src="engine/mpui.js?v=af2df35a5f"></script>
-  <script src="engine/touch.js?v=af2df35a5f"></script>
-  <script src="inventory.js?v=af2df35a5f"></script>
-  <script src="main.js?v=af2df35a5f"></script>
+  <script src="engine/noise.js?v=61451f7b35"></script>
+  <script src="engine/blocks.js?v=61451f7b35"></script>
+  <script src="engine/crafting.js?v=61451f7b35"></script>
+  <script src="engine/survival.js?v=61451f7b35"></script>
+  <script src="engine/textures.js?v=61451f7b35"></script>
+  <script src="engine/terrain.js?v=61451f7b35"></script>
+  <script src="engine/realms.js?v=61451f7b35"></script>
+  <script src="engine/mesher.js?v=61451f7b35"></script>
+  <script src="engine/world.js?v=61451f7b35"></script>
+  <script src="engine/water.js?v=61451f7b35"></script>
+  <script src="engine/sky.js?v=61451f7b35"></script>
+  <script src="engine/nature.js?v=61451f7b35"></script>
+  <script src="engine/wildlife.js?v=61451f7b35"></script>
+  <script src="engine/player.js?v=61451f7b35"></script>
+  <script src="engine/mobs.js?v=61451f7b35"></script>
+  <script src="engine/boats.js?v=61451f7b35"></script>
+  <script src="engine/companion.js?v=61451f7b35"></script>
+  <script src="engine/interaction.js?v=61451f7b35"></script>
+  <script src="engine/audio.js?v=61451f7b35"></script>
+  <script src="engine/net.js?v=61451f7b35"></script>
+  <script src="engine/remote.js?v=61451f7b35"></script>
+  <script src="engine/mpui.js?v=61451f7b35"></script>
+  <script src="engine/messenger.js?v=61451f7b35"></script>
+  <script src="engine/touch.js?v=61451f7b35"></script>
+  <script src="inventory.js?v=61451f7b35"></script>
+  <script src="main.js?v=61451f7b35"></script>
 </body>
 </html>
