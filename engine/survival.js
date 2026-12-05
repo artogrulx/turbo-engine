@@ -15,7 +15,7 @@
   // entries: [itemId, min, max, chance]
   const LOOT = {
     village: [[I.BREAD, 1, 4, 0.8], [I.GRAIN_SEEDS, 2, 6, 0.7], [I.APPLE, 1, 3, 0.6], [I.IRON_INGOT, 1, 3, 0.45], [I.RAW_MEAT, 1, 3, 0.4],
-      [I.JADE, 1, 3, 0.4], [I.BOOK, 1, 1, 0.3], [I.HIDE, 1, 3, 0.4], [B.GLOWLAMP, 1, 2, 0.25], [I.STICK, 2, 6, 0.4], [I.GLIMMER_JAR, 1, 1, 0.12], [I.LANTERN, 1, 1, 0.15]],
+      [I.JADE, 1, 3, 0.4], [I.BOOK, 1, 1, 0.3], [I.HIDE, 1, 3, 0.4], [B.GLOWLAMP, 1, 2, 0.25], [I.STICK, 2, 6, 0.4], [I.GLIMMER_JAR, 1, 1, 0.12], [I.LANTERN, 1, 1, 0.15], [B.TORCH, 4, 12, 0.5]],
     dungeon: [[I.BONE, 2, 6, 0.8], [I.STRING, 1, 4, 0.6], [I.BLAST_POWDER, 1, 3, 0.5], [I.IRON_INGOT, 1, 4, 0.6], [I.GOLD_INGOT, 1, 3, 0.45],
       [I.DIAMOND, 1, 2, 0.22], [I.BREAD, 1, 2, 0.5], [I.ARROW, 4, 10, 0.5], [I.GILDED_APPLE, 1, 1, 0.08], [I.JADE, 1, 4, 0.3],
       [OM.Crafting.armorId(2, 0), 1, 1, 0.12], [I.BOW, 1, 1, 0.12], [I.GRAIN_SEEDS, 2, 4, 0.3]],

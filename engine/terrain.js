@@ -333,6 +333,9 @@
               for (let dz = -rd; dz <= rd; dz++) for (let dx = -rw; dx <= rw; dx++) put(hx + dx, h + 4 + k, hz + dz, k === 0 && (Math.abs(dx) === rw || Math.abs(dz) === rd) ? B.OAK_LOG : B.PLANKS);
             }
             put(hx, h + 3, hz, B.GLOWLAMP);                                                              // a lamp under the roof
+            // a torch on the wall above the door, outside (it hangs on the wall: the wall is on the house's side)
+            if (toX) put(door[0] + sx, h + 3, door[1], sx > 0 ? B.TORCH_WALL_NX : B.TORCH_WALL_PX);
+            else put(door[0], h + 3, door[1] + sz, sz > 0 ? B.TORCH_WALL_NZ : B.TORCH_WALL_PZ);
             // furniture in the corners away from the door: a bed, then a crafting table, furnace or chest
             const corners = [[-hw + 1, -hd + 1], [hw - 1, -hd + 1], [-hw + 1, hd - 1], [hw - 1, hd - 1]].filter(([dx, dz]) => Math.abs(hx + dx - door[0]) + Math.abs(hz + dz - door[1]) > 2);
             const kit = [B.BED, rng() < 0.6 ? B.CRAFTING_TABLE : B.BOOKSHELF, rng() < 0.45 ? B.CHEST : B.FURNACE];

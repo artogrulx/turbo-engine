@@ -511,7 +511,11 @@
       for (let guard = 0; guard < 256 && t <= maxDist; guard++) {
         const b = this.getBlock(x, y, z);
         if (b < 0) return null;
-        if (b > 0) return { kind: 'block', x, y, z, nx, ny, nz, block: b, t };
+        if (b > 0 && OM.Blocks.SHAPE[b]) {             // a torch: only its small shape counts, so you can reach past it
+          const h = OM.Blocks.torchHitBox(b);
+          const th = this.rayBox(ox, oy, oz, dx, dy, dz, x + h[0], y + h[1], z + h[2], x + h[3], y + h[4], z + h[5]);
+          if (th !== null && th <= maxDist) return { kind: 'block', x, y, z, nx, ny, nz, block: b, t: th, box: [x + h[0], y + h[1], z + h[2], x + h[3], y + h[4], z + h[5]] };
+        } else if (b > 0) return { kind: 'block', x, y, z, nx, ny, nz, block: b, t };
         if (opts && opts.plants) {
           const code = this.getPlant(x, y, z);
           if (code) {

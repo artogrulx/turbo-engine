@@ -525,6 +525,42 @@ body.touch #hint { top: 58px; }
 .msg-status.bad { color: #ffb4ab; }
 .chat-tag { display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 4px; font-size: 11px; font-weight: 700; background: rgba(120, 170, 255, 0.28); color: #d6e6ff; }
 
+/* ------------------------------------------------------------- music player */
+#now-playing {
+  position: absolute; left: 14px; top: 14px; max-width: min(46vw, 360px); display: flex; align-items: center; gap: 8px;
+  padding: 6px 12px; border-radius: 999px; font-size: 13px; background: rgba(10, 20, 14, 0.6); border: 1px solid var(--line);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: auto; cursor: pointer;
+}
+#now-playing-text { overflow: hidden; text-overflow: ellipsis; }
+#now-playing .np-note { color: var(--sun); animation: np-bob 1.2s ease-in-out infinite; }
+@keyframes np-bob { 50% { transform: translateY(-2px); } }
+#debug:not(.hidden) ~ #now-playing { left: auto; right: 14px; top: 56px; }
+.music-panel { width: min(600px, 100%); transition: box-shadow 0.15s, border-color 0.15s; }
+.music-panel.dragging { border-color: var(--accent); box-shadow: var(--shadow), 0 0 0 3px rgba(143, 209, 107, 0.45); }
+.music-now { padding: 12px 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); }
+.music-title { display: flex; flex-direction: column; gap: 2px; min-height: 40px; }
+.music-title b { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.music-progress { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; font-size: 13px; color: var(--muted); }
+.music-controls { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 6px 0 8px; }
+.music-controls .btn.icon { width: 44px; height: 44px; font-size: 17px; }
+.music-controls .btn.icon.big { width: 58px; height: 58px; font-size: 22px; border-radius: 50%; padding: 0; }
+.btn.toggle { opacity: 0.6; }
+.btn.toggle.on { opacity: 1; border-color: var(--accent); color: #d9f7a6; }
+.btn.danger { border-color: var(--danger); background: rgba(226, 87, 76, 0.25); }
+.btn:disabled { opacity: 0.4; cursor: default; transform: none; }
+.music-volume { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.music-volume output { min-width: 40px; text-align: right; color: var(--muted); }
+.music-add { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 14px 0 4px; }
+.music-msg { min-height: 1.2em; margin: 4px 0; }
+.music-list { list-style: none; margin: 0; padding: 0; max-height: 34vh; overflow: auto; border-top: 1px solid var(--line); }
+.music-item { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+.music-item.current { background: rgba(143, 209, 107, 0.1); }
+.music-item.current b { color: #d9f7a6; }
+.music-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.music-info b, .music-info span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.music-info span { font-size: 12px; }
+.music-empty { padding: 14px 4px; }
+
 </style>
 </head>
 <body>
@@ -576,6 +612,7 @@ body.touch #hint { top: 58px; }
       </form>
     </div>
     <div id="players-list" class="hidden"></div>
+    <div id="now-playing" class="hidden" title="Music (M)"><span class="np-note">♪</span><span id="now-playing-text"></span></div>
   </div>
 
   <div id="toasts"></div>
@@ -675,6 +712,7 @@ body.touch #hint { top: 58px; }
           <button id="btn-settings" class="btn" type="button">Settings</button>
           <button id="btn-controls" class="btn" type="button">Controls</button>
         </div>
+        <button id="btn-music" class="btn" type="button">♪ Music</button>
       </div>
       <p id="menu-status" class="muted"></p>
     </div>
@@ -690,6 +728,7 @@ body.touch #hint { top: 58px; }
           <button id="btn-pause-settings" class="btn" type="button">Settings</button>
           <button id="btn-pause-controls" class="btn" type="button">Controls</button>
         </div>
+        <button id="btn-pause-music" class="btn" type="button">♪ Music</button>
         <button id="btn-mode" class="btn" type="button" title="Switch between survival and creative">Game Mode: Survival</button>
         <button id="btn-save" class="btn" type="button">Save World</button>
         <div class="btn-row" id="pause-backup-row">
@@ -768,6 +807,41 @@ body.touch #hint { top: 58px; }
     </div>
   </div>
 
+  <!-- Music player -->
+  <div id="music-screen" class="screen hidden">
+    <div class="panel music-panel" id="music-drop">
+      <div class="panel-head"><h2>♪ Music</h2><span id="music-count" class="muted"></span></div>
+      <div class="music-now">
+        <div class="music-title"><b id="music-title">No song chosen</b><span id="music-artist" class="muted"></span></div>
+        <div class="music-progress">
+          <span id="music-time">0:00</span>
+          <input id="music-seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Position in the song">
+          <span id="music-length">0:00</span>
+        </div>
+        <div class="music-controls">
+          <button id="music-shuffle" class="btn small toggle" type="button" title="Shuffle" aria-pressed="false">⤮ Shuffle</button>
+          <button id="music-prev" class="btn icon" type="button" title="Previous" aria-label="Previous song">⏮</button>
+          <button id="music-play" class="btn primary icon big" type="button" title="Play / pause" aria-label="Play">▶</button>
+          <button id="music-next" class="btn icon" type="button" title="Next" aria-label="Next song">⏭</button>
+          <button id="music-repeat" class="btn small toggle" type="button" title="Repeat">↻ All</button>
+        </div>
+        <div class="music-volume">
+          <label for="music-volume">Music volume</label>
+          <input id="music-volume" type="range" min="0" max="1" step="0.05"><output id="music-volume-val"></output>
+        </div>
+      </div>
+      <div class="music-add">
+        <button id="music-add" class="btn" type="button">＋ Add MP3s from your computer</button>
+        <span class="muted">or drop audio files here</span>
+      </div>
+      <p id="music-msg" class="muted music-msg"></p>
+      <ol id="music-list" class="music-list"></ol>
+      <p id="music-store" class="muted"></p>
+      <div class="menu-buttons"><button id="btn-music-back" class="btn primary" type="button">Done</button></div>
+    </div>
+  </div>
+  <input id="music-file" type="file" accept="audio/mpeg,.mp3,audio/*" multiple class="hidden">
+
   <!-- Controls -->
   <div id="controls-screen" class="screen hidden">
     <div class="panel controls-panel">
@@ -780,11 +854,12 @@ body.touch #hint { top: 58px; }
         <kbd>Mouse</kbd><span>Look around (arrow keys also work)</span>
         <kbd>Left click</kbd><span>Hold to mine a block, click to pick a flower</span>
         <kbd>Right click</kbd><span>Place block / flower · use bucket · open a crafting table, furnace or chest · sleep in a bed · open a door · trade with a villager · shear a woolhorn (crouch to build against things instead)</span>
-        <kbd>Right click (items)</kbd><span>Eat food when hungry · put on armour · till grass with a hoe · plant seeds on farmland · bone dust grows crops · hold to draw a bow, let go to shoot · igniter lights portals and blast kegs</span>
+        <kbd>Right click (items)</kbd><span>Eat food when hungry · put on armour · till grass with a hoe · plant seeds on farmland · bone dust grows crops · hold to draw a bow, let go to shoot · igniter lights portals and blast kegs · torches stand on top of a block or hang on its side</span>
         <kbd>Middle click</kbd><span>Pick the block you are looking at</span>
         <kbd>1 – 9 · Wheel</kbd><span>Choose hotbar slot</span>
         <kbd>E</kbd><span>Open / close inventory and the 2×2 crafting grid (Recipes button lists every recipe)</span>
         <kbd>Esc</kbd><span>Pause and release the mouse</span>
+        <kbd>M</kbd><span>Music player — add your own MP3s; they stay saved in this browser. Your keyboard's media keys play, pause and skip.</span>
         <kbd>/g</kbd><span>Write in the MINECRAFT gamer group chat of your messaging app (sign in under Settings → Messenger). In single player, plain chat goes to the group too.</span>
         <kbd>T · /</kbd><span>Chat — talk to the room in multiplayer; alone or not, type /help for commands (/day, /night, /time, /mode, /tp, /spawn, /where, /village, /seed)</span>
         <kbd>Boat</kbd><span>Craft one from five planks (a U shape), right-click water to set it down, right-click it to climb in · W / S row, A / D steer, C steps out · hit it twice to pick it up</span>
@@ -1047,7 +1122,8 @@ body.touch #hint { top: 58px; }
     'hay_top', 'hay_side', 'pumpkin_top', 'pumpkin_side', 'melon_top', 'melon_side', 'glowlamp', 'scaffold', 'keg_top', 'keg_side',
     'farmland', 'gold_ore', 'gold_block', 'iron_block', 'diamond_block', 'coal_block', 'sandstone_top', 'sandstone_side',
     'door', 'door_open', 'bed_top', 'bed_side', 'spruce_planks', 'jade_ore', 'jade_block', 'duskstone', 'dusk_bricks', 'gilded_dusk',
-    'cinder_sand', 'searing_rock', 'ember_stem', 'ember_stem_top', 'ember_cap', 'ember_planks', 'mossy_stone_bricks', 'smooth_stone'
+    'cinder_sand', 'searing_rock', 'ember_stem', 'ember_stem_top', 'ember_cap', 'ember_planks', 'mossy_stone_bricks', 'smooth_stone',
+    'torch'
   ];
   const T = {};
   TILES.forEach((n, i) => { T[n] = i; });
@@ -1066,7 +1142,9 @@ body.touch #hint { top: 58px; }
     HAY_BALE: 46, PUMPKIN: 47, MELON: 48, GLOWLAMP: 49, SCAFFOLD: 50, BLAST_KEG: 51, FARMLAND: 52, GOLD_ORE: 53, GOLD_BLOCK: 54,
     IRON_BLOCK: 55, DIAMOND_BLOCK: 56, COAL_BLOCK: 57, SANDSTONE: 58, DOOR: 59, DOOR_OPEN: 60, BED: 61, SPRUCE_PLANKS: 62,
     JADE_ORE: 63, JADE_BLOCK: 64, DUSKSTONE: 65, DUSK_BRICKS: 66, GILDED_DUSK: 67, CINDER_SAND: 68, SEARING_ROCK: 69,
-    EMBER_STEM: 70, EMBER_CAP: 71, EMBER_PLANKS: 72, MOSSY_STONE_BRICKS: 73, SMOOTH_STONE: 74
+    EMBER_STEM: 70, EMBER_CAP: 71, EMBER_PLANKS: 72, MOSSY_STONE_BRICKS: 73, SMOOTH_STONE: 74,
+    // torches: one standing on the floor, and four fixed to a wall (named after the side the wall is on)
+    TORCH: 75, TORCH_WALL_PX: 76, TORCH_WALL_NX: 77, TORCH_WALL_PZ: 78, TORCH_WALL_NZ: 79
     // block ids below 100 are reserved for blocks (the multiplayer server accepts them all); items start at 100
   };
 
@@ -1164,12 +1242,20 @@ body.touch #hint { top: 58px; }
   def(B.EMBER_STEM, 'ember_stem', 'Ember Stem', { hardness: 0.9, tiles: [T.ember_stem_top, T.ember_stem_top, T.ember_stem], sound: 'wood', color: [130, 40, 50] });
   def(B.EMBER_CAP, 'ember_cap', 'Ember Cap', { hardness: 0.3, tiles: all(T.ember_cap), glow: true, sound: 'grass', color: [200, 60, 40] });
   def(B.EMBER_PLANKS, 'ember_planks', 'Ember Planks', { hardness: 0.8, tiles: all(T.ember_planks), sound: 'wood', color: [128, 50, 62] });
+  // A torch is a small stick with a flame, not a cube: no collision, lights its surroundings, breaks at once.
+  const TORCH_OPTS = { solid: false, opaque: false, cutout: true, hardness: 0.05, tiles: all(T.torch), glow: true, sound: 'wood', color: [255, 196, 96], shape: 'torch', drop: B.TORCH };
+  def(B.TORCH, 'torch', 'Torch', Object.assign({}, TORCH_OPTS, { support: [0, -1, 0] }));
+  def(B.TORCH_WALL_PX, 'torch_wall_px', 'Torch', Object.assign({}, TORCH_OPTS, { support: [1, 0, 0], noItem: true }));
+  def(B.TORCH_WALL_NX, 'torch_wall_nx', 'Torch', Object.assign({}, TORCH_OPTS, { support: [-1, 0, 0], noItem: true }));
+  def(B.TORCH_WALL_PZ, 'torch_wall_pz', 'Torch', Object.assign({}, TORCH_OPTS, { support: [0, 0, 1], noItem: true }));
+  def(B.TORCH_WALL_NZ, 'torch_wall_nz', 'Torch', Object.assign({}, TORCH_OPTS, { support: [0, 0, -1], noItem: true }));
 
   // Fast lookup tables. Face order everywhere: 0:+X 1:-X 2:+Y 3:-Y 4:+Z 5:-Z
   const SOLID = new Uint8Array(256), OPAQUE = new Uint8Array(256), CUTOUT = new Uint8Array(256);
   const AO_OCC = new Uint8Array(256), TINT = new Uint8Array(256), SUPPORTS_PLANT = new Uint8Array(256);
   const HARD = new Float32Array(256), TILE = new Int16Array(256 * 6);
   const LIQUID = new Uint8Array(256), GLOW = new Uint8Array(256);
+  const SHAPE = new Uint8Array(256);   // 1 = torch (drawn and hit as a small stick, see torchBox)
   const CLIMB = new Uint8Array(256), SLOW = new Uint8Array(256), HOT = new Uint8Array(256);   // scaffolding, cinder sand, searing rock   // liquids can be walked into; glowing faces ignore shade and stay lit at night
   const TOOL = new Uint8Array(256), LEVEL = new Uint8Array(256);   // preferred tool kind (1 pickaxe, 2 axe, 3 shovel) and the tool tier needed for a drop; filled in by crafting.js
   for (const d of defs) {
@@ -1180,6 +1266,7 @@ body.touch #hint { top: 58px; }
     AO_OCC[d.id] = d.solid && !d.liquid && (d.opaque || d.tint === 2) ? 1 : 0; // leaves also shade
     LIQUID[d.id] = d.liquid ? 1 : 0;
     GLOW[d.id] = d.glow ? 1 : 0;
+    SHAPE[d.id] = d.shape === 'torch' ? 1 : 0;
     CLIMB[d.id] = d.climb ? 1 : 0; SLOW[d.id] = d.slow ? 1 : 0; HOT[d.id] = d.hot ? 1 : 0;
     TINT[d.id] = d.tint;
     HARD[d.id] = d.hardness;
@@ -1191,7 +1278,35 @@ body.touch #hint { top: 58px; }
   OM.TILES = TILES;
   OM.T = T;
   OM.B = B;
-  OM.Blocks = { defs, SOLID, OPAQUE, CUTOUT, AO_OCC, TINT, HARD, TILE, SUPPORTS_PLANT, TOOL, LEVEL, LIQUID, GLOW, CLIMB, SLOW, HOT };
+  /** The block a torch hangs on, as an offset from the torch ([0,-1,0] for one standing on the floor). */
+  const torchSupport = (id) => (SHAPE[id] && defs[id].support) || null;
+  /** Which torch to place against the face of a block with outward normal (nx, ny, nz); 0 = not allowed (ceilings). */
+  function torchFor(nx, ny, nz) {
+    if (ny === 1) return B.TORCH;
+    if (nx === 1) return B.TORCH_WALL_NX;
+    if (nx === -1) return B.TORCH_WALL_PX;
+    if (nz === 1) return B.TORCH_WALL_NZ;
+    if (nz === -1) return B.TORCH_WALL_PZ;
+    return 0;
+  }
+  /** A torch's shape inside its block: the stick from (x0..x1, y0..y1, z0..z1) and, for a wall torch, how far its top leans
+   *  away from the wall (lean: [dx, dz] at the top, 0 at the bottom). Used for drawing and for aiming at it. */
+  const TORCH_W = 2 / 16, TORCH_H = 10 / 16, LEAN = 0.27;
+  function torchBox(id) {
+    const s = torchSupport(id);
+    if (!s || s[1] === -1) return { x0: 0.5 - TORCH_W / 2, x1: 0.5 + TORCH_W / 2, y0: 0, y1: TORCH_H, z0: 0.5 - TORCH_W / 2, z1: 0.5 + TORCH_W / 2, lean: [0, 0] };
+    // the foot touches the wall a little above the middle; the top leans out into the room
+    const cx = 0.5 + s[0] * (0.5 - TORCH_W / 2), cz = 0.5 + s[2] * (0.5 - TORCH_W / 2);
+    return { x0: cx - TORCH_W / 2, x1: cx + TORCH_W / 2, y0: 3.5 / 16, y1: 3.5 / 16 + TORCH_H, z0: cz - TORCH_W / 2, z1: cz + TORCH_W / 2, lean: [-s[0] * LEAN, -s[2] * LEAN] };
+  }
+  /** A box around the whole torch (for aiming), in block coordinates. */
+  function torchHitBox(id) {
+    const b = torchBox(id), lx = b.lean[0], lz = b.lean[1], m = 0.05;
+    return [Math.min(b.x0, b.x0 + lx) - m, b.y0, Math.min(b.z0, b.z0 + lz) - m, Math.max(b.x1, b.x1 + lx) + m, b.y1 + 0.08, Math.max(b.z1, b.z1 + lz) + m];
+  }
+
+  OM.Blocks = { defs, SOLID, OPAQUE, CUTOUT, AO_OCC, TINT, HARD, TILE, SUPPORTS_PLANT, TOOL, LEVEL, LIQUID, GLOW, CLIMB, SLOW, HOT, SHAPE,
+    torchSupport, torchFor, torchBox, torchHitBox };
 
   // ---------------------------------------------------------------------------
   // Plants (decorations that live on top of soil blocks; no collision)
@@ -1503,6 +1618,7 @@ body.touch #hint { top: 58px; }
   shaped(['P P', 'PPP'], { P: G.planks }, I.BOAT, 1);
   shaped(['GPG', 'GLG', 'GGG'], { G: B.GLASS, P: G.planks, L: B.GLOWLAMP }, I.GLIMMER_JAR, 1);
   shaped(['I', 'G', 'C'], { I: I.IRON_INGOT, G: B.GLASS, C: I.COAL }, I.LANTERN, 1);
+  shaped(['C', 'S'], { C: I.COAL, S: I.STICK }, B.TORCH, 4);          // coal on a stick: four torches
   shapeless([I.LANTERN, I.COAL], I.LANTERN, 1);                       // refill a lantern that has run down
   shaped(['F', 'S', 'E'], { F: I.FLINT, S: I.STICK, E: I.FEATHER }, I.ARROW, 4);
   shaped(['SS', 'SS'], { S: B.SAND }, B.SANDSTONE, 1);
@@ -1644,7 +1760,7 @@ body.touch #hint { top: 58px; }
   // entries: [itemId, min, max, chance]
   const LOOT = {
     village: [[I.BREAD, 1, 4, 0.8], [I.GRAIN_SEEDS, 2, 6, 0.7], [I.APPLE, 1, 3, 0.6], [I.IRON_INGOT, 1, 3, 0.45], [I.RAW_MEAT, 1, 3, 0.4],
-      [I.JADE, 1, 3, 0.4], [I.BOOK, 1, 1, 0.3], [I.HIDE, 1, 3, 0.4], [B.GLOWLAMP, 1, 2, 0.25], [I.STICK, 2, 6, 0.4], [I.GLIMMER_JAR, 1, 1, 0.12], [I.LANTERN, 1, 1, 0.15]],
+      [I.JADE, 1, 3, 0.4], [I.BOOK, 1, 1, 0.3], [I.HIDE, 1, 3, 0.4], [B.GLOWLAMP, 1, 2, 0.25], [I.STICK, 2, 6, 0.4], [I.GLIMMER_JAR, 1, 1, 0.12], [I.LANTERN, 1, 1, 0.15], [B.TORCH, 4, 12, 0.5]],
     dungeon: [[I.BONE, 2, 6, 0.8], [I.STRING, 1, 4, 0.6], [I.BLAST_POWDER, 1, 3, 0.5], [I.IRON_INGOT, 1, 4, 0.6], [I.GOLD_INGOT, 1, 3, 0.45],
       [I.DIAMOND, 1, 2, 0.22], [I.BREAD, 1, 2, 0.5], [I.ARROW, 4, 10, 0.5], [I.GILDED_APPLE, 1, 1, 0.08], [I.JADE, 1, 4, 0.3],
       [OM.Crafting.armorId(2, 0), 1, 1, 0.12], [I.BOW, 1, 1, 0.12], [I.GRAIN_SEEDS, 2, 4, 0.3]],
@@ -2225,6 +2341,27 @@ body.touch #hint { top: 58px; }
       return jit(t, mix([255, 196, 90], [255, 246, 190], n(x, y)), 0.05);
     });
   }
+  /** Torch: transparent, with the stick (x 14..18, rows 16..32), its glowing tip (rows 12..16) and a flame (x 10..22, rows 0..12).
+   *  The mesher (emitTorch) cuts exactly these regions out, so keep them in step. */
+  function pTorch(t) {
+    for (let y = 12; y < 32; y++) for (let x = 14; x < 18; x++) {
+      if (y < 16) { t.set(x, y, mix([255, 150, 40], [255, 236, 150], (x === 15 || x === 16 ? 0.7 : 0.2) + (y - 12) * 0.05)); continue; }
+      const edge = x === 14 ? 0.78 : x === 17 ? 0.68 : 1;
+      const grain = ((x * 5 + y * 3) % 7 === 0) ? 0.85 : 1;
+      const char = y < 18 ? 0.55 : 1;                   // charred just under the tip
+      t.set(x, y, mul([150, 108, 62], edge * grain * char));
+    }
+    for (let y = 0; y < 12; y++) for (let x = 10; x < 22; x++) {
+      const k = y / 11;                                 // 0 at the top of the flame, 1 at its foot
+      const half = 0.6 + 5.2 * Math.sin(Math.min(1, k * 1.15) * Math.PI * 0.62);
+      const d = Math.abs(x + 0.5 - 16) / half;
+      if (d > 1) continue;
+      const core = 1 - d;
+      const c = core > 0.55 && k > 0.35 ? mix([255, 230, 140], [255, 252, 230], (core - 0.55) * 2)
+        : core > 0.25 ? mix([255, 168, 46], [255, 220, 110], (core - 0.25) * 3.3) : mix([226, 92, 24], [255, 150, 40], core * 4);
+      t.set(x, y, c);
+    }
+  }
   function pScaffold(t) {
     for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
       const post = x < 3 || x > 28 || y < 3 || y > 28;
@@ -2404,7 +2541,8 @@ body.touch #hint { top: 58px; }
     spruce_planks: (t) => pPlanks(t, [116, 86, 52]), mossy_stone_bricks: pMossyStoneBricks, smooth_stone: pSmoothStone,
     duskstone: pDuskstone, dusk_bricks: pDuskBricks, gilded_dusk: pGildedDusk, cinder_sand: pCinderSand, searing_rock: pSearing,
     ember_stem: (t) => pEmberStem(t, false), ember_stem_top: (t) => pEmberStem(t, true), ember_cap: pEmberCap,
-    ember_planks: (t) => pPlanks(t, [132, 52, 64])
+    ember_planks: (t) => pPlanks(t, [132, 52, 64]),
+    torch: pTorch
   };
 
   function buildBlockAtlas() {
@@ -2791,7 +2929,9 @@ body.touch #hint { top: 58px; }
       c.width = S; c.height = S;
       const ctx = c.getContext('2d');
       ctx.imageSmoothingEnabled = false;
-      if (item.kind === 'block') {
+      if (item.kind === 'block' && OM.Blocks.SHAPE[item.block]) {
+        drawSprite(ctx, materialSprite('torch'));
+      } else if (item.kind === 'block') {
         const d = B[item.block];
         // Each face is drawn on its own layer so 'source-atop' shading only darkens that face.
         const layer = (tile, m, shade) => {
@@ -3012,6 +3152,12 @@ body.touch #hint { top: 58px; }
       s.poly([[6.5, 8], [8, 6.6], [9.5, 8], [8, 9.4]], [255, 236, 150]);           // the moth's glow
       s.p(6, 7, [210, 236, 255]); s.p(10, 7, [210, 236, 255]); s.p(5, 9, [180, 220, 250]); s.p(11, 9, [180, 220, 250]);   // wings
       s.p(5, 6, [230, 250, 255]); s.line(4, 6, 4, 12, [200, 236, 246]);
+    } else if (key === 'torch') {
+      s.line(9, 15, 7, 6, [150, 108, 62], [104, 74, 40]);              // the stick, slightly tilted
+      s.poly([[5.6, 4.4], [8.8, 4.4], [8.6, 6.6], [5.8, 6.6]], [255, 168, 46]);   // glowing tip
+      s.poly([[7.2, 0], [9.6, 3.2], [9, 5], [5.4, 5], [5, 3]], [255, 150, 40]);  // flame
+      s.poly([[7.2, 1.6], [8.6, 3.4], [8.2, 4.6], [6.2, 4.6], [6, 3.4]], [255, 226, 120]);
+      s.p(7, 4, [255, 252, 230]);
     } else if (key === 'lantern') {
       s.line(6, 1, 10, 1, [90, 90, 98]); s.line(8, 1, 8, 3, [90, 90, 98]);
       s.poly([[5, 3], [11, 3], [11, 4], [5, 4]], [70, 70, 78]);
@@ -3438,6 +3584,9 @@ body.touch #hint { top: 58px; }
               for (let dz = -rd; dz <= rd; dz++) for (let dx = -rw; dx <= rw; dx++) put(hx + dx, h + 4 + k, hz + dz, k === 0 && (Math.abs(dx) === rw || Math.abs(dz) === rd) ? B.OAK_LOG : B.PLANKS);
             }
             put(hx, h + 3, hz, B.GLOWLAMP);                                                              // a lamp under the roof
+            // a torch on the wall above the door, outside (it hangs on the wall: the wall is on the house's side)
+            if (toX) put(door[0] + sx, h + 3, door[1], sx > 0 ? B.TORCH_WALL_NX : B.TORCH_WALL_PX);
+            else put(door[0], h + 3, door[1] + sz, sz > 0 ? B.TORCH_WALL_NZ : B.TORCH_WALL_PZ);
             // furniture in the corners away from the door: a bed, then a crafting table, furnace or chest
             const corners = [[-hw + 1, -hd + 1], [hw - 1, -hd + 1], [-hw + 1, hd - 1], [hw - 1, hd - 1]].filter(([dx, dz]) => Math.abs(hx + dx - door[0]) + Math.abs(hz + dz - door[1]) > 2);
             const kit = [B.BED, rng() < 0.6 ? B.CRAFTING_TABLE : B.BOOKSHELF, rng() < 0.45 ? B.CHEST : B.FURNACE];
@@ -4435,7 +4584,7 @@ body.touch #hint { top: 58px; }
   const OM = window.OM;
   const { CY } = OM.CONST;
   const BL = OM.Blocks, B = OM.B;
-  const OPAQUE = BL.OPAQUE, CUTOUT = BL.CUTOUT, AO_OCC = BL.AO_OCC, TINT = BL.TINT, TILE = BL.TILE, GLOW = BL.GLOW;
+  const OPAQUE = BL.OPAQUE, CUTOUT = BL.CUTOUT, AO_OCC = BL.AO_OCC, TINT = BL.TINT, TILE = BL.TILE, GLOW = BL.GLOW, SHAPE = BL.SHAPE;
 
   const PW = 18, PA = PW * PW, PH = CY + 2;
   const pad = new Uint8Array(PA * PH);
@@ -4607,6 +4756,61 @@ body.touch #hint { top: 58px; }
 
   const ao = [0, 0, 0, 0], li = [0, 0, 0, 0], lm = [0, 0, 0, 0], tint = [1, 1, 1];
 
+  // ---------------------------------------------------------------- torches
+  // The torch tile (32x32): the stick is the 4-pixel column x 14..18, rows 12..32 (rows 12..16 are the glowing tip),
+  // and the flame is drawn in x 10..22, rows 0..12 for two crossed quads above the tip.
+  const tq = { u0: 0, v0: 0, du: 0, dv: 0 };
+  /** One quad. corners: 4 x [x,y,z]; tex: 4 x [px,py] in tile pixels; n: the normal it should face; both: draw both sides. */
+  function quad(g, corners, tex, n, light, lamp, glow, both) {
+    const e1x = corners[1][0] - corners[0][0], e1y = corners[1][1] - corners[0][1], e1z = corners[1][2] - corners[0][2];
+    const e2x = corners[2][0] - corners[0][0], e2y = corners[2][1] - corners[0][1], e2z = corners[2][2] - corners[0][2];
+    const dot = (e1y * e2z - e1z * e2y) * n[0] + (e1z * e2x - e1x * e2z) * n[1] + (e1x * e2y - e1y * e2x) * n[2];
+    for (let side = 0; side < (both ? 2 : 1); side++) {
+      const flip = (dot < 0) !== (side === 1);
+      g.ensure(4);
+      const base = g.v;
+      for (let k = 0; k < 4; k++) {
+        const c = corners[k], t = tex[k], vi = g.v++;
+        g.pos[vi * 3] = c[0]; g.pos[vi * 3 + 1] = c[1]; g.pos[vi * 3 + 2] = c[2];
+        const sg = side ? -1 : 1;
+        g.nor[vi * 3] = n[0] * 127 * sg; g.nor[vi * 3 + 1] = n[1] * 127 * sg; g.nor[vi * 3 + 2] = n[2] * 127 * sg;
+        g.uv[vi * 2] = tq.u0 + tq.du * t[0] / 32; g.uv[vi * 2 + 1] = tq.v0 + tq.dv * t[1] / 32;
+        const L = glow ? 255 : light;
+        g.col[vi * 3] = L; g.col[vi * 3 + 1] = L; g.col[vi * 3 + 2] = L;
+        g.wet[vi] = glow ? 64 : 0;
+        g.lamp[vi] = glow ? 0 : lamp;
+      }
+      const I = g.idx;
+      if (!flip) { I[g.i++] = base; I[g.i++] = base + 1; I[g.i++] = base + 2; I[g.i++] = base; I[g.i++] = base + 2; I[g.i++] = base + 3; }
+      else { I[g.i++] = base; I[g.i++] = base + 2; I[g.i++] = base + 1; I[g.i++] = base; I[g.i++] = base + 3; I[g.i++] = base + 2; }
+    }
+  }
+  function emitTorch(g, id, lx, y, lz, p, uvTable) {
+    const tile = TILE[id * 6 + 2];
+    tq.u0 = uvTable[tile * 4]; tq.v0 = uvTable[tile * 4 + 1];
+    tq.du = uvTable[tile * 4 + 2] - tq.u0; tq.dv = uvTable[tile * 4 + 3] - tq.v0;
+    const b = BL.torchBox(id), ex = b.lean[0], ez = b.lean[1];
+    const light = Math.min(255, sky(p) * 255), lamp = anyLight ? Math.min(255, lampAt(p) * 255) : 0;
+    const x0 = lx + b.x0, x1 = lx + b.x1, z0 = lz + b.z0, z1 = lz + b.z1, y0 = y + b.y0, y1 = y + b.y1;
+    const yt = y1 - 2 / 16;                                   // where the glowing tip starts
+    const at = (x, yy, z) => { const f = (yy - y0) / (y1 - y0); return [x + ex * f, yy, z + ez * f]; };
+    // four sides: wood below, glowing tip above
+    const sides = [
+      [[x1, z0], [x1, z1], [1, 0, 0]], [[x0, z1], [x0, z0], [-1, 0, 0]],
+      [[x1, z1], [x0, z1], [0, 0, 1]], [[x0, z0], [x1, z0], [0, 0, -1]]
+    ];
+    for (const [a, c, n] of sides) {
+      quad(g, [at(a[0], y0, a[1]), at(c[0], y0, c[1]), at(c[0], yt, c[1]), at(a[0], yt, a[1])], [[14, 32], [18, 32], [18, 16], [14, 16]], n, light, lamp, false);
+      quad(g, [at(a[0], yt, a[1]), at(c[0], yt, c[1]), at(c[0], y1, c[1]), at(a[0], y1, a[1])], [[14, 16], [18, 16], [18, 12], [14, 12]], n, light, lamp, true);
+    }
+    quad(g, [at(x0, y1, z0), at(x1, y1, z0), at(x1, y1, z1), at(x0, y1, z1)], [[14, 12], [18, 12], [18, 16], [14, 16]], [0, 1, 0], light, lamp, true);
+    quad(g, [at(x0, y0, z0), at(x1, y0, z0), at(x1, y0, z1), at(x0, y0, z1)], [[14, 28], [18, 28], [18, 32], [14, 32]], [0, -1, 0], light, lamp, false);
+    // the flame: two crossed, double-sided quads standing on the tip
+    const [cx, , cz] = at((x0 + x1) / 2, y1, (z0 + z1) / 2), w = 3 / 16, fb = y1 - 1.5 / 16, ft = fb + 6 / 16;
+    quad(g, [[cx - w, fb, cz], [cx + w, fb, cz], [cx + w, ft, cz], [cx - w, ft, cz]], [[10, 12], [22, 12], [22, 0], [10, 0]], [0, 0, 1], 255, 0, true, true);
+    quad(g, [[cx, fb, cz - w], [cx, fb, cz + w], [cx, ft, cz + w], [cx, ft, cz - w]], [[10, 12], [22, 12], [22, 0], [10, 0]], [1, 0, 0], 255, 0, true, true);
+  }
+
   function build(world, ch, uvTable, fancyLeaves) {
     fillPad(world, ch);
     fillLight(world, ch);
@@ -4620,6 +4824,7 @@ body.touch #hint { top: 58px; }
         const p = (lx + 1) + (lz + 1) * PW + (y + 1) * PA;
         const id = pad[p];
         if (!id) continue;
+        if (SHAPE[id]) { emitTorch(gCutout, id, lx, y, lz, p, uvTable); continue; }
         const cut = CUTOUT[id];
         const g = cut ? gCutout : gOpaque;
         const tmode = TINT[id];
@@ -5199,7 +5404,11 @@ body.touch #hint { top: 58px; }
       for (let guard = 0; guard < 256 && t <= maxDist; guard++) {
         const b = this.getBlock(x, y, z);
         if (b < 0) return null;
-        if (b > 0) return { kind: 'block', x, y, z, nx, ny, nz, block: b, t };
+        if (b > 0 && OM.Blocks.SHAPE[b]) {             // a torch: only its small shape counts, so you can reach past it
+          const h = OM.Blocks.torchHitBox(b);
+          const th = this.rayBox(ox, oy, oz, dx, dy, dz, x + h[0], y + h[1], z + h[2], x + h[3], y + h[4], z + h[5]);
+          if (th !== null && th <= maxDist) return { kind: 'block', x, y, z, nx, ny, nz, block: b, t: th, box: [x + h[0], y + h[1], z + h[2], x + h[3], y + h[4], z + h[5]] };
+        } else if (b > 0) return { kind: 'block', x, y, z, nx, ny, nz, block: b, t };
         if (opts && opts.plants) {
           const code = this.getPlant(x, y, z);
           if (code) {
@@ -5483,6 +5692,7 @@ body.touch #hint { top: 58px; }
         // it spreads again on its next update, once its level is stable
         if (!(next & SOURCE) && strength(next) < strength(cur)) return;
       }
+      if (next > 0 && OM.Blocks.SHAPE[b]) W.setBlock(x, y, z, 0);   // flowing water puts a torch out and washes it away
       if (next > 0) { this.quench(x, y, z); this.spread(x, y, z, next); }
     }
     /** Lava that water touches cools into obsidian (a river reaching a lava lake, a poured bucket...). */
@@ -8866,7 +9076,7 @@ body.touch #hint { top: 58px; }
 
       if (hit && hit.kind !== 'water' && !mobHit) {
         this.outline.visible = true;
-        if (hit.kind === 'plant') {
+        if (hit.kind === 'plant' || hit.box) {   // plants and torches: outline just their shape
           const b = hit.box;
           this.outline.position.set((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2);
           this.outline.scale.set(b[3] - b[0] + 0.01, b[4] - b[1] + 0.01, b[5] - b[2] + 0.01);
@@ -8936,10 +9146,38 @@ body.touch #hint { top: 58px; }
       this.updateHeld(dt);
     }
 
+    /** A torch goes on top of a block or on its side (never under it), on something solid, into an empty dry cell. */
+    placeTorch(hit, tx, ty, tz, item) {
+      const W = this.world;
+      if (hit.kind !== 'block') return;
+      const id = BL.torchFor(hit.nx, hit.ny, hit.nz);
+      if (!id) { this.toast('A torch can stand on a block or hang on its side, but not under a ceiling'); return; }
+      if (!BL.SOLID[hit.block] || BL.SHAPE[hit.block] || BL.LIQUID[hit.block]) return;
+      if (W.getWater(tx, ty, tz) > 0) { this.toast('A torch will not burn in water'); return; }
+      if (W.setBlock(tx, ty, tz, id)) {
+        if (this.net) this.net.sendBlock(tx, ty, tz, id);
+        this.use(1);
+        this.swing(false);
+        if (this.audio) this.audio.play('place', 'wood');
+      }
+    }
+    /** Torches that hung on a block that is gone fall off (and you get them back). */
+    dropLooseTorches(x, y, z) {
+      const W = this.world;
+      for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]]) {
+        const b = W.getBlock(x + dx, y + dy, z + dz);
+        const s = b > 0 && BL.torchSupport(b);
+        if (!s || s[0] !== -dx || s[1] !== -dy || s[2] !== -dz) continue;   // it hangs on something else
+        if (!W.setBlock(x + dx, y + dy, z + dz, 0)) continue;
+        if (this.net) this.net.sendBlock(x + dx, y + dy, z + dz, 0);
+        this.give(OM.B.TORCH, 1);
+      }
+    }
     breakBlock(hit, mine) {
       const def = BL.defs[hit.block];
       if (!this.world.setBlock(hit.x, hit.y, hit.z, 0)) return;
       if (this.net) this.net.sendBlock(hit.x, hit.y, hit.z, 0);
+      this.dropLooseTorches(hit.x, hit.y, hit.z);
       mine = mine || OM.Crafting.mining(hit.block, 0);
       if (mine.drops) for (const [id, n] of OM.Crafting.dropsOf(hit.block)) this.give(id, n);
       if (hit.block === OM.B.FURNACE) for (const s of OM.Furnaces.take(hit.x, hit.y, hit.z)) this.give(s.id, s.count);   // its contents are never lost
@@ -9127,6 +9365,7 @@ body.touch #hint { top: 58px; }
         // pouring water on lava, or building into it, is allowed: water turns the lava to obsidian, a block simply replaces it
         if (item.kind === 'water_bucket') { this.pourOnLava(tx, ty, tz); return; }
       } else if (here !== 0) return; // occupied (or not loaded)
+      if (item.kind === 'block' && BL.SHAPE[item.block]) { this.placeTorch(hit, tx, ty, tz, item); return; }
       if (item.kind === 'block') {
         if (this.player.intersectsBlock(tx, ty, tz)) return;
         if (this.remote && this.remote.intersectsBlock(tx, ty, tz)) return; // never wall in another player
@@ -9299,7 +9538,13 @@ body.touch #hint { top: 58px; }
       if (this.handMesh) { this.handPivot.remove(this.handMesh); this.handMesh.geometry.dispose(); this.handMesh = null; }
       const item = OM.Items.get(id);
       if (!item) return;
-      if (item.kind === 'block') {
+      if (item.kind === 'block' && BL.SHAPE[item.block]) {          // a torch: a small 3D stick with its flame, drawn fully lit
+        if (!this.torchHandMat) this.torchHandMat = new THREE.MeshBasicMaterial({ map: this.textures.block.texture, alphaTest: 0.5, side: THREE.DoubleSide });
+        this.handMesh = new THREE.Mesh(this.torchGeometry(BL.TILE[item.block * 6 + 2]), this.torchHandMat);
+        this.handMesh.scale.setScalar(0.55);
+        this.handMesh.position.set(-0.05, 0.22, 0);
+        this.handMesh.rotation.set(0.2, -0.6, 0.18);
+      } else if (item.kind === 'block') {
         const g = new THREE.BoxGeometry(1, 1, 1);
         const uv = g.attributes.uv, T = this.textures.block.uv;
         for (let f = 0; f < 6; f++) {
@@ -9326,6 +9571,30 @@ body.touch #hint { top: 58px; }
         this.handMesh.rotation.set(0, -0.45, 0.15);
       }
       this.handPivot.add(this.handMesh);
+    }
+    /** The held torch: the stick (tile pixels x 14..18, rows 12..32) as four sides and a top, plus two crossed flame quads
+     *  (x 10..22, rows 0..12) — the same regions the world mesher uses. Centred on the stick, about one unit tall. */
+    torchGeometry(tile) {
+      const T = this.textures.block.uv, u0 = T[tile * 4], v0 = T[tile * 4 + 1], du = T[tile * 4 + 2] - u0, dv = T[tile * 4 + 3] - v0;
+      const pos = [], uv = [], idx = [];
+      const quad = (c, t) => {
+        const b = pos.length / 3;
+        for (let k = 0; k < 4; k++) { pos.push(c[k][0], c[k][1], c[k][2]); uv.push(u0 + du * t[k][0] / 32, v0 + dv * t[k][1] / 32); }
+        idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      };
+      const w = 1 / 16, y0 = -0.45, y1 = y0 + 10 / 16;
+      const sides = [[[w, -w], [w, w]], [[-w, w], [-w, -w]], [[w, w], [-w, w]], [[-w, -w], [w, -w]]];
+      for (const [a, c] of sides) quad([[a[0], y0, a[1]], [c[0], y0, c[1]], [c[0], y1, c[1]], [a[0], y1, a[1]]], [[14, 32], [18, 32], [18, 12], [14, 12]]);
+      quad([[-w, y1, -w], [w, y1, -w], [w, y1, w], [-w, y1, w]], [[14, 12], [18, 12], [18, 16], [14, 16]]);
+      const f = 3 / 16, fb = y1 - 1.5 / 16, ft = fb + 6 / 16;
+      quad([[-f, fb, 0], [f, fb, 0], [f, ft, 0], [-f, ft, 0]], [[10, 12], [22, 12], [22, 0], [10, 0]]);
+      quad([[0, fb, -f], [0, fb, f], [0, ft, f], [0, ft, -f]], [[10, 12], [22, 12], [22, 0], [10, 0]]);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      return g;
     }
     updateHeld(dt) {
       const stack = this.inventory.selectedItem();
@@ -10301,6 +10570,332 @@ body.touch #hint { top: 58px; }
   OM.Messenger.GROUP_NAME = GROUP_NAME;
   OM.Messenger.DEFAULT_SERVER = DEFAULT_SERVER;
   OM.Messenger.cleanServer = cleanServer;
+})();
+
+</script>
+<script>
+/* Open Meadow — engine/music.js
+ * A music player for your own songs. You add MP3s (or other audio files the browser can play) from your computer;
+ * they are copied into this browser's own storage (IndexedDB), so they are still there the next time you open the
+ * game — nothing is uploaded anywhere. Plays through a plain <audio> element with its own volume, separate from the
+ * game's sound effects, and keeps playing while the game is paused.
+ *
+ * Storage: database "openmeadow-music" with two stores — "meta" ({ id, name, artist, type, size, duration, added })
+ * and "blobs" ({ id, blob }) — so listing the songs never reads the audio itself. If this browser refuses IndexedDB
+ * (some private windows), songs are kept only until the page is closed, and the player says so.
+ * Player choices (volume, shuffle, repeat, last song) live in localStorage under openmeadow.music.v1.
+ * Pure logic + DOM-free; main.js owns the screen. */
+(function () {
+  'use strict';
+  const OM = window.OM;
+  const DB_NAME = 'openmeadow-music', DB_VERSION = 1, PREFS = 'openmeadow.music.v1';
+  const MAX_FILE = 60 * 1024 * 1024;           // per song
+  const AUDIO_EXT = /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac|webm)$/i;
+
+  const loadPrefs = () => { try { return JSON.parse(localStorage.getItem(PREFS) || 'null') || {}; } catch (e) { return {}; } };
+  const savePrefs = (o) => { try { localStorage.setItem(PREFS, JSON.stringify(o)); } catch (e) { /* ignore */ } };
+  const clamp01 = (v) => Math.max(0, Math.min(1, Number(v)));
+
+  /** "3:07" */
+  function fmtTime(s) {
+    if (!isFinite(s) || s < 0) return '–:––';
+    s = Math.floor(s);
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = String(s % 60).padStart(2, '0');
+    return h ? h + ':' + String(m).padStart(2, '0') + ':' + sec : m + ':' + sec;
+  }
+  function fmtSize(b) { return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+
+  /** Title and artist from an MP3's ID3v2 tag (TIT2 / TPE1), or null. Only the first 256 KB are looked at. */
+  async function readTags(file) {
+    try {
+      const head = new Uint8Array(await file.slice(0, 10).arrayBuffer());
+      if (head[0] !== 0x49 || head[1] !== 0x44 || head[2] !== 0x33) return null;          // "ID3"
+      const ver = head[3];
+      if (ver < 3 || ver > 4) return null;
+      const size = ((head[6] & 127) << 21) | ((head[7] & 127) << 14) | ((head[8] & 127) << 7) | (head[9] & 127);
+      const buf = new Uint8Array(await file.slice(10, 10 + Math.min(size, 262144)).arrayBuffer());
+      const out = {};
+      let p = 0;
+      if (head[5] & 0x40) {                         // skip the extended header: v2.3 size leaves itself out, v2.4 (syncsafe) counts itself
+        p = ver === 3 ? 4 + ((buf[0] << 24) | (buf[1] << 16) | (buf[2] << 8) | buf[3])
+          : ((buf[0] & 127) << 21) | ((buf[1] & 127) << 14) | ((buf[2] & 127) << 7) | (buf[3] & 127);
+      }
+      while (p + 10 <= buf.length) {
+        const id = String.fromCharCode(buf[p], buf[p + 1], buf[p + 2], buf[p + 3]);
+        if (!/^[A-Z0-9]{4}$/.test(id)) break;
+        const len = ver === 4 ? ((buf[p + 4] & 127) << 21) | ((buf[p + 5] & 127) << 14) | ((buf[p + 6] & 127) << 7) | (buf[p + 7] & 127)
+          : (buf[p + 4] << 24) | (buf[p + 5] << 16) | (buf[p + 6] << 8) | buf[p + 7];
+        if (len <= 0 || p + 10 + len > buf.length) break;
+        if (id === 'TIT2' || id === 'TPE1') {
+          const enc = buf[p + 10], body = buf.subarray(p + 11, p + 10 + len);
+          const label = enc === 0 ? 'latin1' : enc === 1 ? 'utf-16' : enc === 2 ? 'utf-16be' : 'utf-8';
+          const text = new TextDecoder(label).decode(body).replace(/\u0000+$/, '').split('\u0000')[0].trim();
+          if (text) out[id === 'TIT2' ? 'title' : 'artist'] = text.slice(0, 120);
+        }
+        p += 10 + len;
+      }
+      return out.title || out.artist ? out : null;
+    } catch (e) { return null; }
+  }
+  /** Length in seconds, read by the browser itself. */
+  function readDuration(blob) {
+    return new Promise((resolve) => {
+      const a = document.createElement('audio'), url = URL.createObjectURL(blob);
+      let done = false;
+      const end = (v) => { if (done) return; done = true; URL.revokeObjectURL(url); a.removeAttribute('src'); resolve(v); };
+      a.preload = 'metadata';
+      a.onloadedmetadata = () => end(isFinite(a.duration) ? a.duration : 0);
+      a.onerror = () => end(-1);
+      setTimeout(() => end(0), 8000);
+      a.src = url;
+    });
+  }
+
+  // ------------------------------------------------------------------ storage
+  function openDB() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) { reject(new Error('no IndexedDB')); return; }
+      let req;
+      try { req = indexedDB.open(DB_NAME, DB_VERSION); } catch (e) { reject(e); return; }
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('blobs')) db.createObjectStore('blobs', { keyPath: 'id' });
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('IndexedDB refused'));
+      req.onblocked = () => reject(new Error('IndexedDB blocked'));
+    });
+  }
+  function txDone(tx) {
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('storage error'));
+      tx.onabort = () => reject(tx.error || new Error('storage full'));
+    });
+  }
+  function reqDone(req) {
+    return new Promise((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
+  }
+
+  class Music {
+    constructor() {
+      const p = loadPrefs();
+      this.volume = p.volume === undefined ? 0.7 : clamp01(p.volume);
+      this.shuffle = !!p.shuffle;
+      this.repeat = p.repeat === 'one' || p.repeat === 'off' ? p.repeat : 'all';
+      this.lastId = typeof p.lastId === 'string' ? p.lastId : null;
+      this.tracks = [];          // meta objects, oldest first
+      this.current = null;       // id of the loaded song
+      this.playing = false;
+      this.persistent = false;   // true once IndexedDB works
+      this.memory = new Map();   // id -> blob, when IndexedDB is unavailable
+      this.db = null; this.url = null; this.history = [];
+      this.onChange = null;      // () => void — anything the screen should redraw
+      this.onTrack = null;       // (meta) => void — a new song started
+      this.onError = null;       // (text) => void
+      this.audio = typeof Audio === 'function' ? new Audio() : null;
+      if (this.audio) {
+        this.audio.preload = 'auto';
+        this.audio.volume = this.volume;
+        this.audio.addEventListener('ended', () => this.ended());
+        this.audio.addEventListener('play', () => { this.playing = true; this.mediaState(); this.changed(); });
+        this.audio.addEventListener('pause', () => { this.playing = false; this.mediaState(); this.changed(); });
+        this.audio.addEventListener('error', () => { if (this.current) this.fail('That song could not be played — the file may be damaged or in a format this browser does not know.'); });
+      }
+      this.ready = this.init();
+    }
+
+    async init() {
+      try {
+        this.db = await openDB();
+        const all = await reqDone(this.db.transaction('meta').objectStore('meta').getAll());
+        this.tracks = all.sort((a, b) => a.added - b.added || (a.id < b.id ? -1 : 1));
+        this.persistent = true;
+        if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+      } catch (e) {
+        this.db = null; this.persistent = false;
+        console.warn('[OpenMeadow] music storage unavailable, songs last until the page closes:', e && e.message);
+      }
+      if (this.lastId && this.tracks.some((t) => t.id === this.lastId)) this.current = this.lastId;
+      this.setupMediaKeys();
+      this.changed();
+    }
+    savePrefs() { savePrefs({ volume: this.volume, shuffle: this.shuffle, repeat: this.repeat, lastId: this.current }); }
+    changed() { if (this.onChange) this.onChange(); }
+    fail(text) { if (this.onError) this.onError(text); this.changed(); }
+    get track() { return this.tracks.find((t) => t.id === this.current) || null; }
+    get time() { return this.audio ? this.audio.currentTime || 0 : 0; }
+    get duration() { const d = this.audio && this.audio.duration; return isFinite(d) && d > 0 ? d : (this.track ? this.track.duration : 0); }
+
+    /** How much room the browser says is used / available (bytes), or null. */
+    async usage() {
+      try { if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); return { used: e.usage || 0, quota: e.quota || 0 }; } } catch (e) { /* ignore */ }
+      return null;
+    }
+
+    /** Copies audio files into storage. Resolves to { added, skipped: [reasons] }. */
+    async add(fileList) {
+      await this.ready;
+      const files = Array.from(fileList || []);
+      const skipped = [];
+      let added = 0;
+      const probe = this.audio || document.createElement('audio');
+      for (const f of files) {
+        const isAudio = (f.type && f.type.startsWith('audio/')) || AUDIO_EXT.test(f.name);
+        if (!isAudio) { skipped.push(f.name + ' is not an audio file'); continue; }
+        if (f.size > MAX_FILE) { skipped.push(f.name + ' is too big (over ' + fmtSize(MAX_FILE) + ')'); continue; }
+        if (f.type && probe.canPlayType && probe.canPlayType(f.type) === '') { skipped.push(f.name + ' is a kind of audio this browser cannot play'); continue; }
+        if (this.tracks.some((t) => t.fileName === f.name && t.size === f.size)) { skipped.push(f.name + ' is already in your list'); continue; }
+        const duration = await readDuration(f);
+        if (duration < 0) { skipped.push(f.name + ' could not be read as audio'); continue; }
+        const tags = await readTags(f);
+        const meta = {
+          id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+          name: (tags && tags.title) || f.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim() || 'Untitled',
+          artist: (tags && tags.artist) || '',
+          fileName: f.name, type: f.type || 'audio/mpeg', size: f.size, duration, added: Date.now() + added
+        };
+        try {
+          if (this.db) {
+            const blob = new Blob([await f.arrayBuffer()], { type: meta.type });   // a real copy, not a link to the file
+            const tx = this.db.transaction(['meta', 'blobs'], 'readwrite');
+            tx.objectStore('blobs').put({ id: meta.id, blob });
+            tx.objectStore('meta').put(meta);
+            await txDone(tx);
+          } else {
+            this.memory.set(meta.id, f);
+          }
+          this.tracks.push(meta); added++;
+        } catch (e) {
+          const full = e && (e.name === 'QuotaExceededError' || /quota|full/i.test(e.message || ''));
+          skipped.push(f.name + (full ? ' did not fit — the browser\'s storage for this game is full' : ' could not be saved (' + ((e && e.message) || 'storage error') + ')'));
+          if (full) break;
+        }
+      }
+      if (added && !this.current) { this.current = this.tracks[this.tracks.length - added].id; this.savePrefs(); }
+      this.changed();
+      return { added, skipped };
+    }
+
+    async remove(id) {
+      await this.ready;
+      const i = this.tracks.findIndex((t) => t.id === id);
+      if (i < 0) return false;
+      let resume = null;
+      if (this.current === id) {
+        const next = this.tracks[i + 1] || this.tracks[i - 1] || null;
+        if (this.playing && next) resume = next.id;
+        this.stop();
+        this.current = next ? next.id : null;
+      }
+      this.tracks.splice(i, 1);
+      this.history = this.history.filter((h) => h !== id);
+      await this.drop(id);
+      this.savePrefs(); this.changed();
+      if (resume) await this.play(resume, true);
+      return true;
+    }
+    async drop(id) {
+      this.memory.delete(id);
+      if (!this.db) return;
+      try { const tx = this.db.transaction(['meta', 'blobs'], 'readwrite'); tx.objectStore('meta').delete(id); tx.objectStore('blobs').delete(id); await txDone(tx); } catch (e) { /* gone anyway */ }
+    }
+    async blobOf(id) {
+      if (this.memory.has(id)) return this.memory.get(id);
+      if (!this.db) return null;
+      const row = await reqDone(this.db.transaction('blobs').objectStore('blobs').get(id));
+      return row ? row.blob : null;
+    }
+
+    /** Starts a song (or the current one). Must follow a click or key press the first time — browsers insist. */
+    async play(id, goingBack) {
+      await this.ready;
+      if (!this.audio) { this.fail('This browser cannot play audio.'); return; }
+      if (!this.tracks.length) return;
+      id = id || this.current || this.tracks[0].id;
+      if (id !== this.current || !this.audio.src) {
+        const meta = this.tracks.find((t) => t.id === id);
+        if (!meta) return;
+        let blob;
+        try { blob = await this.blobOf(id); } catch (e) { blob = null; }
+        if (!blob) { this.fail('"' + meta.name + '" is missing from storage — remove it and add it again.'); return; }
+        if (this.url) URL.revokeObjectURL(this.url);
+        this.url = URL.createObjectURL(blob);
+        if (this.current && this.current !== id && !goingBack) { this.history.push(this.current); if (this.history.length > 50) this.history.shift(); }
+        this.current = id;
+        this.audio.src = this.url;
+        this.savePrefs();
+        this.mediaMeta(meta);
+        if (this.onTrack) this.onTrack(meta);
+      }
+      try { await this.audio.play(); } catch (e) {
+        if (e && e.name === 'NotAllowedError') this.fail('Press play once to start the music (the browser waits for a click).');
+        else if (e && e.name !== 'AbortError') this.fail('That song could not be played.');
+      }
+      this.changed();
+    }
+    pause() { if (this.audio) this.audio.pause(); }
+    toggle() { if (this.playing) this.pause(); else this.play(); }
+    stop() {
+      if (!this.audio) return;
+      this.audio.pause();
+      this.audio.removeAttribute('src'); this.audio.load();
+      if (this.url) { URL.revokeObjectURL(this.url); this.url = null; }
+      this.playing = false;
+    }
+    pickNext() {
+      const n = this.tracks.length;
+      if (!n) return null;
+      const i = this.tracks.findIndex((t) => t.id === this.current);
+      if (this.shuffle && n > 1) {
+        const recent = new Set(this.history.slice(-Math.floor(n / 2)).concat([this.current]));
+        const pool = this.tracks.filter((t) => !recent.has(t.id));
+        const from = pool.length ? pool : this.tracks.filter((t) => t.id !== this.current);
+        return from[Math.floor(Math.random() * from.length)].id;
+      }
+      if (i + 1 < n) return this.tracks[i + 1].id;
+      return this.repeat === 'off' ? null : this.tracks[0].id;
+    }
+    next() { const id = this.pickNext() || (this.tracks[0] && this.tracks[0].id); if (id) return this.play(id); }
+    prev() {
+      if (this.time > 3) { this.audio.currentTime = 0; return this.play(); }
+      while (this.history.length) {                 // the song played before this one
+        const back = this.history.pop();
+        if (back !== this.current && this.tracks.some((t) => t.id === back)) return this.play(back, true);
+      }
+      const i = this.tracks.findIndex((t) => t.id === this.current);
+      const n = this.tracks.length;
+      if (n) return this.play(this.tracks[(i - 1 + n) % n].id);
+    }
+    ended() {
+      if (this.repeat === 'one') { this.audio.currentTime = 0; this.play(); return; }
+      const id = this.pickNext();
+      if (id) this.play(id); else { this.playing = false; this.audio.currentTime = 0; this.changed(); }
+    }
+    seek(fraction) { if (this.audio && this.duration) { this.audio.currentTime = clamp01(fraction) * this.duration; this.changed(); } }
+    setVolume(v) { this.volume = clamp01(v); if (this.audio) this.audio.volume = this.volume; this.savePrefs(); this.changed(); }
+    setShuffle(on) { this.shuffle = !!on; this.savePrefs(); this.changed(); }
+    cycleRepeat() { this.repeat = this.repeat === 'all' ? 'one' : this.repeat === 'one' ? 'off' : 'all'; this.savePrefs(); this.changed(); }
+
+    // ---- keyboard media keys / lock screen controls
+    setupMediaKeys() {
+      const ms = navigator.mediaSession;
+      if (!ms || !ms.setActionHandler) return;
+      const on = (a, f) => { try { ms.setActionHandler(a, f); } catch (e) { /* not supported */ } };
+      on('play', () => this.play()); on('pause', () => this.pause());
+      on('nexttrack', () => this.next()); on('previoustrack', () => this.prev());
+    }
+    mediaMeta(meta) {
+      try { if (navigator.mediaSession && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: meta.name, artist: meta.artist || '', album: 'Open Meadow' }); } catch (e) { /* ignore */ }
+    }
+    mediaState() { try { if (navigator.mediaSession) navigator.mediaSession.playbackState = this.playing ? 'playing' : 'paused'; } catch (e) { /* ignore */ } }
+  }
+
+  OM.Music = Music;
+  OM.Music.fmtTime = fmtTime;
+  OM.Music.fmtSize = fmtSize;
+  OM.Music.readTags = readTags;
 })();
 
 </script>
@@ -11382,7 +11977,7 @@ body.touch #hint { top: 58px; }
       fatal('Three.js could not be loaded', 'The 3D library is fetched from a CDN (jsDelivr / unpkg). Check your internet connection and reload the page.');
       return;
     }
-    const missing = ['Noise', 'Blocks', 'Textures', 'TerrainGen', 'Mesher', 'World', 'Water', 'Sky', 'Nature', 'Wildlife', 'Player', 'Interaction', 'AudioFX', 'Net', 'RemotePlayers', 'MpUI', 'Inventory', 'Crafting', 'Furnaces', 'Mobs', 'Realms', 'Chests', 'Crops', 'Trades', 'Boats', 'Touch', 'Companion', 'Messenger']
+    const missing = ['Noise', 'Blocks', 'Textures', 'TerrainGen', 'Mesher', 'World', 'Water', 'Sky', 'Nature', 'Wildlife', 'Player', 'Interaction', 'AudioFX', 'Net', 'RemotePlayers', 'MpUI', 'Inventory', 'Crafting', 'Furnaces', 'Mobs', 'Realms', 'Chests', 'Crops', 'Trades', 'Boats', 'Touch', 'Companion', 'Messenger', 'Music']
       .filter((k) => !OM[k]);
     if (missing.length) {
       fatal('Some game files did not load', `Missing modules: ${missing.join(', ')}. If the game was just updated, your browser may be mixing the new page with older cached files — refresh with Ctrl+Shift+R (Cmd+Shift+R on a Mac). Otherwise make sure the engine/ folder sits next to index.html.`);
@@ -11607,6 +12202,7 @@ body.touch #hint { top: 58px; }
     setupTouch();
     OM.MpUI.setEnabled(true);   // the chat box works alone too (/commands); in a room it also talks to everyone
     setupMessenger();
+    setupMusic();
     applySettings(true);
     window.addEventListener('resize', onResize);
     onResize();
@@ -11687,7 +12283,7 @@ body.touch #hint { top: 58px; }
     show('death-screen', s === 'dead');
     show('hud', s === 'playing' || s === 'inventory' || s === 'chat');
     show('ending-screen', s === 'ending');
-    if (s !== 'menu' && s !== 'paused') { show('settings-screen', false); show('controls-screen', false); show('mp-screen', false); }
+    if (s !== 'menu' && s !== 'paused') { show('settings-screen', false); show('controls-screen', false); show('mp-screen', false); show('music-screen', false); }
     document.body.classList.toggle('in-game', s === 'playing');
     if (s !== 'playing') { clearInput(); setLockHint(false); }
     if (s !== 'inventory' && G.inventory && G.inventory.isOpen) G.inventory.close();
@@ -11898,9 +12494,13 @@ body.touch #hint { top: 58px; }
         } else if (e.code === 'KeyE' && !e.repeat) openInventory('inv');
         else if (e.code === 'KeyT' && !e.repeat) { e.preventDefault(); openChat(); }
         else if (e.code === 'Slash' && !e.repeat) { e.preventDefault(); openChat('/'); }
+        else if (e.code === 'KeyM' && !e.repeat) { e.preventDefault(); openMusic(); }
         else if (e.code === 'Tab' && G.mp) OM.MpUI.showPlayers(true);
         else if (e.code === 'Enter' && !isLocked()) { G.lockFailures = 0; requestLock(); }
         else if (e.code === 'Escape' && !isLocked() && performance.now() - G.lastUnlock > 400) setState('paused');
+      } else if (st === 'paused' && !$('music-screen').classList.contains('hidden')) {
+        if (e.code === 'Escape' || (e.code === 'KeyM' && !e.repeat)) { e.preventDefault(); closeSub('music-screen'); }
+        else if (e.code === 'Space' && !e.repeat && !(e.target && e.target.tagName === 'BUTTON')) { e.preventDefault(); G.music.toggle(); }
       } else if (st === 'chat') {
         if (e.code === 'Escape') { e.preventDefault(); closeChat(true); }
       } else if (st === 'inventory') {
@@ -12168,6 +12768,146 @@ body.touch #hint { top: 58px; }
     OM.MpUI.chatAdd({ tag: GROUP_TAG, name: (M.me && M.me.display_name) || M.username, color: nameColor((M.me && M.me.display_name) || M.username), text });
     M.send(text).then((r) => { if (!r.ok) say('Not sent to ' + GROUP_TAG + ': ' + r.text); });
   }
+  // ---------------------------------------------------------------- music player (your own MP3s, kept in this browser)
+  function openMusic() {
+    if (G.state === 'playing') { setState('paused'); if (isLocked()) document.exitPointerLock(); }
+    if (G.state === 'menu') openSub('music-screen', 'menu-screen');
+    else if (G.state === 'paused') openSub('music-screen', 'pause-screen');
+    else return;
+    renderMusic(true);
+  }
+  function setupMusic() {
+    const Mu = G.music = new OM.Music();
+    let seeking = false, armed = null, armTimer = 0;
+    const visible = () => !$('music-screen').classList.contains('hidden');
+    const msg = (t) => { $('music-msg').textContent = t || ''; };
+    Mu.onChange = () => renderMusic(false);
+    Mu.onError = (t) => { msg(t); if (!visible()) toast('♪ ' + t, 3200); };
+    Mu.onTrack = (m) => { msg(''); if (!visible() && G.state === 'playing') toast('♪ Now playing: ' + m.name + (m.artist ? ' — ' + m.artist : ''), 2600); };
+    G.renderMusicList = true;
+
+    bindClick('btn-music', openMusic);
+    bindClick('btn-pause-music', openMusic);
+    bindClick('btn-music-back', () => closeSub('music-screen'));
+    bindClick('music-play', () => { G.audio.unlock(); Mu.toggle(); });
+    bindClick('music-next', () => Mu.next());
+    bindClick('music-prev', () => Mu.prev());
+    bindClick('music-shuffle', () => Mu.setShuffle(!Mu.shuffle));
+    bindClick('music-repeat', () => Mu.cycleRepeat());
+    bindClick('music-add', () => $('music-file').click());
+    bindClick('now-playing', openMusic);
+    const addFiles = (files) => {
+      if (!files || !files.length) return;
+      msg('Saving ' + files.length + (files.length === 1 ? ' song' : ' songs') + '…');
+      $('music-add').disabled = true;
+      Mu.add(files).then((r) => {
+        G.renderMusicList = true;
+        const parts = [];
+        if (r.added) parts.push('Added ' + r.added + (r.added === 1 ? ' song' : ' songs') + (Mu.persistent ? ' — saved in this browser.' : ' — kept until you close the page.'));
+        if (r.skipped.length) parts.push('Skipped: ' + r.skipped.join('; ') + '.');
+        msg(parts.join(' ') || 'Nothing was added.');
+      }).catch((e) => msg('Could not add the songs: ' + (e && e.message ? e.message : e)))
+        .then(() => { $('music-add').disabled = false; renderMusic(true); });
+    };
+    $('music-file').addEventListener('change', (e) => { const f = Array.from(e.target.files || []); e.target.value = ''; addFiles(f); });
+    const drop = $('music-drop');
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('dragging'); });
+    drop.addEventListener('dragleave', (e) => { if (e.target === drop) drop.classList.remove('dragging'); });
+    drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('dragging'); addFiles(Array.from((e.dataTransfer && e.dataTransfer.files) || [])); });
+    $('music-volume').addEventListener('input', (e) => Mu.setVolume(Number(e.target.value)));
+    const seek = $('music-seek');
+    seek.addEventListener('input', () => { seeking = true; $('music-time').textContent = OM.Music.fmtTime(Number(seek.value) / 1000 * Mu.duration); });
+    seek.addEventListener('change', () => { Mu.seek(Number(seek.value) / 1000); seeking = false; });
+    if (Mu.audio) Mu.audio.addEventListener('timeupdate', () => { if (visible() && !seeking) renderProgress(); });
+    $('music-list').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-id]');
+      if (!b) return;
+      const id = b.dataset.id;
+      if (b.dataset.act === 'play') { G.audio.unlock(); if (id === Mu.current) Mu.toggle(); else Mu.play(id); }
+      else if (b.dataset.act === 'remove') {
+        if (armed !== id) {                         // first click asks, second click removes
+          armed = id; clearTimeout(armTimer);
+          armTimer = setTimeout(() => { armed = null; G.renderMusicList = true; renderMusic(false); }, 3500);
+          G.renderMusicList = true; renderMusic(false); return;
+        }
+        armed = null;
+        const name = (Mu.tracks.find((t) => t.id === id) || {}).name;
+        Mu.remove(id).then(() => { msg('Removed "' + name + '".'); G.renderMusicList = true; renderMusic(true); });
+      }
+    });
+    function renderProgress() {
+      const d = Mu.duration, t = Mu.time;
+      $('music-time').textContent = OM.Music.fmtTime(t);
+      $('music-length').textContent = OM.Music.fmtTime(d);
+      seek.value = d ? String(Math.round((t / d) * 1000)) : '0';
+      seek.disabled = !Mu.track;
+    }
+    G.musicRender = function (full) {
+      const tr = Mu.track, n = Mu.tracks.length;
+      // the little label in the corner of the game
+      show('now-playing', !!(tr && Mu.playing));
+      if (tr) $('now-playing-text').textContent = tr.name + (tr.artist ? ' — ' + tr.artist : '');
+      if (!visible() && !full) return;
+      $('music-title').textContent = tr ? tr.name : (n ? 'Press play' : 'No songs yet');
+      $('music-artist').textContent = tr && tr.artist ? tr.artist : '';
+      $('music-count').textContent = n ? n + (n === 1 ? ' song' : ' songs') : '';
+      const pl = $('music-play');
+      pl.textContent = Mu.playing ? '❚❚' : '▶';
+      pl.setAttribute('aria-label', Mu.playing ? 'Pause' : 'Play');
+      for (const id of ['music-play', 'music-next', 'music-prev']) $(id).disabled = !n;
+      const sh = $('music-shuffle');
+      sh.classList.toggle('on', Mu.shuffle); sh.setAttribute('aria-pressed', String(Mu.shuffle));
+      const rp = $('music-repeat');
+      rp.textContent = Mu.repeat === 'one' ? '↻ One' : Mu.repeat === 'off' ? '→ Off' : '↻ All';
+      rp.title = Mu.repeat === 'one' ? 'Repeat this song' : Mu.repeat === 'off' ? 'Stop after the last song' : 'Repeat the whole list';
+      rp.classList.toggle('on', Mu.repeat !== 'off');
+      $('music-volume').value = String(Mu.volume);
+      $('music-volume-val').textContent = Math.round(Mu.volume * 100) + '%';
+      if (!seeking) renderProgress();
+      if (full || G.renderMusicList) {
+        G.renderMusicList = false;
+        const list = $('music-list');
+        list.textContent = '';
+        if (!n) {
+          const li = document.createElement('li');
+          li.className = 'music-empty muted';
+          li.textContent = 'Your list is empty. Add MP3s from your computer — they are copied into this browser and stay here, even offline. Nothing is uploaded to the internet.';
+          list.appendChild(li);
+        }
+        for (const t of Mu.tracks) {
+          const li = document.createElement('li');
+          li.className = 'music-item' + (t.id === Mu.current ? ' current' : '');
+          const play = document.createElement('button');
+          play.type = 'button'; play.className = 'btn small icon'; play.dataset.id = t.id; play.dataset.act = 'play';
+          play.textContent = t.id === Mu.current && Mu.playing ? '❚❚' : '▶';
+          play.setAttribute('aria-label', (t.id === Mu.current && Mu.playing ? 'Pause ' : 'Play ') + t.name);
+          const info = document.createElement('span'); info.className = 'music-info';
+          const name = document.createElement('b'); name.textContent = t.name;
+          const sub = document.createElement('span'); sub.className = 'muted';
+          sub.textContent = [t.artist, OM.Music.fmtTime(t.duration), OM.Music.fmtSize(t.size)].filter(Boolean).join(' · ');
+          info.append(name, sub);
+          const rm = document.createElement('button');
+          rm.type = 'button'; rm.className = 'btn small' + (armed === t.id ? ' danger' : ' icon'); rm.dataset.id = t.id; rm.dataset.act = 'remove';
+          rm.textContent = armed === t.id ? 'Remove?' : '✕';
+          rm.setAttribute('aria-label', 'Remove ' + t.name);
+          li.append(play, info, rm);
+          list.appendChild(li);
+        }
+        const total = Mu.tracks.reduce((a, t) => a + (t.size || 0), 0);
+        $('music-store').textContent = Mu.persistent
+          ? (n ? 'Saved in this browser: ' + OM.Music.fmtSize(total) + '. ' : '') + 'Songs stay until you remove them or clear this site\'s data.'
+          : 'This browser will not let the game keep files (a private window?), so songs last only until you close the page.';
+      } else {
+        for (const li of $('music-list').querySelectorAll('.music-item')) {
+          const b = li.querySelector('button[data-act="play"]'), cur = b.dataset.id === Mu.current;
+          li.classList.toggle('current', cur);
+          b.textContent = cur && Mu.playing ? '❚❚' : '▶';
+        }
+      }
+    };
+    Mu.ready.then(() => { G.renderMusicList = true; renderMusic(false); });
+  }
+  function renderMusic(full) { if (G.musicRender) G.musicRender(full); }
   function setupMessenger() {
     const M = G.messenger = new OM.Messenger();
     let shown = M.status, busy = false;
@@ -12218,7 +12958,7 @@ body.touch #hint { top: 58px; }
     const num = (v, base) => { if (v === undefined) return NaN; if (v[0] === '~') return base + (v.length > 1 ? Number(v.slice(1)) : 0); return Number(v); };
     switch (c) {
       case 'help': case '?':
-        say('Commands: /g <message> (the ' + GROUP_TAG + ' chat) · /day · /night · /time <hour 0-24> · /mode survival|creative · /tp <x> [y] <z> · /spawn · /where · /village · /seed · /clear');
+        say('Commands: /g <message> (the ' + GROUP_TAG + ' chat) · /day · /night · /time <hour 0-24> · /mode survival|creative · /tp <x> [y] <z> · /spawn · /where · /village · /seed · /music [play|pause|next|prev|shuffle|volume N] · /clear');
         break;
       case 'day': case 'night': case 'time': {
         if (G.mp) { say('In a shared world the server keeps the time.'); break; }
@@ -12274,6 +13014,21 @@ body.touch #hint { top: 58px; }
       }
       case 'seed': say('World seed: ' + G.seed); break;
       case 'clear': $('chat-log').textContent = ''; break;
+      case 'music': case 'm': {
+        const Mu = G.music, w = (a[0] || '').toLowerCase();
+        if (!Mu.tracks.length) { say('No songs yet — press M (or Pause → Music) and add some MP3s.'); break; }
+        if (w === 'next' || w === 'skip') Mu.next();
+        else if (w === 'prev' || w === 'back') Mu.prev();
+        else if (w === 'pause' || w === 'stop') Mu.pause();
+        else if (w === 'play' || w === '') { if (w === '' && Mu.playing) Mu.pause(); else Mu.play(); }
+        else if (w === 'shuffle') { Mu.setShuffle(!Mu.shuffle); say('Shuffle ' + (Mu.shuffle ? 'on' : 'off') + '.'); }
+        else if (w === 'volume' || w === 'vol') {
+          const v = Number(a[1]);
+          if (!isFinite(v)) { say('Usage: /music volume <0-100>'); break; }
+          Mu.setVolume(v / 100); say('Music volume ' + Math.round(Mu.volume * 100) + '%.');
+        } else say('Usage: /music [play|pause|next|prev|shuffle|volume <0-100>]');
+        break;
+      }
       default: say('Unknown command "/' + c + '" — type /help');
     }
   }
@@ -12526,7 +13281,7 @@ body.touch #hint { top: 58px; }
   function heldLight() {
     const s = G.inventory.selectedItem();
     if (!s) return false;
-    if (s.id === OM.B.GLOWLAMP) return true;
+    if (s.id === OM.B.GLOWLAMP || s.id === OM.B.TORCH) return true;
     return s.id === OM.I.LANTERN && (s.dmg || 0) < OM.Items.get(OM.I.LANTERN).dur - 1;
   }
   function playerLit() {

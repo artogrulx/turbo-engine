@@ -51,6 +51,12 @@ You need a recent desktop browser with WebGL2 and an internet connection on firs
 - **Trust:** kindness slows the change (thank it, feed it light) and cruelty speeds it up (insults, hitting it). A moth that trusts you enough never turns. Survive the night and it wakes as a moth again.
 - **Hand lantern:** iron ingot over glass over coal. It lights your way while held, burns down in 10 minutes, and crafting it with coal refills it.
 
+**Torches:** coal on top of a stick crafts four. They are cheap light for caves, paths and houses.
+- **Placing:** right-click the top of a block to stand one up, or the side of a block to hang it on that wall (leaning out). They can't hang from a ceiling or go into water.
+- **Light:** a torch lights everything within about 7 blocks, day or night, and keeps the Hollow Moth away like any glowing block. Held in your hand it lights the way, like the lantern, and never burns down.
+- **Breaking:** one hit takes a torch down. If you mine the block it stands or hangs on, it drops off and comes back to you. Flowing water washes torches away.
+- **Finding them:** every village house has a torch above its door, and village chests often hold a handful.
+
 **Messenger (your own messaging app):** the game can join the **MINECRAFT gamer** group chat of the owner's separate messaging app.
 - **Turning it on:** it is off until you sign in. On the title screen open **Settings**, scroll to **Messenger** and type your messaging-app username and password (the server address is filled in already).
 - **What is saved:** the password is sent only to the messaging server and is never saved. The game keeps just the session, so it signs in again by itself next time. **Sign out** forgets it.
@@ -58,7 +64,13 @@ You need a recent desktop browser with WebGL2 and an internet connection on firs
   - **Alone:** anything you type in the chat goes to the group.
   - **In a multiplayer room:** use `/g <message>`, since plain chat talks to the room.
 - **Who is in the group:** that is decided in the messaging app's dashboard. Someone who isn't a member is told to ask the owner.
-- **Needs the messaging server updated:** the server needs group-chat support for this to work. See *Messenger integration brief* (kept with the reports, not in this repository).
+- **The messaging server:** it creates the MINECRAFT gamer group by itself (it starts empty; the owner adds people in the dashboard).
+
+**Music player (your own songs):** press **M** in the game, or **♪ Music** on the title or pause menu.
+- **Adding songs:** **Add MP3s from your computer**, or drop audio files onto the player. MP3 works everywhere; M4A, OGG, WAV and FLAC work where the browser can play them. Up to 60 MB a song.
+- **Where they go:** each song is copied into this browser's own storage (IndexedDB), so it is still there next time, offline too. Nothing is uploaded to the internet. Songs stay until you remove them (✕, then *Remove?*) or clear the site's data. In a private window the browser may not keep them; the player says so.
+- **Playing:** play/pause, previous, next, a seek bar, shuffle, repeat (whole list / one song / off) and a music volume of its own, separate from the game sounds. Names and artists come from the MP3's tags, otherwise from the file name.
+- **In the game:** the music keeps playing when you pause, and a small label in the top-left corner shows the song (click it to open the player). Your keyboard's media keys work, and so does `/music [play|pause|next|prev|shuffle|volume 0-100]` in the chat.
 
 **Touch screens:** on a phone or tablet the on-screen controls appear by themselves. The game detects a touch screen, and also notices the moment you touch the screen, then switches back if you pick up a real mouse.
 - **Movement:** a stick on the left (push it to the rim to sprint).
@@ -70,7 +82,7 @@ The inventory supports click to pick up / place, right-click to split a stack, `
 
 ## What's in the world
 
-- **Caves** — winding tunnels and chambers under the ground, some with a sloping mouth that opens in a meadow or hillside. Ore shows in their walls and the deepest floors hold lava. They never break into the sea, lakes or rivers. Underground is dark, so bring glowlamps: glowlamps, lava, emberstone and other glowing blocks now light up everything within about 7 blocks, by day or night.
+- **Caves** — winding tunnels and chambers under the ground, some with a sloping mouth that opens in a meadow or hillside. Ore shows in their walls and the deepest floors hold lava. They never break into the sea, lakes or rivers. Underground is dark, so bring torches or glowlamps: torches, glowlamps, lava, emberstone and other glowing blocks now light up everything within about 7 blocks, by day or night.
 - **Terrain** — meadows, wooded hills with ridges and bare rock on the steep slopes, river valleys, lakes, and sand / gravel / clay shores, generated in 16×16×128 chunks that stream in and out around you. You spawn in an open meadow, never in a tree or underwater.
 - **Vegetation** — oak, birch, big branching oaks and highland spruce, bushes, boulders, coal and iron ore, ferns, cattails, mushrooms, tall grass and ten kinds of flower (poppy, dandelion, cornflower, oxeye daisy, allium, orange and pink tulips, lavender, buttercup, bluebell) laid out in drifting patches of one palette, so meadows bloom in drifts rather than random single flowers. Grass and flowers sway in the wind; pollen drifts through the air.
 - **Wildlife** — up to 30 butterflies (six species) and 36 bees. They pick flowers, settle, hover and feed; butterflies scatter when you get close, bees dart between blooms and sometimes come to look at you. They fade away at night.
@@ -102,7 +114,7 @@ Furnaces, chests and portals work in single-player worlds; in a multiplayer room
 - **Farming.** Till grass or dirt with a hoe, plant grain seeds (found in tall grass) and the grain grows through four stages in about three minutes; bone dust makes it grow a stage at once. Village farms are already planted. Pumpkins and melons grow wild in patches.
 - **Armour.** Hide, gold, iron, diamond and emberforged helmets, chestplates, leggings and boots. Worn armour (four slots in the inventory, or right-click a piece) softens blows from creatures, arrows and blasts — up to 80% for a full diamond set — and wears down as it does.
 - **Archery.** A bow (sticks and silk thread) and arrows (flint, stick, feather). The longer you draw, the further and harder the shot.
-- **Building blocks.** Chests (27 slots), doors, beds (sleep through the night and wake there after dying), scaffolding you can climb, bookshelves, six colours of wool, hay bales, glowlamps, sandstone, smooth stone, mossy stone bricks, blocks of iron, gold, diamond, coal and jade, spruce and ember planks, and **blast kegs** (light one with the igniter and stand back). 101 crafting recipes (the newest are the boat, the Glimmer Jar and the hand lantern) and 9 furnace recipes in all — the Recipes button lists them.
+- **Building blocks.** Chests (27 slots), doors, beds (sleep through the night and wake there after dying), scaffolding you can climb, bookshelves, six colours of wool, hay bales, glowlamps, sandstone, smooth stone, mossy stone bricks, blocks of iron, gold, diamond, coal and jade, spruce and ember planks, and **blast kegs** (light one with the igniter and stand back). 102 crafting recipes (the newest are torches, the boat, the Glimmer Jar and the hand lantern) and 9 furnace recipes in all — the Recipes button lists them.
 - **More creatures** (original designs): rattlebones (archers), thicket weavers (climb walls), bog jellies (split when slain), bog hexers (throw hex bolts), woolhorns (shear them for wool) and snouters in the meadow; ashen reavers around the bastions, ember blobs and ash wraiths in the Ashlands. Iron-fisted **village sentinels** fight anything hostile that comes near a village.
 - **Villages** are common on flat, dry land, and a new world starts within sight of one (`/village` points to the nearest). They have houses with doors, beds, lamps, crafting tables, furnaces, bookshelves and the odd chest of supplies, a roofed well in the plaza, farms with water channels, hay and pumpkins. Villagers are farmers, smiths, librarians or butchers: right-click one to trade for **jade** (and hear a tip about the adventure). Jade ore also hides in the hills.
 - **Treasure.** Buried dungeons (mossy rooms deep underground) and duskstone **bastions** in the Ashlands hold chests of loot — iron, gold, diamonds, armour, gilded apples. The Ashlands also have cinder-sand fields that slow you down, searing rock that burns unless you creep across it, and groves of glowing ember caps.
@@ -141,6 +153,7 @@ engine/
   interaction.js  targeting, mining, placing, bucket, boats, held item, particles
   boats.js        boats: placing, floating, rowing, riding, saving
   messenger.js    sign-in to the owner's messaging app and the MINECRAFT gamer group chat
+  music.js        the music player: your own MP3s, stored in the browser (IndexedDB), playlist and playback
   companion.js    Glimmer the moth companion: chat replies, world look-ups, its changing stages, the Hollow Moth hunt
   touch.js        touch-screen detection and the on-screen controls
   audio.js        synthesised sound effects and ambience
@@ -162,7 +175,7 @@ engine/
 - Not every vanilla block, creature or system exists — there is no redstone, no potions, no enchanting and no horses. The creatures and blocks that are here are original designs.
 - Glimmer's answers are scripted (no AI service) and it is understood through simple keyword matching, so it may not follow unusual phrasing.
 - Realms, creatures, boats, Glimmer, furnaces, chest contents and crop growth are not synchronised between players: portals refuse to work in multiplayer rooms, and other players don't see your boat.
-- Saves live in `localStorage` (roughly 5 MB per site).
+- Saves live in `localStorage` (roughly 5 MB per site). Music is stored separately and can be much larger, but the standalone file opened from disk and the website keep separate song lists, because the browser treats them as different sites.
 - Frame rate on integrated graphics may need a lower render distance or shadows turned down.
 
 ## History and credits

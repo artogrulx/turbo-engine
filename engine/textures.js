@@ -446,6 +446,27 @@
       return jit(t, mix([255, 196, 90], [255, 246, 190], n(x, y)), 0.05);
     });
   }
+  /** Torch: transparent, with the stick (x 14..18, rows 16..32), its glowing tip (rows 12..16) and a flame (x 10..22, rows 0..12).
+   *  The mesher (emitTorch) cuts exactly these regions out, so keep them in step. */
+  function pTorch(t) {
+    for (let y = 12; y < 32; y++) for (let x = 14; x < 18; x++) {
+      if (y < 16) { t.set(x, y, mix([255, 150, 40], [255, 236, 150], (x === 15 || x === 16 ? 0.7 : 0.2) + (y - 12) * 0.05)); continue; }
+      const edge = x === 14 ? 0.78 : x === 17 ? 0.68 : 1;
+      const grain = ((x * 5 + y * 3) % 7 === 0) ? 0.85 : 1;
+      const char = y < 18 ? 0.55 : 1;                   // charred just under the tip
+      t.set(x, y, mul([150, 108, 62], edge * grain * char));
+    }
+    for (let y = 0; y < 12; y++) for (let x = 10; x < 22; x++) {
+      const k = y / 11;                                 // 0 at the top of the flame, 1 at its foot
+      const half = 0.6 + 5.2 * Math.sin(Math.min(1, k * 1.15) * Math.PI * 0.62);
+      const d = Math.abs(x + 0.5 - 16) / half;
+      if (d > 1) continue;
+      const core = 1 - d;
+      const c = core > 0.55 && k > 0.35 ? mix([255, 230, 140], [255, 252, 230], (core - 0.55) * 2)
+        : core > 0.25 ? mix([255, 168, 46], [255, 220, 110], (core - 0.25) * 3.3) : mix([226, 92, 24], [255, 150, 40], core * 4);
+      t.set(x, y, c);
+    }
+  }
   function pScaffold(t) {
     for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
       const post = x < 3 || x > 28 || y < 3 || y > 28;
@@ -625,7 +646,8 @@
     spruce_planks: (t) => pPlanks(t, [116, 86, 52]), mossy_stone_bricks: pMossyStoneBricks, smooth_stone: pSmoothStone,
     duskstone: pDuskstone, dusk_bricks: pDuskBricks, gilded_dusk: pGildedDusk, cinder_sand: pCinderSand, searing_rock: pSearing,
     ember_stem: (t) => pEmberStem(t, false), ember_stem_top: (t) => pEmberStem(t, true), ember_cap: pEmberCap,
-    ember_planks: (t) => pPlanks(t, [132, 52, 64])
+    ember_planks: (t) => pPlanks(t, [132, 52, 64]),
+    torch: pTorch
   };
 
   function buildBlockAtlas() {
@@ -1012,7 +1034,9 @@
       c.width = S; c.height = S;
       const ctx = c.getContext('2d');
       ctx.imageSmoothingEnabled = false;
-      if (item.kind === 'block') {
+      if (item.kind === 'block' && OM.Blocks.SHAPE[item.block]) {
+        drawSprite(ctx, materialSprite('torch'));
+      } else if (item.kind === 'block') {
         const d = B[item.block];
         // Each face is drawn on its own layer so 'source-atop' shading only darkens that face.
         const layer = (tile, m, shade) => {
@@ -1233,6 +1257,12 @@
       s.poly([[6.5, 8], [8, 6.6], [9.5, 8], [8, 9.4]], [255, 236, 150]);           // the moth's glow
       s.p(6, 7, [210, 236, 255]); s.p(10, 7, [210, 236, 255]); s.p(5, 9, [180, 220, 250]); s.p(11, 9, [180, 220, 250]);   // wings
       s.p(5, 6, [230, 250, 255]); s.line(4, 6, 4, 12, [200, 236, 246]);
+    } else if (key === 'torch') {
+      s.line(9, 15, 7, 6, [150, 108, 62], [104, 74, 40]);              // the stick, slightly tilted
+      s.poly([[5.6, 4.4], [8.8, 4.4], [8.6, 6.6], [5.8, 6.6]], [255, 168, 46]);   // glowing tip
+      s.poly([[7.2, 0], [9.6, 3.2], [9, 5], [5.4, 5], [5, 3]], [255, 150, 40]);  // flame
+      s.poly([[7.2, 1.6], [8.6, 3.4], [8.2, 4.6], [6.2, 4.6], [6, 3.4]], [255, 226, 120]);
+      s.p(7, 4, [255, 252, 230]);
     } else if (key === 'lantern') {
       s.line(6, 1, 10, 1, [90, 90, 98]); s.line(8, 1, 8, 3, [90, 90, 98]);
       s.poly([[5, 3], [11, 3], [11, 4], [5, 4]], [70, 70, 78]);

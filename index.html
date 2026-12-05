@@ -6,7 +6,7 @@
   <title>Open Meadow</title>
   <meta name="description" content="Open Meadow — a living voxel meadow you can explore, dig and build in, right in the browser.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2379553a'/%3E%3Crect width='16' height='6' rx='2' fill='%2367b43e'/%3E%3Crect y='5' width='16' height='2' fill='%234f8a30'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=61451f7b35">
+  <link rel="stylesheet" href="style.css?v=bc08dfb78e">
 </head>
 <body>
   <noscript><div class="noscript">Open Meadow needs JavaScript enabled.</div></noscript>
@@ -57,6 +57,7 @@
       </form>
     </div>
     <div id="players-list" class="hidden"></div>
+    <div id="now-playing" class="hidden" title="Music (M)"><span class="np-note">♪</span><span id="now-playing-text"></span></div>
   </div>
 
   <div id="toasts"></div>
@@ -156,6 +157,7 @@
           <button id="btn-settings" class="btn" type="button">Settings</button>
           <button id="btn-controls" class="btn" type="button">Controls</button>
         </div>
+        <button id="btn-music" class="btn" type="button">♪ Music</button>
       </div>
       <p id="menu-status" class="muted"></p>
     </div>
@@ -171,6 +173,7 @@
           <button id="btn-pause-settings" class="btn" type="button">Settings</button>
           <button id="btn-pause-controls" class="btn" type="button">Controls</button>
         </div>
+        <button id="btn-pause-music" class="btn" type="button">♪ Music</button>
         <button id="btn-mode" class="btn" type="button" title="Switch between survival and creative">Game Mode: Survival</button>
         <button id="btn-save" class="btn" type="button">Save World</button>
         <div class="btn-row" id="pause-backup-row">
@@ -249,6 +252,41 @@
     </div>
   </div>
 
+  <!-- Music player -->
+  <div id="music-screen" class="screen hidden">
+    <div class="panel music-panel" id="music-drop">
+      <div class="panel-head"><h2>♪ Music</h2><span id="music-count" class="muted"></span></div>
+      <div class="music-now">
+        <div class="music-title"><b id="music-title">No song chosen</b><span id="music-artist" class="muted"></span></div>
+        <div class="music-progress">
+          <span id="music-time">0:00</span>
+          <input id="music-seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Position in the song">
+          <span id="music-length">0:00</span>
+        </div>
+        <div class="music-controls">
+          <button id="music-shuffle" class="btn small toggle" type="button" title="Shuffle" aria-pressed="false">⤮ Shuffle</button>
+          <button id="music-prev" class="btn icon" type="button" title="Previous" aria-label="Previous song">⏮</button>
+          <button id="music-play" class="btn primary icon big" type="button" title="Play / pause" aria-label="Play">▶</button>
+          <button id="music-next" class="btn icon" type="button" title="Next" aria-label="Next song">⏭</button>
+          <button id="music-repeat" class="btn small toggle" type="button" title="Repeat">↻ All</button>
+        </div>
+        <div class="music-volume">
+          <label for="music-volume">Music volume</label>
+          <input id="music-volume" type="range" min="0" max="1" step="0.05"><output id="music-volume-val"></output>
+        </div>
+      </div>
+      <div class="music-add">
+        <button id="music-add" class="btn" type="button">＋ Add MP3s from your computer</button>
+        <span class="muted">or drop audio files here</span>
+      </div>
+      <p id="music-msg" class="muted music-msg"></p>
+      <ol id="music-list" class="music-list"></ol>
+      <p id="music-store" class="muted"></p>
+      <div class="menu-buttons"><button id="btn-music-back" class="btn primary" type="button">Done</button></div>
+    </div>
+  </div>
+  <input id="music-file" type="file" accept="audio/mpeg,.mp3,audio/*" multiple class="hidden">
+
   <!-- Controls -->
   <div id="controls-screen" class="screen hidden">
     <div class="panel controls-panel">
@@ -261,11 +299,12 @@
         <kbd>Mouse</kbd><span>Look around (arrow keys also work)</span>
         <kbd>Left click</kbd><span>Hold to mine a block, click to pick a flower</span>
         <kbd>Right click</kbd><span>Place block / flower · use bucket · open a crafting table, furnace or chest · sleep in a bed · open a door · trade with a villager · shear a woolhorn (crouch to build against things instead)</span>
-        <kbd>Right click (items)</kbd><span>Eat food when hungry · put on armour · till grass with a hoe · plant seeds on farmland · bone dust grows crops · hold to draw a bow, let go to shoot · igniter lights portals and blast kegs</span>
+        <kbd>Right click (items)</kbd><span>Eat food when hungry · put on armour · till grass with a hoe · plant seeds on farmland · bone dust grows crops · hold to draw a bow, let go to shoot · igniter lights portals and blast kegs · torches stand on top of a block or hang on its side</span>
         <kbd>Middle click</kbd><span>Pick the block you are looking at</span>
         <kbd>1 – 9 · Wheel</kbd><span>Choose hotbar slot</span>
         <kbd>E</kbd><span>Open / close inventory and the 2×2 crafting grid (Recipes button lists every recipe)</span>
         <kbd>Esc</kbd><span>Pause and release the mouse</span>
+        <kbd>M</kbd><span>Music player — add your own MP3s; they stay saved in this browser. Your keyboard's media keys play, pause and skip.</span>
         <kbd>/g</kbd><span>Write in the MINECRAFT gamer group chat of your messaging app (sign in under Settings → Messenger). In single player, plain chat goes to the group too.</span>
         <kbd>T · /</kbd><span>Chat — talk to the room in multiplayer; alone or not, type /help for commands (/day, /night, /time, /mode, /tp, /spawn, /where, /village, /seed)</span>
         <kbd>Boat</kbd><span>Craft one from five planks (a U shape), right-click water to set it down, right-click it to climb in · W / S row, A / D steer, C steps out · hit it twice to pick it up</span>
@@ -339,31 +378,32 @@
     window.OPEN_MEADOW_CONFIG = { "server": "" };
   </script>
 
-  <script src="engine/noise.js?v=61451f7b35"></script>
-  <script src="engine/blocks.js?v=61451f7b35"></script>
-  <script src="engine/crafting.js?v=61451f7b35"></script>
-  <script src="engine/survival.js?v=61451f7b35"></script>
-  <script src="engine/textures.js?v=61451f7b35"></script>
-  <script src="engine/terrain.js?v=61451f7b35"></script>
-  <script src="engine/realms.js?v=61451f7b35"></script>
-  <script src="engine/mesher.js?v=61451f7b35"></script>
-  <script src="engine/world.js?v=61451f7b35"></script>
-  <script src="engine/water.js?v=61451f7b35"></script>
-  <script src="engine/sky.js?v=61451f7b35"></script>
-  <script src="engine/nature.js?v=61451f7b35"></script>
-  <script src="engine/wildlife.js?v=61451f7b35"></script>
-  <script src="engine/player.js?v=61451f7b35"></script>
-  <script src="engine/mobs.js?v=61451f7b35"></script>
-  <script src="engine/boats.js?v=61451f7b35"></script>
-  <script src="engine/companion.js?v=61451f7b35"></script>
-  <script src="engine/interaction.js?v=61451f7b35"></script>
-  <script src="engine/audio.js?v=61451f7b35"></script>
-  <script src="engine/net.js?v=61451f7b35"></script>
-  <script src="engine/remote.js?v=61451f7b35"></script>
-  <script src="engine/mpui.js?v=61451f7b35"></script>
-  <script src="engine/messenger.js?v=61451f7b35"></script>
-  <script src="engine/touch.js?v=61451f7b35"></script>
-  <script src="inventory.js?v=61451f7b35"></script>
-  <script src="main.js?v=61451f7b35"></script>
+  <script src="engine/noise.js?v=bc08dfb78e"></script>
+  <script src="engine/blocks.js?v=bc08dfb78e"></script>
+  <script src="engine/crafting.js?v=bc08dfb78e"></script>
+  <script src="engine/survival.js?v=bc08dfb78e"></script>
+  <script src="engine/textures.js?v=bc08dfb78e"></script>
+  <script src="engine/terrain.js?v=bc08dfb78e"></script>
+  <script src="engine/realms.js?v=bc08dfb78e"></script>
+  <script src="engine/mesher.js?v=bc08dfb78e"></script>
+  <script src="engine/world.js?v=bc08dfb78e"></script>
+  <script src="engine/water.js?v=bc08dfb78e"></script>
+  <script src="engine/sky.js?v=bc08dfb78e"></script>
+  <script src="engine/nature.js?v=bc08dfb78e"></script>
+  <script src="engine/wildlife.js?v=bc08dfb78e"></script>
+  <script src="engine/player.js?v=bc08dfb78e"></script>
+  <script src="engine/mobs.js?v=bc08dfb78e"></script>
+  <script src="engine/boats.js?v=bc08dfb78e"></script>
+  <script src="engine/companion.js?v=bc08dfb78e"></script>
+  <script src="engine/interaction.js?v=bc08dfb78e"></script>
+  <script src="engine/audio.js?v=bc08dfb78e"></script>
+  <script src="engine/net.js?v=bc08dfb78e"></script>
+  <script src="engine/remote.js?v=bc08dfb78e"></script>
+  <script src="engine/mpui.js?v=bc08dfb78e"></script>
+  <script src="engine/messenger.js?v=bc08dfb78e"></script>
+  <script src="engine/music.js?v=bc08dfb78e"></script>
+  <script src="engine/touch.js?v=bc08dfb78e"></script>
+  <script src="inventory.js?v=bc08dfb78e"></script>
+  <script src="main.js?v=bc08dfb78e"></script>
 </body>
 </html>

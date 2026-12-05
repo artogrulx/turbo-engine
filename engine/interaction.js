@@ -158,7 +158,7 @@
 
       if (hit && hit.kind !== 'water' && !mobHit) {
         this.outline.visible = true;
-        if (hit.kind === 'plant') {
+        if (hit.kind === 'plant' || hit.box) {   // plants and torches: outline just their shape
           const b = hit.box;
           this.outline.position.set((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2);
           this.outline.scale.set(b[3] - b[0] + 0.01, b[4] - b[1] + 0.01, b[5] - b[2] + 0.01);
@@ -228,10 +228,38 @@
       this.updateHeld(dt);
     }
 
+    /** A torch goes on top of a block or on its side (never under it), on something solid, into an empty dry cell. */
+    placeTorch(hit, tx, ty, tz, item) {
+      const W = this.world;
+      if (hit.kind !== 'block') return;
+      const id = BL.torchFor(hit.nx, hit.ny, hit.nz);
+      if (!id) { this.toast('A torch can stand on a block or hang on its side, but not under a ceiling'); return; }
+      if (!BL.SOLID[hit.block] || BL.SHAPE[hit.block] || BL.LIQUID[hit.block]) return;
+      if (W.getWater(tx, ty, tz) > 0) { this.toast('A torch will not burn in water'); return; }
+      if (W.setBlock(tx, ty, tz, id)) {
+        if (this.net) this.net.sendBlock(tx, ty, tz, id);
+        this.use(1);
+        this.swing(false);
+        if (this.audio) this.audio.play('place', 'wood');
+      }
+    }
+    /** Torches that hung on a block that is gone fall off (and you get them back). */
+    dropLooseTorches(x, y, z) {
+      const W = this.world;
+      for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]]) {
+        const b = W.getBlock(x + dx, y + dy, z + dz);
+        const s = b > 0 && BL.torchSupport(b);
+        if (!s || s[0] !== -dx || s[1] !== -dy || s[2] !== -dz) continue;   // it hangs on something else
+        if (!W.setBlock(x + dx, y + dy, z + dz, 0)) continue;
+        if (this.net) this.net.sendBlock(x + dx, y + dy, z + dz, 0);
+        this.give(OM.B.TORCH, 1);
+      }
+    }
     breakBlock(hit, mine) {
       const def = BL.defs[hit.block];
       if (!this.world.setBlock(hit.x, hit.y, hit.z, 0)) return;
       if (this.net) this.net.sendBlock(hit.x, hit.y, hit.z, 0);
+      this.dropLooseTorches(hit.x, hit.y, hit.z);
       mine = mine || OM.Crafting.mining(hit.block, 0);
       if (mine.drops) for (const [id, n] of OM.Crafting.dropsOf(hit.block)) this.give(id, n);
       if (hit.block === OM.B.FURNACE) for (const s of OM.Furnaces.take(hit.x, hit.y, hit.z)) this.give(s.id, s.count);   // its contents are never lost
@@ -419,6 +447,7 @@
         // pouring water on lava, or building into it, is allowed: water turns the lava to obsidian, a block simply replaces it
         if (item.kind === 'water_bucket') { this.pourOnLava(tx, ty, tz); return; }
       } else if (here !== 0) return; // occupied (or not loaded)
+      if (item.kind === 'block' && BL.SHAPE[item.block]) { this.placeTorch(hit, tx, ty, tz, item); return; }
       if (item.kind === 'block') {
         if (this.player.intersectsBlock(tx, ty, tz)) return;
         if (this.remote && this.remote.intersectsBlock(tx, ty, tz)) return; // never wall in another player
@@ -591,7 +620,13 @@
       if (this.handMesh) { this.handPivot.remove(this.handMesh); this.handMesh.geometry.dispose(); this.handMesh = null; }
       const item = OM.Items.get(id);
       if (!item) return;
-      if (item.kind === 'block') {
+      if (item.kind === 'block' && BL.SHAPE[item.block]) {          // a torch: a small 3D stick with its flame, drawn fully lit
+        if (!this.torchHandMat) this.torchHandMat = new THREE.MeshBasicMaterial({ map: this.textures.block.texture, alphaTest: 0.5, side: THREE.DoubleSide });
+        this.handMesh = new THREE.Mesh(this.torchGeometry(BL.TILE[item.block * 6 + 2]), this.torchHandMat);
+        this.handMesh.scale.setScalar(0.55);
+        this.handMesh.position.set(-0.05, 0.22, 0);
+        this.handMesh.rotation.set(0.2, -0.6, 0.18);
+      } else if (item.kind === 'block') {
         const g = new THREE.BoxGeometry(1, 1, 1);
         const uv = g.attributes.uv, T = this.textures.block.uv;
         for (let f = 0; f < 6; f++) {
@@ -618,6 +653,30 @@
         this.handMesh.rotation.set(0, -0.45, 0.15);
       }
       this.handPivot.add(this.handMesh);
+    }
+    /** The held torch: the stick (tile pixels x 14..18, rows 12..32) as four sides and a top, plus two crossed flame quads
+     *  (x 10..22, rows 0..12) — the same regions the world mesher uses. Centred on the stick, about one unit tall. */
+    torchGeometry(tile) {
+      const T = this.textures.block.uv, u0 = T[tile * 4], v0 = T[tile * 4 + 1], du = T[tile * 4 + 2] - u0, dv = T[tile * 4 + 3] - v0;
+      const pos = [], uv = [], idx = [];
+      const quad = (c, t) => {
+        const b = pos.length / 3;
+        for (let k = 0; k < 4; k++) { pos.push(c[k][0], c[k][1], c[k][2]); uv.push(u0 + du * t[k][0] / 32, v0 + dv * t[k][1] / 32); }
+        idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      };
+      const w = 1 / 16, y0 = -0.45, y1 = y0 + 10 / 16;
+      const sides = [[[w, -w], [w, w]], [[-w, w], [-w, -w]], [[w, w], [-w, w]], [[-w, -w], [w, -w]]];
+      for (const [a, c] of sides) quad([[a[0], y0, a[1]], [c[0], y0, c[1]], [c[0], y1, c[1]], [a[0], y1, a[1]]], [[14, 32], [18, 32], [18, 12], [14, 12]]);
+      quad([[-w, y1, -w], [w, y1, -w], [w, y1, w], [-w, y1, w]], [[14, 12], [18, 12], [18, 16], [14, 16]]);
+      const f = 3 / 16, fb = y1 - 1.5 / 16, ft = fb + 6 / 16;
+      quad([[-f, fb, 0], [f, fb, 0], [f, ft, 0], [-f, ft, 0]], [[10, 12], [22, 12], [22, 0], [10, 0]]);
+      quad([[0, fb, -f], [0, fb, f], [0, ft, f], [0, ft, -f]], [[10, 12], [22, 12], [22, 0], [10, 0]]);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      return g;
     }
     updateHeld(dt) {
       const stack = this.inventory.selectedItem();

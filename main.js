@@ -115,7 +115,7 @@
       fatal('Three.js could not be loaded', 'The 3D library is fetched from a CDN (jsDelivr / unpkg). Check your internet connection and reload the page.');
       return;
     }
-    const missing = ['Noise', 'Blocks', 'Textures', 'TerrainGen', 'Mesher', 'World', 'Water', 'Sky', 'Nature', 'Wildlife', 'Player', 'Interaction', 'AudioFX', 'Net', 'RemotePlayers', 'MpUI', 'Inventory', 'Crafting', 'Furnaces', 'Mobs', 'Realms', 'Chests', 'Crops', 'Trades', 'Boats', 'Touch', 'Companion', 'Messenger']
+    const missing = ['Noise', 'Blocks', 'Textures', 'TerrainGen', 'Mesher', 'World', 'Water', 'Sky', 'Nature', 'Wildlife', 'Player', 'Interaction', 'AudioFX', 'Net', 'RemotePlayers', 'MpUI', 'Inventory', 'Crafting', 'Furnaces', 'Mobs', 'Realms', 'Chests', 'Crops', 'Trades', 'Boats', 'Touch', 'Companion', 'Messenger', 'Music']
       .filter((k) => !OM[k]);
     if (missing.length) {
       fatal('Some game files did not load', `Missing modules: ${missing.join(', ')}. If the game was just updated, your browser may be mixing the new page with older cached files — refresh with Ctrl+Shift+R (Cmd+Shift+R on a Mac). Otherwise make sure the engine/ folder sits next to index.html.`);
@@ -340,6 +340,7 @@
     setupTouch();
     OM.MpUI.setEnabled(true);   // the chat box works alone too (/commands); in a room it also talks to everyone
     setupMessenger();
+    setupMusic();
     applySettings(true);
     window.addEventListener('resize', onResize);
     onResize();
@@ -420,7 +421,7 @@
     show('death-screen', s === 'dead');
     show('hud', s === 'playing' || s === 'inventory' || s === 'chat');
     show('ending-screen', s === 'ending');
-    if (s !== 'menu' && s !== 'paused') { show('settings-screen', false); show('controls-screen', false); show('mp-screen', false); }
+    if (s !== 'menu' && s !== 'paused') { show('settings-screen', false); show('controls-screen', false); show('mp-screen', false); show('music-screen', false); }
     document.body.classList.toggle('in-game', s === 'playing');
     if (s !== 'playing') { clearInput(); setLockHint(false); }
     if (s !== 'inventory' && G.inventory && G.inventory.isOpen) G.inventory.close();
@@ -631,9 +632,13 @@
         } else if (e.code === 'KeyE' && !e.repeat) openInventory('inv');
         else if (e.code === 'KeyT' && !e.repeat) { e.preventDefault(); openChat(); }
         else if (e.code === 'Slash' && !e.repeat) { e.preventDefault(); openChat('/'); }
+        else if (e.code === 'KeyM' && !e.repeat) { e.preventDefault(); openMusic(); }
         else if (e.code === 'Tab' && G.mp) OM.MpUI.showPlayers(true);
         else if (e.code === 'Enter' && !isLocked()) { G.lockFailures = 0; requestLock(); }
         else if (e.code === 'Escape' && !isLocked() && performance.now() - G.lastUnlock > 400) setState('paused');
+      } else if (st === 'paused' && !$('music-screen').classList.contains('hidden')) {
+        if (e.code === 'Escape' || (e.code === 'KeyM' && !e.repeat)) { e.preventDefault(); closeSub('music-screen'); }
+        else if (e.code === 'Space' && !e.repeat && !(e.target && e.target.tagName === 'BUTTON')) { e.preventDefault(); G.music.toggle(); }
       } else if (st === 'chat') {
         if (e.code === 'Escape') { e.preventDefault(); closeChat(true); }
       } else if (st === 'inventory') {
@@ -901,6 +906,146 @@
     OM.MpUI.chatAdd({ tag: GROUP_TAG, name: (M.me && M.me.display_name) || M.username, color: nameColor((M.me && M.me.display_name) || M.username), text });
     M.send(text).then((r) => { if (!r.ok) say('Not sent to ' + GROUP_TAG + ': ' + r.text); });
   }
+  // ---------------------------------------------------------------- music player (your own MP3s, kept in this browser)
+  function openMusic() {
+    if (G.state === 'playing') { setState('paused'); if (isLocked()) document.exitPointerLock(); }
+    if (G.state === 'menu') openSub('music-screen', 'menu-screen');
+    else if (G.state === 'paused') openSub('music-screen', 'pause-screen');
+    else return;
+    renderMusic(true);
+  }
+  function setupMusic() {
+    const Mu = G.music = new OM.Music();
+    let seeking = false, armed = null, armTimer = 0;
+    const visible = () => !$('music-screen').classList.contains('hidden');
+    const msg = (t) => { $('music-msg').textContent = t || ''; };
+    Mu.onChange = () => renderMusic(false);
+    Mu.onError = (t) => { msg(t); if (!visible()) toast('♪ ' + t, 3200); };
+    Mu.onTrack = (m) => { msg(''); if (!visible() && G.state === 'playing') toast('♪ Now playing: ' + m.name + (m.artist ? ' — ' + m.artist : ''), 2600); };
+    G.renderMusicList = true;
+
+    bindClick('btn-music', openMusic);
+    bindClick('btn-pause-music', openMusic);
+    bindClick('btn-music-back', () => closeSub('music-screen'));
+    bindClick('music-play', () => { G.audio.unlock(); Mu.toggle(); });
+    bindClick('music-next', () => Mu.next());
+    bindClick('music-prev', () => Mu.prev());
+    bindClick('music-shuffle', () => Mu.setShuffle(!Mu.shuffle));
+    bindClick('music-repeat', () => Mu.cycleRepeat());
+    bindClick('music-add', () => $('music-file').click());
+    bindClick('now-playing', openMusic);
+    const addFiles = (files) => {
+      if (!files || !files.length) return;
+      msg('Saving ' + files.length + (files.length === 1 ? ' song' : ' songs') + '…');
+      $('music-add').disabled = true;
+      Mu.add(files).then((r) => {
+        G.renderMusicList = true;
+        const parts = [];
+        if (r.added) parts.push('Added ' + r.added + (r.added === 1 ? ' song' : ' songs') + (Mu.persistent ? ' — saved in this browser.' : ' — kept until you close the page.'));
+        if (r.skipped.length) parts.push('Skipped: ' + r.skipped.join('; ') + '.');
+        msg(parts.join(' ') || 'Nothing was added.');
+      }).catch((e) => msg('Could not add the songs: ' + (e && e.message ? e.message : e)))
+        .then(() => { $('music-add').disabled = false; renderMusic(true); });
+    };
+    $('music-file').addEventListener('change', (e) => { const f = Array.from(e.target.files || []); e.target.value = ''; addFiles(f); });
+    const drop = $('music-drop');
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('dragging'); });
+    drop.addEventListener('dragleave', (e) => { if (e.target === drop) drop.classList.remove('dragging'); });
+    drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('dragging'); addFiles(Array.from((e.dataTransfer && e.dataTransfer.files) || [])); });
+    $('music-volume').addEventListener('input', (e) => Mu.setVolume(Number(e.target.value)));
+    const seek = $('music-seek');
+    seek.addEventListener('input', () => { seeking = true; $('music-time').textContent = OM.Music.fmtTime(Number(seek.value) / 1000 * Mu.duration); });
+    seek.addEventListener('change', () => { Mu.seek(Number(seek.value) / 1000); seeking = false; });
+    if (Mu.audio) Mu.audio.addEventListener('timeupdate', () => { if (visible() && !seeking) renderProgress(); });
+    $('music-list').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-id]');
+      if (!b) return;
+      const id = b.dataset.id;
+      if (b.dataset.act === 'play') { G.audio.unlock(); if (id === Mu.current) Mu.toggle(); else Mu.play(id); }
+      else if (b.dataset.act === 'remove') {
+        if (armed !== id) {                         // first click asks, second click removes
+          armed = id; clearTimeout(armTimer);
+          armTimer = setTimeout(() => { armed = null; G.renderMusicList = true; renderMusic(false); }, 3500);
+          G.renderMusicList = true; renderMusic(false); return;
+        }
+        armed = null;
+        const name = (Mu.tracks.find((t) => t.id === id) || {}).name;
+        Mu.remove(id).then(() => { msg('Removed "' + name + '".'); G.renderMusicList = true; renderMusic(true); });
+      }
+    });
+    function renderProgress() {
+      const d = Mu.duration, t = Mu.time;
+      $('music-time').textContent = OM.Music.fmtTime(t);
+      $('music-length').textContent = OM.Music.fmtTime(d);
+      seek.value = d ? String(Math.round((t / d) * 1000)) : '0';
+      seek.disabled = !Mu.track;
+    }
+    G.musicRender = function (full) {
+      const tr = Mu.track, n = Mu.tracks.length;
+      // the little label in the corner of the game
+      show('now-playing', !!(tr && Mu.playing));
+      if (tr) $('now-playing-text').textContent = tr.name + (tr.artist ? ' — ' + tr.artist : '');
+      if (!visible() && !full) return;
+      $('music-title').textContent = tr ? tr.name : (n ? 'Press play' : 'No songs yet');
+      $('music-artist').textContent = tr && tr.artist ? tr.artist : '';
+      $('music-count').textContent = n ? n + (n === 1 ? ' song' : ' songs') : '';
+      const pl = $('music-play');
+      pl.textContent = Mu.playing ? '❚❚' : '▶';
+      pl.setAttribute('aria-label', Mu.playing ? 'Pause' : 'Play');
+      for (const id of ['music-play', 'music-next', 'music-prev']) $(id).disabled = !n;
+      const sh = $('music-shuffle');
+      sh.classList.toggle('on', Mu.shuffle); sh.setAttribute('aria-pressed', String(Mu.shuffle));
+      const rp = $('music-repeat');
+      rp.textContent = Mu.repeat === 'one' ? '↻ One' : Mu.repeat === 'off' ? '→ Off' : '↻ All';
+      rp.title = Mu.repeat === 'one' ? 'Repeat this song' : Mu.repeat === 'off' ? 'Stop after the last song' : 'Repeat the whole list';
+      rp.classList.toggle('on', Mu.repeat !== 'off');
+      $('music-volume').value = String(Mu.volume);
+      $('music-volume-val').textContent = Math.round(Mu.volume * 100) + '%';
+      if (!seeking) renderProgress();
+      if (full || G.renderMusicList) {
+        G.renderMusicList = false;
+        const list = $('music-list');
+        list.textContent = '';
+        if (!n) {
+          const li = document.createElement('li');
+          li.className = 'music-empty muted';
+          li.textContent = 'Your list is empty. Add MP3s from your computer — they are copied into this browser and stay here, even offline. Nothing is uploaded to the internet.';
+          list.appendChild(li);
+        }
+        for (const t of Mu.tracks) {
+          const li = document.createElement('li');
+          li.className = 'music-item' + (t.id === Mu.current ? ' current' : '');
+          const play = document.createElement('button');
+          play.type = 'button'; play.className = 'btn small icon'; play.dataset.id = t.id; play.dataset.act = 'play';
+          play.textContent = t.id === Mu.current && Mu.playing ? '❚❚' : '▶';
+          play.setAttribute('aria-label', (t.id === Mu.current && Mu.playing ? 'Pause ' : 'Play ') + t.name);
+          const info = document.createElement('span'); info.className = 'music-info';
+          const name = document.createElement('b'); name.textContent = t.name;
+          const sub = document.createElement('span'); sub.className = 'muted';
+          sub.textContent = [t.artist, OM.Music.fmtTime(t.duration), OM.Music.fmtSize(t.size)].filter(Boolean).join(' · ');
+          info.append(name, sub);
+          const rm = document.createElement('button');
+          rm.type = 'button'; rm.className = 'btn small' + (armed === t.id ? ' danger' : ' icon'); rm.dataset.id = t.id; rm.dataset.act = 'remove';
+          rm.textContent = armed === t.id ? 'Remove?' : '✕';
+          rm.setAttribute('aria-label', 'Remove ' + t.name);
+          li.append(play, info, rm);
+          list.appendChild(li);
+        }
+        const total = Mu.tracks.reduce((a, t) => a + (t.size || 0), 0);
+        $('music-store').textContent = Mu.persistent
+          ? (n ? 'Saved in this browser: ' + OM.Music.fmtSize(total) + '. ' : '') + 'Songs stay until you remove them or clear this site\'s data.'
+          : 'This browser will not let the game keep files (a private window?), so songs last only until you close the page.';
+      } else {
+        for (const li of $('music-list').querySelectorAll('.music-item')) {
+          const b = li.querySelector('button[data-act="play"]'), cur = b.dataset.id === Mu.current;
+          li.classList.toggle('current', cur);
+          b.textContent = cur && Mu.playing ? '❚❚' : '▶';
+        }
+      }
+    };
+    Mu.ready.then(() => { G.renderMusicList = true; renderMusic(false); });
+  }
+  function renderMusic(full) { if (G.musicRender) G.musicRender(full); }
   function setupMessenger() {
     const M = G.messenger = new OM.Messenger();
     let shown = M.status, busy = false;
@@ -951,7 +1096,7 @@
     const num = (v, base) => { if (v === undefined) return NaN; if (v[0] === '~') return base + (v.length > 1 ? Number(v.slice(1)) : 0); return Number(v); };
     switch (c) {
       case 'help': case '?':
-        say('Commands: /g <message> (the ' + GROUP_TAG + ' chat) · /day · /night · /time <hour 0-24> · /mode survival|creative · /tp <x> [y] <z> · /spawn · /where · /village · /seed · /clear');
+        say('Commands: /g <message> (the ' + GROUP_TAG + ' chat) · /day · /night · /time <hour 0-24> · /mode survival|creative · /tp <x> [y] <z> · /spawn · /where · /village · /seed · /music [play|pause|next|prev|shuffle|volume N] · /clear');
         break;
       case 'day': case 'night': case 'time': {
         if (G.mp) { say('In a shared world the server keeps the time.'); break; }
@@ -1007,6 +1152,21 @@
       }
       case 'seed': say('World seed: ' + G.seed); break;
       case 'clear': $('chat-log').textContent = ''; break;
+      case 'music': case 'm': {
+        const Mu = G.music, w = (a[0] || '').toLowerCase();
+        if (!Mu.tracks.length) { say('No songs yet — press M (or Pause → Music) and add some MP3s.'); break; }
+        if (w === 'next' || w === 'skip') Mu.next();
+        else if (w === 'prev' || w === 'back') Mu.prev();
+        else if (w === 'pause' || w === 'stop') Mu.pause();
+        else if (w === 'play' || w === '') { if (w === '' && Mu.playing) Mu.pause(); else Mu.play(); }
+        else if (w === 'shuffle') { Mu.setShuffle(!Mu.shuffle); say('Shuffle ' + (Mu.shuffle ? 'on' : 'off') + '.'); }
+        else if (w === 'volume' || w === 'vol') {
+          const v = Number(a[1]);
+          if (!isFinite(v)) { say('Usage: /music volume <0-100>'); break; }
+          Mu.setVolume(v / 100); say('Music volume ' + Math.round(Mu.volume * 100) + '%.');
+        } else say('Usage: /music [play|pause|next|prev|shuffle|volume <0-100>]');
+        break;
+      }
       default: say('Unknown command "/' + c + '" — type /help');
     }
   }
@@ -1259,7 +1419,7 @@
   function heldLight() {
     const s = G.inventory.selectedItem();
     if (!s) return false;
-    if (s.id === OM.B.GLOWLAMP) return true;
+    if (s.id === OM.B.GLOWLAMP || s.id === OM.B.TORCH) return true;
     return s.id === OM.I.LANTERN && (s.dmg || 0) < OM.Items.get(OM.I.LANTERN).dur - 1;
   }
   function playerLit() {

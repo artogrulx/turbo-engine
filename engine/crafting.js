@@ -221,6 +221,7 @@
   shaped(['P P', 'PPP'], { P: G.planks }, I.BOAT, 1);
   shaped(['GPG', 'GLG', 'GGG'], { G: B.GLASS, P: G.planks, L: B.GLOWLAMP }, I.GLIMMER_JAR, 1);
   shaped(['I', 'G', 'C'], { I: I.IRON_INGOT, G: B.GLASS, C: I.COAL }, I.LANTERN, 1);
+  shaped(['C', 'S'], { C: I.COAL, S: I.STICK }, B.TORCH, 4);          // coal on a stick: four torches
   shapeless([I.LANTERN, I.COAL], I.LANTERN, 1);                       // refill a lantern that has run down
   shaped(['F', 'S', 'E'], { F: I.FLINT, S: I.STICK, E: I.FEATHER }, I.ARROW, 4);
   shaped(['SS', 'SS'], { S: B.SAND }, B.SANDSTONE, 1);

@@ -23,7 +23,8 @@
     'hay_top', 'hay_side', 'pumpkin_top', 'pumpkin_side', 'melon_top', 'melon_side', 'glowlamp', 'scaffold', 'keg_top', 'keg_side',
     'farmland', 'gold_ore', 'gold_block', 'iron_block', 'diamond_block', 'coal_block', 'sandstone_top', 'sandstone_side',
     'door', 'door_open', 'bed_top', 'bed_side', 'spruce_planks', 'jade_ore', 'jade_block', 'duskstone', 'dusk_bricks', 'gilded_dusk',
-    'cinder_sand', 'searing_rock', 'ember_stem', 'ember_stem_top', 'ember_cap', 'ember_planks', 'mossy_stone_bricks', 'smooth_stone'
+    'cinder_sand', 'searing_rock', 'ember_stem', 'ember_stem_top', 'ember_cap', 'ember_planks', 'mossy_stone_bricks', 'smooth_stone',
+    'torch'
   ];
   const T = {};
   TILES.forEach((n, i) => { T[n] = i; });
@@ -42,7 +43,9 @@
     HAY_BALE: 46, PUMPKIN: 47, MELON: 48, GLOWLAMP: 49, SCAFFOLD: 50, BLAST_KEG: 51, FARMLAND: 52, GOLD_ORE: 53, GOLD_BLOCK: 54,
     IRON_BLOCK: 55, DIAMOND_BLOCK: 56, COAL_BLOCK: 57, SANDSTONE: 58, DOOR: 59, DOOR_OPEN: 60, BED: 61, SPRUCE_PLANKS: 62,
     JADE_ORE: 63, JADE_BLOCK: 64, DUSKSTONE: 65, DUSK_BRICKS: 66, GILDED_DUSK: 67, CINDER_SAND: 68, SEARING_ROCK: 69,
-    EMBER_STEM: 70, EMBER_CAP: 71, EMBER_PLANKS: 72, MOSSY_STONE_BRICKS: 73, SMOOTH_STONE: 74
+    EMBER_STEM: 70, EMBER_CAP: 71, EMBER_PLANKS: 72, MOSSY_STONE_BRICKS: 73, SMOOTH_STONE: 74,
+    // torches: one standing on the floor, and four fixed to a wall (named after the side the wall is on)
+    TORCH: 75, TORCH_WALL_PX: 76, TORCH_WALL_NX: 77, TORCH_WALL_PZ: 78, TORCH_WALL_NZ: 79
     // block ids below 100 are reserved for blocks (the multiplayer server accepts them all); items start at 100
   };
 
@@ -140,12 +143,20 @@
   def(B.EMBER_STEM, 'ember_stem', 'Ember Stem', { hardness: 0.9, tiles: [T.ember_stem_top, T.ember_stem_top, T.ember_stem], sound: 'wood', color: [130, 40, 50] });
   def(B.EMBER_CAP, 'ember_cap', 'Ember Cap', { hardness: 0.3, tiles: all(T.ember_cap), glow: true, sound: 'grass', color: [200, 60, 40] });
   def(B.EMBER_PLANKS, 'ember_planks', 'Ember Planks', { hardness: 0.8, tiles: all(T.ember_planks), sound: 'wood', color: [128, 50, 62] });
+  // A torch is a small stick with a flame, not a cube: no collision, lights its surroundings, breaks at once.
+  const TORCH_OPTS = { solid: false, opaque: false, cutout: true, hardness: 0.05, tiles: all(T.torch), glow: true, sound: 'wood', color: [255, 196, 96], shape: 'torch', drop: B.TORCH };
+  def(B.TORCH, 'torch', 'Torch', Object.assign({}, TORCH_OPTS, { support: [0, -1, 0] }));
+  def(B.TORCH_WALL_PX, 'torch_wall_px', 'Torch', Object.assign({}, TORCH_OPTS, { support: [1, 0, 0], noItem: true }));
+  def(B.TORCH_WALL_NX, 'torch_wall_nx', 'Torch', Object.assign({}, TORCH_OPTS, { support: [-1, 0, 0], noItem: true }));
+  def(B.TORCH_WALL_PZ, 'torch_wall_pz', 'Torch', Object.assign({}, TORCH_OPTS, { support: [0, 0, 1], noItem: true }));
+  def(B.TORCH_WALL_NZ, 'torch_wall_nz', 'Torch', Object.assign({}, TORCH_OPTS, { support: [0, 0, -1], noItem: true }));
 
   // Fast lookup tables. Face order everywhere: 0:+X 1:-X 2:+Y 3:-Y 4:+Z 5:-Z
   const SOLID = new Uint8Array(256), OPAQUE = new Uint8Array(256), CUTOUT = new Uint8Array(256);
   const AO_OCC = new Uint8Array(256), TINT = new Uint8Array(256), SUPPORTS_PLANT = new Uint8Array(256);
   const HARD = new Float32Array(256), TILE = new Int16Array(256 * 6);
   const LIQUID = new Uint8Array(256), GLOW = new Uint8Array(256);
+  const SHAPE = new Uint8Array(256);   // 1 = torch (drawn and hit as a small stick, see torchBox)
   const CLIMB = new Uint8Array(256), SLOW = new Uint8Array(256), HOT = new Uint8Array(256);   // scaffolding, cinder sand, searing rock   // liquids can be walked into; glowing faces ignore shade and stay lit at night
   const TOOL = new Uint8Array(256), LEVEL = new Uint8Array(256);   // preferred tool kind (1 pickaxe, 2 axe, 3 shovel) and the tool tier needed for a drop; filled in by crafting.js
   for (const d of defs) {
@@ -156,6 +167,7 @@
     AO_OCC[d.id] = d.solid && !d.liquid && (d.opaque || d.tint === 2) ? 1 : 0; // leaves also shade
     LIQUID[d.id] = d.liquid ? 1 : 0;
     GLOW[d.id] = d.glow ? 1 : 0;
+    SHAPE[d.id] = d.shape === 'torch' ? 1 : 0;
     CLIMB[d.id] = d.climb ? 1 : 0; SLOW[d.id] = d.slow ? 1 : 0; HOT[d.id] = d.hot ? 1 : 0;
     TINT[d.id] = d.tint;
     HARD[d.id] = d.hardness;
@@ -167,7 +179,35 @@
   OM.TILES = TILES;
   OM.T = T;
   OM.B = B;
-  OM.Blocks = { defs, SOLID, OPAQUE, CUTOUT, AO_OCC, TINT, HARD, TILE, SUPPORTS_PLANT, TOOL, LEVEL, LIQUID, GLOW, CLIMB, SLOW, HOT };
+  /** The block a torch hangs on, as an offset from the torch ([0,-1,0] for one standing on the floor). */
+  const torchSupport = (id) => (SHAPE[id] && defs[id].support) || null;
+  /** Which torch to place against the face of a block with outward normal (nx, ny, nz); 0 = not allowed (ceilings). */
+  function torchFor(nx, ny, nz) {
+    if (ny === 1) return B.TORCH;
+    if (nx === 1) return B.TORCH_WALL_NX;
+    if (nx === -1) return B.TORCH_WALL_PX;
+    if (nz === 1) return B.TORCH_WALL_NZ;
+    if (nz === -1) return B.TORCH_WALL_PZ;
+    return 0;
+  }
+  /** A torch's shape inside its block: the stick from (x0..x1, y0..y1, z0..z1) and, for a wall torch, how far its top leans
+   *  away from the wall (lean: [dx, dz] at the top, 0 at the bottom). Used for drawing and for aiming at it. */
+  const TORCH_W = 2 / 16, TORCH_H = 10 / 16, LEAN = 0.27;
+  function torchBox(id) {
+    const s = torchSupport(id);
+    if (!s || s[1] === -1) return { x0: 0.5 - TORCH_W / 2, x1: 0.5 + TORCH_W / 2, y0: 0, y1: TORCH_H, z0: 0.5 - TORCH_W / 2, z1: 0.5 + TORCH_W / 2, lean: [0, 0] };
+    // the foot touches the wall a little above the middle; the top leans out into the room
+    const cx = 0.5 + s[0] * (0.5 - TORCH_W / 2), cz = 0.5 + s[2] * (0.5 - TORCH_W / 2);
+    return { x0: cx - TORCH_W / 2, x1: cx + TORCH_W / 2, y0: 3.5 / 16, y1: 3.5 / 16 + TORCH_H, z0: cz - TORCH_W / 2, z1: cz + TORCH_W / 2, lean: [-s[0] * LEAN, -s[2] * LEAN] };
+  }
+  /** A box around the whole torch (for aiming), in block coordinates. */
+  function torchHitBox(id) {
+    const b = torchBox(id), lx = b.lean[0], lz = b.lean[1], m = 0.05;
+    return [Math.min(b.x0, b.x0 + lx) - m, b.y0, Math.min(b.z0, b.z0 + lz) - m, Math.max(b.x1, b.x1 + lx) + m, b.y1 + 0.08, Math.max(b.z1, b.z1 + lz) + m];
+  }
+
+  OM.Blocks = { defs, SOLID, OPAQUE, CUTOUT, AO_OCC, TINT, HARD, TILE, SUPPORTS_PLANT, TOOL, LEVEL, LIQUID, GLOW, CLIMB, SLOW, HOT, SHAPE,
+    torchSupport, torchFor, torchBox, torchHitBox };
 
   // ---------------------------------------------------------------------------
   // Plants (decorations that live on top of soil blocks; no collision)

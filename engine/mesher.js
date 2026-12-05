@@ -13,7 +13,7 @@
   const OM = window.OM;
   const { CY } = OM.CONST;
   const BL = OM.Blocks, B = OM.B;
-  const OPAQUE = BL.OPAQUE, CUTOUT = BL.CUTOUT, AO_OCC = BL.AO_OCC, TINT = BL.TINT, TILE = BL.TILE, GLOW = BL.GLOW;
+  const OPAQUE = BL.OPAQUE, CUTOUT = BL.CUTOUT, AO_OCC = BL.AO_OCC, TINT = BL.TINT, TILE = BL.TILE, GLOW = BL.GLOW, SHAPE = BL.SHAPE;
 
   const PW = 18, PA = PW * PW, PH = CY + 2;
   const pad = new Uint8Array(PA * PH);
@@ -185,6 +185,61 @@
 
   const ao = [0, 0, 0, 0], li = [0, 0, 0, 0], lm = [0, 0, 0, 0], tint = [1, 1, 1];
 
+  // ---------------------------------------------------------------- torches
+  // The torch tile (32x32): the stick is the 4-pixel column x 14..18, rows 12..32 (rows 12..16 are the glowing tip),
+  // and the flame is drawn in x 10..22, rows 0..12 for two crossed quads above the tip.
+  const tq = { u0: 0, v0: 0, du: 0, dv: 0 };
+  /** One quad. corners: 4 x [x,y,z]; tex: 4 x [px,py] in tile pixels; n: the normal it should face; both: draw both sides. */
+  function quad(g, corners, tex, n, light, lamp, glow, both) {
+    const e1x = corners[1][0] - corners[0][0], e1y = corners[1][1] - corners[0][1], e1z = corners[1][2] - corners[0][2];
+    const e2x = corners[2][0] - corners[0][0], e2y = corners[2][1] - corners[0][1], e2z = corners[2][2] - corners[0][2];
+    const dot = (e1y * e2z - e1z * e2y) * n[0] + (e1z * e2x - e1x * e2z) * n[1] + (e1x * e2y - e1y * e2x) * n[2];
+    for (let side = 0; side < (both ? 2 : 1); side++) {
+      const flip = (dot < 0) !== (side === 1);
+      g.ensure(4);
+      const base = g.v;
+      for (let k = 0; k < 4; k++) {
+        const c = corners[k], t = tex[k], vi = g.v++;
+        g.pos[vi * 3] = c[0]; g.pos[vi * 3 + 1] = c[1]; g.pos[vi * 3 + 2] = c[2];
+        const sg = side ? -1 : 1;
+        g.nor[vi * 3] = n[0] * 127 * sg; g.nor[vi * 3 + 1] = n[1] * 127 * sg; g.nor[vi * 3 + 2] = n[2] * 127 * sg;
+        g.uv[vi * 2] = tq.u0 + tq.du * t[0] / 32; g.uv[vi * 2 + 1] = tq.v0 + tq.dv * t[1] / 32;
+        const L = glow ? 255 : light;
+        g.col[vi * 3] = L; g.col[vi * 3 + 1] = L; g.col[vi * 3 + 2] = L;
+        g.wet[vi] = glow ? 64 : 0;
+        g.lamp[vi] = glow ? 0 : lamp;
+      }
+      const I = g.idx;
+      if (!flip) { I[g.i++] = base; I[g.i++] = base + 1; I[g.i++] = base + 2; I[g.i++] = base; I[g.i++] = base + 2; I[g.i++] = base + 3; }
+      else { I[g.i++] = base; I[g.i++] = base + 2; I[g.i++] = base + 1; I[g.i++] = base; I[g.i++] = base + 3; I[g.i++] = base + 2; }
+    }
+  }
+  function emitTorch(g, id, lx, y, lz, p, uvTable) {
+    const tile = TILE[id * 6 + 2];
+    tq.u0 = uvTable[tile * 4]; tq.v0 = uvTable[tile * 4 + 1];
+    tq.du = uvTable[tile * 4 + 2] - tq.u0; tq.dv = uvTable[tile * 4 + 3] - tq.v0;
+    const b = BL.torchBox(id), ex = b.lean[0], ez = b.lean[1];
+    const light = Math.min(255, sky(p) * 255), lamp = anyLight ? Math.min(255, lampAt(p) * 255) : 0;
+    const x0 = lx + b.x0, x1 = lx + b.x1, z0 = lz + b.z0, z1 = lz + b.z1, y0 = y + b.y0, y1 = y + b.y1;
+    const yt = y1 - 2 / 16;                                   // where the glowing tip starts
+    const at = (x, yy, z) => { const f = (yy - y0) / (y1 - y0); return [x + ex * f, yy, z + ez * f]; };
+    // four sides: wood below, glowing tip above
+    const sides = [
+      [[x1, z0], [x1, z1], [1, 0, 0]], [[x0, z1], [x0, z0], [-1, 0, 0]],
+      [[x1, z1], [x0, z1], [0, 0, 1]], [[x0, z0], [x1, z0], [0, 0, -1]]
+    ];
+    for (const [a, c, n] of sides) {
+      quad(g, [at(a[0], y0, a[1]), at(c[0], y0, c[1]), at(c[0], yt, c[1]), at(a[0], yt, a[1])], [[14, 32], [18, 32], [18, 16], [14, 16]], n, light, lamp, false);
+      quad(g, [at(a[0], yt, a[1]), at(c[0], yt, c[1]), at(c[0], y1, c[1]), at(a[0], y1, a[1])], [[14, 16], [18, 16], [18, 12], [14, 12]], n, light, lamp, true);
+    }
+    quad(g, [at(x0, y1, z0), at(x1, y1, z0), at(x1, y1, z1), at(x0, y1, z1)], [[14, 12], [18, 12], [18, 16], [14, 16]], [0, 1, 0], light, lamp, true);
+    quad(g, [at(x0, y0, z0), at(x1, y0, z0), at(x1, y0, z1), at(x0, y0, z1)], [[14, 28], [18, 28], [18, 32], [14, 32]], [0, -1, 0], light, lamp, false);
+    // the flame: two crossed, double-sided quads standing on the tip
+    const [cx, , cz] = at((x0 + x1) / 2, y1, (z0 + z1) / 2), w = 3 / 16, fb = y1 - 1.5 / 16, ft = fb + 6 / 16;
+    quad(g, [[cx - w, fb, cz], [cx + w, fb, cz], [cx + w, ft, cz], [cx - w, ft, cz]], [[10, 12], [22, 12], [22, 0], [10, 0]], [0, 0, 1], 255, 0, true, true);
+    quad(g, [[cx, fb, cz - w], [cx, fb, cz + w], [cx, ft, cz + w], [cx, ft, cz - w]], [[10, 12], [22, 12], [22, 0], [10, 0]], [1, 0, 0], 255, 0, true, true);
+  }
+
   function build(world, ch, uvTable, fancyLeaves) {
     fillPad(world, ch);
     fillLight(world, ch);
@@ -198,6 +253,7 @@
         const p = (lx + 1) + (lz + 1) * PW + (y + 1) * PA;
         const id = pad[p];
         if (!id) continue;
+        if (SHAPE[id]) { emitTorch(gCutout, id, lx, y, lz, p, uvTable); continue; }
         const cut = CUTOUT[id];
         const g = cut ? gCutout : gOpaque;
         const tmode = TINT[id];
