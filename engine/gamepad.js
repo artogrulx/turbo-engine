@@ -67,7 +67,7 @@
       this.index = gp.index; this.id = gp.id; this.kind = kindOf(gp.id); this.prev = [];
       document.body.dataset.padKind = family(this.kind);   // <body data-pad-kind="ps">
       this.labelPrompts();
-      if (this.api) this.api.toast(kindName(this.kind) + ' connected — ' + this.summary(), 5200);
+      if (this.api) { this.api.toast(kindName(this.kind) + ' connected — ' + this.summary(), 5200); if (this.api.onConnect) this.api.onConnect(this.kind); }
     },
     summary() {
       const L = LABELS[family(this.kind)];
@@ -247,9 +247,17 @@
     /** A short rumble (when the controller can, and the setting allows it). */
     rumble(strength, ms) {
       if (!this.active || (this.api && !this.api.vibration())) return;
+      if (OM.HidPad && OM.HidPad.connected() && family(this.kind) === 'ps') { OM.HidPad.rumble(strength, Math.min(1, strength + 0.2), ms || 160); return; }
       const gp = this.get(), act = gp && gp.vibrationActuator;
       if (!act || !act.playEffect) return;
       act.playEffect(act.type || 'dual-rumble', { duration: ms || 160, strongMagnitude: strength, weakMagnitude: Math.min(1, strength + 0.2) }).catch(() => {});
+    },
+    /** Rumble in the triggers themselves (Xbox One / Series controllers, in browsers that support it). */
+    triggerRumble(left, right, ms) {
+      if (!this.active || (this.api && !this.api.vibration())) return;
+      const gp = this.get(), act = gp && gp.vibrationActuator;
+      if (!act || !act.playEffect || !(act.effects || []).includes('trigger-rumble')) return;
+      act.playEffect('trigger-rumble', { duration: ms || 90, strongMagnitude: 0, weakMagnitude: 0, leftTrigger: left, rightTrigger: right }).catch(() => {});
     }
   };
 

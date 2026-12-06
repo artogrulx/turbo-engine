@@ -83,6 +83,9 @@ You need a recent desktop browser with WebGL2 and an internet connection on firs
 - **Menus:** the D-pad or left stick moves between buttons, ✕ / A presses, ○ / B goes back, ← → change sliders and lists.
 - **Inventory:** the left stick moves a pointer and the D-pad jumps between slots; ✕ / A picks up or puts down, □ / X takes half or puts one, △ / Y moves a stack across, ○ / B closes.
 - **Settings:** *Controller look speed* and *Controller vibration*.
+- **PlayStation extras (WebHID):** Settings → *Connect PS controller* lets the game talk to a PS5 or PS4 controller directly (Chrome, Edge or Opera; the browser asks once, then reconnects by itself, over USB or Bluetooth). The light bar shows your health (green → yellow → red, pulsing when low, red flash when hurt, bluer under water) and rumble goes straight to the controller. On a PS5 controller the adaptive triggers push back: a sword gives R2 a click, a pickaxe a little resistance, mining makes R2 buzz, a bow makes L2 harder to pull the further you draw, and blocks give L2 a soft click. Triggers go loose in menus and when you leave the page. Switch it off under *PS light bar & adaptive triggers*. Xbox controllers have no light bar; their rumble (and trigger rumble while mining, where the browser supports it) goes through the Gamepad API.
+- **Linux:** the browser needs read/write access to the controller's `/dev/hidraw*`. If the Connect button says it could not open the controller, add a udev rule and replug it:
+  `echo 'KERNEL=="hidraw*", ATTRS{idVendor}=="054c", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-ps-controller.rules && sudo udevadm control --reload`
 
 The inventory supports click to pick up / place, right-click to split a stack, `Shift`+click to move a stack between storage and hotbar, hovering a slot and pressing `1`–`9` to swap it into the hotbar, a Sort button and a trash slot. An empty bucket scoops up a still water source; a full one pours a new source.
 
@@ -164,6 +167,7 @@ engine/
   companion.js    Glimmer the moth companion: chat replies, world look-ups, its changing stages, the Hollow Moth hunt
   touch.js        touch-screen detection and the on-screen controls
   gamepad.js      PS5 / PS4 / Xbox controllers (Gamepad API): play, menus, an inventory pointer, button prompts, rumble
+  hidpad.js       PS5 / PS4 extras over WebHID: light bar, player lights, rumble, adaptive trigger effects
   audio.js        synthesised sound effects and ambience
 ```
 

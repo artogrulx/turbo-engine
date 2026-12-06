@@ -795,6 +795,8 @@ body.pad.in-game { cursor: none; }
         <div class="control"><input id="set-pad-sens" type="range" min="0.3" max="2.5" step="0.05"><output id="set-pad-sens-val"></output></div>
         <label for="set-pad-vibration">Controller vibration</label>
         <div class="control"><input id="set-pad-vibration" type="checkbox"></div>
+        <label for="set-pad-effects">PS light bar &amp; adaptive triggers</label>
+        <div class="control"><input id="set-pad-effects" type="checkbox"><button id="btn-hid-connect" class="btn small" type="button">Connect PS controller</button></div>
         <label for="set-sensitivity">Look sensitivity</label>
         <div class="control"><input id="set-sensitivity" type="range" min="0.2" max="3" step="0.05"><output id="set-sensitivity-val"></output></div>
         <label for="set-invert">Invert mouse Y</label>
@@ -890,6 +892,7 @@ body.pad.in-game { cursor: none; }
         <kbd>Boat</kbd><span>Craft one from five planks (a U shape), right-click water to set it down, right-click it to climb in · W / S row, A / D steer, C steps out · hit it twice to pick it up</span>
         <kbd>Touch</kbd><span>On a phone or tablet the on-screen controls appear by themselves: left stick moves (push to the rim to sprint), drag on the right to look, tap to use or place, touch and hold to mine, plus Jump, Crouch, Mine, Use, Bag, Chat and Pause buttons. Tap a hotbar slot to pick it. Settings → Touch controls can force them on or off.</span>
         <kbd>Controller</kbd><span>PS5, PS4 and Xbox controllers work over USB or Bluetooth — press any button and it takes over (move the mouse to switch back). Settings → Controller look speed / vibration.</span>
+        <kbd>PS light bar</kbd><span>Settings → Connect PS controller (Chrome, Edge or Opera; the browser asks once). The light bar then shows your health and flashes red when you are hurt; on a PS5 controller the adaptive triggers push back — a sword clicks, a bow gets harder to draw, mining buzzes.</span>
         <kbd data-pad="LT+RT">L2 · R2</kbd><span>Use / place · mine and attack (left stick moves, push it all the way or click it to sprint; right stick looks)</span>
         <kbd data-pad="A">✕</kbd><span>Jump · swim up · in creative, press twice to fly</span>
         <kbd data-pad="B">○</kbd><span>Crouch · dive · step out of a boat · in menus: back</span>
@@ -972,7 +975,7 @@ body.pad.in-game { cursor: none; }
 (function () {
   'use strict';
   const OM = (window.OM = window.OM || {});
-  OM.VERSION = '8.1.10';
+  OM.VERSION = '8.1.11';
 })();
 
 </script>
@@ -11154,6 +11157,211 @@ body.pad.in-game { cursor: none; }
 
 </script>
 <script>
+/* Open Meadow — engine/hidpad.js
+ * The extras of PlayStation controllers, through WebHID (Chrome, Edge, Opera; not Firefox or Safari):
+ *   PS5 DualSense / DualSense Edge   light bar colour, player lights, rumble, adaptive triggers
+ *   PS4 DualShock 4                  light bar colour, rumble
+ * Buttons and sticks still come through the Gamepad API (engine/gamepad.js); this file only *sends* to the controller.
+ *
+ * The browser asks once ("Open Meadow wants to connect to a HID device"): Settings → "Connect PlayStation controller".
+ * After that the game reconnects by itself whenever the controller is plugged in or paired. On Linux the browser needs
+ * read/write access to the controller's /dev/hidraw node (a udev rule with TAG+="uaccess" for vendor 054c).
+ *
+ * Xbox controllers have no light bar; their rumble (and trigger rumble, on Windows) goes through the Gamepad API.
+ *
+ * Output report layouts follow the Linux kernel's hid-playstation driver; trigger effect encodings follow the
+ * DualSense "TriggerEffectGenerator" notes (Nielk1). */
+(function () {
+  'use strict';
+  const OM = window.OM;
+  const SONY = 0x054c;
+  const PRODUCTS = { 0x0ce6: 'ds5', 0x0df2: 'ds5', 0x05c4: 'ds4', 0x09cc: 'ds4', 0x0ba0: 'ds4' };
+  const FILTERS = Object.keys(PRODUCTS).map((p) => ({ vendorId: SONY, productId: Number(p) }));
+
+  // ------------------------------------------------------------ CRC-32 (Bluetooth reports end with one)
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+    return t;
+  })();
+  function crc32(bytes, seed) {
+    let c = 0xffffffff;
+    if (seed !== undefined) c = CRC_TABLE[(c ^ seed) & 0xff] ^ (c >>> 8);
+    for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+
+  // ------------------------------------------------------------ adaptive trigger effects (11 bytes each)
+  const Trigger = {
+    off() { const e = new Uint8Array(11); e[0] = 0x05; return e; },
+    /** Resistance from `position` (0–9) to the end, `strength` 1–8. */
+    feedback(position, strength) {
+      const e = new Uint8Array(11); let zones = 0, force = 0;
+      const f = (Math.max(1, Math.min(8, strength)) - 1) & 7;
+      for (let i = Math.max(0, Math.min(9, position)); i < 10; i++) { force |= f << (3 * i); zones |= 1 << i; }
+      e[0] = 0x21; e[1] = zones & 0xff; e[2] = zones >> 8;
+      e[3] = force & 0xff; e[4] = (force >>> 8) & 0xff; e[5] = (force >>> 16) & 0xff; e[6] = (force >>> 24) & 0xff;
+      return e;
+    },
+    /** A trigger-pull "click": resistance between start (2–7) and end (start+1 – 8), then it gives. */
+    weapon(start, end, strength) {
+      const e = new Uint8Array(11);
+      start = Math.max(2, Math.min(7, start)); end = Math.max(start + 1, Math.min(8, end));
+      const zones = (1 << start) | (1 << end);
+      e[0] = 0x25; e[1] = zones & 0xff; e[2] = zones >> 8; e[3] = (Math.max(1, Math.min(8, strength)) - 1) & 7;
+      return e;
+    },
+    /** Buzzing from `position` (0–9), `amplitude` 1–8, `frequency` in Hz (1–255). */
+    vibration(position, amplitude, frequency) {
+      const e = new Uint8Array(11); let zones = 0, amp = 0;
+      const a = (Math.max(1, Math.min(8, amplitude)) - 1) & 7;
+      for (let i = Math.max(0, Math.min(9, position)); i < 10; i++) { amp |= a << (3 * i); zones |= 1 << i; }
+      e[0] = 0x26; e[1] = zones & 0xff; e[2] = zones >> 8;
+      e[3] = amp & 0xff; e[4] = (amp >>> 8) & 0xff; e[5] = (amp >>> 16) & 0xff; e[6] = (amp >>> 24) & 0xff;
+      e[9] = Math.max(1, Math.min(255, frequency | 0));
+      return e;
+    }
+  };
+  const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+  const HidPad = {
+    supported: !!(navigator.hid && navigator.hid.requestDevice),
+    device: null, kind: '', bt: false, vibrationV2: true, seq: 0, sentSetup: false,
+    onChange: null,
+    // what the controller should show; update() sends it when it changes
+    want: { r: 0, g: 0, b: 0, players: 0x04, strong: 0, weak: 0, left: Trigger.off(), right: Trigger.off() },
+    sent: null, rumbleUntil: 0, sending: false, lastSend: 0,
+
+    /** Reconnects a controller the browser already allowed, and follows plugging in / out. */
+    setup(onChange) {
+      this.onChange = onChange || null;
+      if (!this.supported) return;
+      navigator.hid.addEventListener('connect', (e) => { if (!this.device && PRODUCTS[e.device.productId] && e.device.vendorId === SONY) this.open(e.device); });
+      navigator.hid.addEventListener('disconnect', (e) => { if (e.device === this.device) this.closed(); });
+      navigator.hid.getDevices().then((list) => {
+        const d = list.find((x) => x.vendorId === SONY && PRODUCTS[x.productId]);
+        if (d && !this.device) this.open(d);
+      }).catch(() => {});
+      // leave the controller as we found it: no stiff triggers after the game closes
+      window.addEventListener('pagehide', () => this.reset());
+    },
+    /** Shows the browser's device picker; must run inside a click. Resolves to a message for the player. */
+    async connect() {
+      if (!this.supported) return 'This browser cannot reach the controller directly — use Chrome, Edge or Opera.';
+      let list;
+      try { list = await navigator.hid.requestDevice({ filters: FILTERS }); } catch (e) { return 'The browser did not allow it (' + (e.message || e.name) + ').'; }
+      if (!list || !list.length) return 'No controller was chosen.';
+      const err = await this.open(list[0]);
+      return err || this.name() + ' connected — light bar' + (this.kind === 'ds5' ? ', adaptive triggers' : '') + ' and rumble are on.';
+    },
+    async open(dev) {
+      try {
+        if (!dev.opened) await dev.open();
+      } catch (e) {
+        return 'Could not open the controller (' + (e.message || e.name) + '). On Linux the browser needs access to /dev/hidraw — see the README.';
+      }
+      this.device = dev; this.kind = PRODUCTS[dev.productId] || 'ds5'; this.seq = 0; this.sentSetup = false; this.sent = null;
+      const outs = [];
+      for (const c of dev.collections || []) for (const r of c.outputReports || []) outs.push(r.reportId);
+      this.bt = this.kind === 'ds5' ? outs.includes(0x31) && !outs.includes(0x02) : outs.includes(0x11) && !outs.includes(0x05);
+      // Bluetooth controllers switch to full reports once the calibration report is read; the update version tells
+      // which rumble mode the firmware wants (the same checks the Linux driver makes)
+      try {
+        if (this.kind === 'ds5') {
+          if (this.bt) await dev.receiveFeatureReport(0x05);
+          const v = await dev.receiveFeatureReport(0x20);
+          const o = v.byteLength >= 64 && v.getUint8(0) === 0x20 ? 0 : -1;
+          if (v.byteLength + o >= 46) this.vibrationV2 = v.getUint16(44 + o, true) >= 0x0224;
+        } else if (this.bt) await dev.receiveFeatureReport(0x02);
+      } catch (e) { /* older firmware or a refused read: keep the defaults */ }
+      if (this.onChange) this.onChange(true);
+      this.flush(true);
+      return '';
+    },
+    closed() {
+      this.device = null; this.kind = ''; this.sent = null;
+      if (this.onChange) this.onChange(false);
+    },
+    connected() { return !!this.device; },
+    name() { return this.kind === 'ds4' ? 'PS4 controller' : this.kind === 'ds5' ? 'PS5 controller' : 'Controller'; },
+
+    // ------------------------------------------------------------ what the game asks for
+    light(r, g, b) { const w = this.want; w.r = r | 0; w.g = g | 0; w.b = b | 0; },
+    players(bits) { this.want.players = bits & 0x1f; },
+    triggers(left, right) { this.want.left = left || Trigger.off(); this.want.right = right || Trigger.off(); },
+    rumble(strong, weak, ms) {
+      const w = this.want;
+      w.strong = Math.round(Math.max(0, Math.min(1, strong)) * 255); w.weak = Math.round(Math.max(0, Math.min(1, weak)) * 255);
+      this.rumbleUntil = performance.now() + (ms || 160);
+      this.flush(false);
+    },
+    /** Lights to the default blue, triggers loose, no rumble. */
+    reset() {
+      this.light(0, 0, 64); this.want.strong = this.want.weak = 0; this.triggers(null, null);
+      this.flush(true);
+    },
+    /** Once a frame: stops a finished rumble and sends changes (at most ~30 times a second). */
+    update() {
+      if (!this.device) return;
+      const w = this.want;
+      if ((w.strong || w.weak) && performance.now() > this.rumbleUntil) { w.strong = w.weak = 0; }
+      this.flush(false);
+    },
+    flush(force) {
+      if (!this.device || !this.device.opened || this.sending) return;
+      const w = this.want, s = this.sent, now = performance.now();
+      if (!force && s && s.r === w.r && s.g === w.g && s.b === w.b && s.players === w.players && s.strong === w.strong && s.weak === w.weak
+        && same(s.left, w.left) && same(s.right, w.right)) return;
+      if (!force && now - this.lastSend < 33 && !(s && (s.strong !== w.strong || s.weak !== w.weak))) return;
+      const rep = this.report(w);
+      this.sending = true; this.lastSend = now;
+      this.sent = { r: w.r, g: w.g, b: w.b, players: w.players, strong: w.strong, weak: w.weak, left: w.left.slice(), right: w.right.slice() };
+      this.device.sendReport(rep.id, rep.data).catch(() => { this.sent = null; }).then(() => { this.sending = false; });
+    },
+
+    // ------------------------------------------------------------ output reports
+    /** { id, data } for sendReport (data without the report id). */
+    report(w) { return this.kind === 'ds4' ? this.ds4(w) : this.ds5(w); },
+    ds5(w) {
+      const c = new Uint8Array(47);
+      c[0] = 0x02 | 0x04 | 0x08 | (this.vibrationV2 ? 0 : 0x01);   // haptics select, right + left trigger, (old rumble)
+      c[1] = 0x04 | 0x10;                                           // light bar, player lights
+      c[2] = w.weak; c[3] = w.strong;                               // right (fast) and left (strong) motors
+      c.set(w.right, 10); c.set(w.left, 21);
+      c[38] = this.vibrationV2 ? 0x04 : 0;
+      if (!this.sentSetup) { c[38] |= 0x02; c[41] = 0x02; this.sentSetup = true; }   // fade out the blue start-up glow once
+      c[43] = (w.players & 0x1f) | 0x20;                            // player lights, switched instantly
+      c[44] = w.r; c[45] = w.g; c[46] = w.b;
+      if (!this.bt) return { id: 0x02, data: c };
+      const buf = new Uint8Array(78);
+      buf[0] = 0x31; buf[1] = (this.seq << 4) & 0xf0; buf[2] = 0x10;
+      this.seq = (this.seq + 1) & 15;
+      buf.set(c, 3);
+      const crc = crc32(buf.subarray(0, 74), 0xa2);
+      buf[74] = crc & 0xff; buf[75] = (crc >>> 8) & 0xff; buf[76] = (crc >>> 16) & 0xff; buf[77] = crc >>> 24;
+      return { id: 0x31, data: buf.slice(1) };
+    },
+    ds4(w) {
+      const c = new Uint8Array(10);
+      c[0] = 0x01 | 0x02;                                           // motors, light bar
+      c[3] = w.weak; c[4] = w.strong; c[5] = w.r; c[6] = w.g; c[7] = w.b;
+      if (!this.bt) { const d = new Uint8Array(31); d.set(c, 0); return { id: 0x05, data: d }; }
+      const buf = new Uint8Array(78);
+      buf[0] = 0x11; buf[1] = 0xc0;                                 // HID control + CRC32
+      buf.set(c, 3);
+      const crc = crc32(buf.subarray(0, 74), 0xa2);
+      buf[74] = crc & 0xff; buf[75] = (crc >>> 8) & 0xff; buf[76] = (crc >>> 16) & 0xff; buf[77] = crc >>> 24;
+      return { id: 0x11, data: buf.slice(1) };
+    }
+  };
+
+  HidPad.Trigger = Trigger;
+  HidPad.crc32 = crc32;
+  OM.HidPad = HidPad;
+})();
+
+</script>
+<script>
 /* Open Meadow — engine/gamepad.js
  * Game controllers: PlayStation 5 (DualSense), PlayStation 4 (DualShock 4) and Xbox controllers, plus anything else the
  * browser reports with the "standard" layout. Plug one in (USB or Bluetooth) and press a button: browsers only reveal a
@@ -11223,7 +11431,7 @@ body.pad.in-game { cursor: none; }
       this.index = gp.index; this.id = gp.id; this.kind = kindOf(gp.id); this.prev = [];
       document.body.dataset.padKind = family(this.kind);   // <body data-pad-kind="ps">
       this.labelPrompts();
-      if (this.api) this.api.toast(kindName(this.kind) + ' connected — ' + this.summary(), 5200);
+      if (this.api) { this.api.toast(kindName(this.kind) + ' connected — ' + this.summary(), 5200); if (this.api.onConnect) this.api.onConnect(this.kind); }
     },
     summary() {
       const L = LABELS[family(this.kind)];
@@ -11403,9 +11611,17 @@ body.pad.in-game { cursor: none; }
     /** A short rumble (when the controller can, and the setting allows it). */
     rumble(strength, ms) {
       if (!this.active || (this.api && !this.api.vibration())) return;
+      if (OM.HidPad && OM.HidPad.connected() && family(this.kind) === 'ps') { OM.HidPad.rumble(strength, Math.min(1, strength + 0.2), ms || 160); return; }
       const gp = this.get(), act = gp && gp.vibrationActuator;
       if (!act || !act.playEffect) return;
       act.playEffect(act.type || 'dual-rumble', { duration: ms || 160, strongMagnitude: strength, weakMagnitude: Math.min(1, strength + 0.2) }).catch(() => {});
+    },
+    /** Rumble in the triggers themselves (Xbox One / Series controllers, in browsers that support it). */
+    triggerRumble(left, right, ms) {
+      if (!this.active || (this.api && !this.api.vibration())) return;
+      const gp = this.get(), act = gp && gp.vibrationActuator;
+      if (!act || !act.playEffect || !(act.effects || []).includes('trigger-rumble')) return;
+      act.playEffect('trigger-rumble', { duration: ms || 90, strongMagnitude: 0, weakMagnitude: 0, leftTrigger: left, rightTrigger: right }).catch(() => {});
     }
   };
 
@@ -12270,7 +12486,8 @@ body.pad.in-game { cursor: none; }
     renderDistance: 6, shadows: 'high', vegetation: 'high', sensitivity: 1, fov: 75,
     invertY: false, autoJump: true, viewBob: true, dayCycle: true, volume: 0.6, resolution: 1, fancyLeaves: true,
     touch: 'auto',  // on-screen touch controls: 'auto' (detect a touch screen), 'on' or 'off'
-    padSensitivity: 1, padVibration: true   // game controllers (engine/gamepad.js): look speed and rumble
+    padSensitivity: 1, padVibration: true,  // game controllers (engine/gamepad.js): look speed and rumble
+    padEffects: true                        // PlayStation light bar and adaptive triggers (engine/hidpad.js)
   };
   const NO_INPUT = { forward: false, back: false, left: false, right: false, jump: false, sneak: false, sprint: false };
   const GAME_KEYS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'KeyW', 'KeyA', 'KeyS', 'KeyD',
@@ -12359,7 +12576,7 @@ body.pad.in-game { cursor: none; }
       fatal('Three.js could not be loaded', 'The 3D library is fetched from a CDN (jsDelivr / unpkg). Check your internet connection and reload the page.');
       return;
     }
-    const missing = ['Noise', 'Blocks', 'Textures', 'TerrainGen', 'Mesher', 'World', 'Water', 'Sky', 'Nature', 'Wildlife', 'Player', 'Interaction', 'AudioFX', 'Net', 'RemotePlayers', 'MpUI', 'Inventory', 'Crafting', 'Furnaces', 'Mobs', 'Realms', 'Chests', 'Crops', 'Trades', 'Boats', 'Touch', 'Companion', 'Messenger', 'Music', 'Pad']
+    const missing = ['Noise', 'Blocks', 'Textures', 'TerrainGen', 'Mesher', 'World', 'Water', 'Sky', 'Nature', 'Wildlife', 'Player', 'Interaction', 'AudioFX', 'Net', 'RemotePlayers', 'MpUI', 'Inventory', 'Crafting', 'Furnaces', 'Mobs', 'Realms', 'Chests', 'Crops', 'Trades', 'Boats', 'Touch', 'Companion', 'Messenger', 'Music', 'Pad', 'HidPad']
       .filter((k) => !OM[k]);
     if (missing.length) {
       fatal('Some game files did not load', `Missing modules: ${missing.join(', ')}. If the game was just updated, your browser may be mixing the new page with older cached files — refresh with Ctrl+Shift+R (Cmd+Shift+R on a Mac). Otherwise make sure the engine/ folder sits next to index.html.`);
@@ -12583,6 +12800,7 @@ body.pad.in-game { cursor: none; }
     setupUI();
     setupTouch();
     setupGamepad();
+    setupHid();
     OM.MpUI.setEnabled(true);   // the chat box works alone too (/commands); in a room it also talks to everyone
     setupMessenger();
     setupMusic();
@@ -12601,6 +12819,7 @@ body.pad.in-game { cursor: none; }
       o.classList.remove('flash'); void o.offsetWidth; o.classList.add('flash');
       G.audio.play('hurt');
       OM.Pad.rumble(Math.min(1, 0.35 + amount * 0.12), 140 + Math.min(260, amount * 40));
+      G.hurtGlow = 0.35;                                   // the PlayStation light bar flashes red
       if (cause === 'drown') toast('You are running out of air!', 1200);
     };
     P.onDeath = (cause) => {
@@ -12794,6 +13013,61 @@ body.pad.in-game { cursor: none; }
       sprint: k.has('ShiftLeft') || k.has('ShiftRight') || G.input.sprintLatch || !!(p && p.sprint)
     };
   }
+  /** PlayStation extras over WebHID (engine/hidpad.js): the Settings button asks the browser once, after that the
+   *  controller is reconnected by itself. */
+  function setupHid() {
+    const H = OM.HidPad, btn = $('btn-hid-connect');
+    const label = () => {
+      if (!btn) return;
+      btn.textContent = H.connected() ? H.name() + ' ✓' : 'Connect PS controller';
+      btn.disabled = !H.supported;
+      btn.title = H.supported ? 'Lets the game set the light bar, rumble and (PS5) adaptive triggers' : 'Needs Chrome, Edge or Opera';
+    };
+    H.setup((on) => { label(); if (on) toast(H.name() + ': light bar' + (H.kind === 'ds5' ? ', adaptive triggers' : '') + ' and rumble on'); });
+    label();
+    if (btn) btn.addEventListener('click', async (e) => {
+      e.preventDefault();
+      const msg = await H.connect();
+      label(); toast(msg, 3600);
+    });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && H.connected()) { H.triggers(null, null); H.flush(true); } });
+  }
+  /** Each frame: the light bar shows your health (red flash when hurt, bluer under water), the triggers push back
+   *  depending on what you hold (a sword clicks, a bow pulls harder the further it is drawn, mining buzzes).
+   *  Xbox controllers get a little trigger rumble while mining, where the browser supports it. */
+  function padEffects(dt) {
+    const H = OM.HidPad, P = G.player, I = G.interaction, st = G.state;
+    G.hurtGlow = Math.max(0, (G.hurtGlow || 0) - dt);
+    const slot = G.inventory && G.inventory.selectedItem(), it = slot ? OM.Items.get(slot.id) : null;
+    const mining = st === 'playing' && I && I.mining && I.progress > 0 && G.input.mouseLeft;
+    if (mining && G.pad && OM.Pad.kind === 'xbox' && (G.trigBuzz = (G.trigBuzz || 0) - dt) <= 0) { G.trigBuzz = 0.22; OM.Pad.triggerRumble(0, 0.35, 90); }
+    if (!H.connected()) return;
+    if (!G.settings.padEffects) { H.light(0, 0, 64); H.triggers(null, null); H.update(); return; }
+    let r, g, b;
+    if (st === 'playing' || st === 'inventory' || st === 'chat') {
+      const h = P.maxHealth ? Math.max(0, Math.min(1, P.health / P.maxHealth)) : 1;
+      if (h > 0.5) { const t = (h - 0.5) / 0.5; r = 255 * (1 - t) + 40 * t; g = 200; b = 30 + 30 * t; }
+      else { const t = h / 0.5; r = 255; g = 30 + 170 * t; b = 20; }
+      if (h <= 0.3 && !P.creative) { const k = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(G.time * 7)); r *= k; g *= k; b *= k; }
+      const u = Math.min(1, G.underwater || 0) * 0.75;
+      r += (20 - r) * u; g += (110 - g) * u; b += (255 - b) * u;
+      const f = Math.min(1, G.hurtGlow / 0.25);
+      r += (255 - r) * f; g -= g * f; b -= b * f;
+    } else if (st === 'dead') { r = 120; g = 0; b = 0; }
+    else { r = 40; g = 150; b = 60; }                       // menus: meadow green
+    H.light(r, g, b);
+    const T = H.Trigger;
+    let left = null, right = null;
+    if (st === 'playing' && H.kind === 'ds5') {
+      if (mining) right = T.vibration(2, 4, 30);
+      else if (it && it.kind === 'tool' && it.tool === 'sword') right = T.weapon(3, 6, 6);
+      else if (it && it.kind === 'tool') right = T.feedback(3, 3);
+      if (it && it.kind === 'bow') left = T.feedback(1, I && I.bowCharge > 0 ? 3 + Math.round(5 * I.bowCharge) : 3);
+      else if (it && it.kind === 'block') left = T.weapon(4, 6, 2);
+    }
+    H.triggers(left, right);
+    H.update();
+  }
   /** PS5 / PS4 / Xbox controllers (engine/gamepad.js). Pressing any button switches to the controller; moving the mouse
    *  or typing switches back. While a controller is in use the mouse is not captured. */
   function setupGamepad() {
@@ -12830,6 +13104,11 @@ body.pad.in-game { cursor: none; }
         } else if (G.state === 'paused') resume();
       },
       vibration: () => G.settings.padVibration !== false,
+      onConnect: (kind) => {
+        if ((kind === 'ps5' || kind === 'ps4') && OM.HidPad.supported && !OM.HidPad.connected()) {
+          setTimeout(() => { if (!OM.HidPad.connected()) toast('For the light bar' + (kind === 'ps5' ? ' and adaptive triggers' : '') + ': Settings → Connect PS controller', 4500); }, 5600);
+        }
+      },
       toast: (text, ms) => toast(text, ms),
       onActive: (on) => {
         G.pad = on;
@@ -13049,6 +13328,7 @@ body.pad.in-game { cursor: none; }
     bindSelect('set-touch', 'touch');
     bindRange('set-pad-sens', 'padSensitivity', (v) => `${Number(v).toFixed(2)}×`);
     bindCheck('set-pad-vibration', 'padVibration');
+    bindCheck('set-pad-effects', 'padEffects');
     $('seed-label').textContent = String(G.seed);
   }
 
@@ -13668,7 +13948,7 @@ body.pad.in-game { cursor: none; }
     G.lastT = t;
     if (!(dt > 0)) dt = 0;
     if (dt > 0.1) dt = 0.1;
-    try { if (G.ready) OM.Pad.update(dt); frame(dt); } catch (err) { reportError(err); }
+    try { if (G.ready) { OM.Pad.update(dt); padEffects(dt); } frame(dt); } catch (err) { reportError(err); }
     const i = G.input;
     i.leftPressed = i.rightPressed = i.middlePressed = false;
   }

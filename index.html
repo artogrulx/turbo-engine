@@ -6,7 +6,7 @@
   <title>Open Meadow</title>
   <meta name="description" content="Open Meadow — a living voxel meadow you can explore, dig and build in, right in the browser.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2379553a'/%3E%3Crect width='16' height='6' rx='2' fill='%2367b43e'/%3E%3Crect y='5' width='16' height='2' fill='%234f8a30'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=1c9413a8a1">
+  <link rel="stylesheet" href="style.css?v=215569bfa8">
 </head>
 <body>
   <noscript><div class="noscript">Open Meadow needs JavaScript enabled.</div></noscript>
@@ -223,6 +223,8 @@
         <div class="control"><input id="set-pad-sens" type="range" min="0.3" max="2.5" step="0.05"><output id="set-pad-sens-val"></output></div>
         <label for="set-pad-vibration">Controller vibration</label>
         <div class="control"><input id="set-pad-vibration" type="checkbox"></div>
+        <label for="set-pad-effects">PS light bar &amp; adaptive triggers</label>
+        <div class="control"><input id="set-pad-effects" type="checkbox"><button id="btn-hid-connect" class="btn small" type="button">Connect PS controller</button></div>
         <label for="set-sensitivity">Look sensitivity</label>
         <div class="control"><input id="set-sensitivity" type="range" min="0.2" max="3" step="0.05"><output id="set-sensitivity-val"></output></div>
         <label for="set-invert">Invert mouse Y</label>
@@ -318,6 +320,7 @@
         <kbd>Boat</kbd><span>Craft one from five planks (a U shape), right-click water to set it down, right-click it to climb in · W / S row, A / D steer, C steps out · hit it twice to pick it up</span>
         <kbd>Touch</kbd><span>On a phone or tablet the on-screen controls appear by themselves: left stick moves (push to the rim to sprint), drag on the right to look, tap to use or place, touch and hold to mine, plus Jump, Crouch, Mine, Use, Bag, Chat and Pause buttons. Tap a hotbar slot to pick it. Settings → Touch controls can force them on or off.</span>
         <kbd>Controller</kbd><span>PS5, PS4 and Xbox controllers work over USB or Bluetooth — press any button and it takes over (move the mouse to switch back). Settings → Controller look speed / vibration.</span>
+        <kbd>PS light bar</kbd><span>Settings → Connect PS controller (Chrome, Edge or Opera; the browser asks once). The light bar then shows your health and flashes red when you are hurt; on a PS5 controller the adaptive triggers push back — a sword clicks, a bow gets harder to draw, mining buzzes.</span>
         <kbd data-pad="LT+RT">L2 · R2</kbd><span>Use / place · mine and attack (left stick moves, push it all the way or click it to sprint; right stick looks)</span>
         <kbd data-pad="A">✕</kbd><span>Jump · swim up · in creative, press twice to fly</span>
         <kbd data-pad="B">○</kbd><span>Crouch · dive · step out of a boat · in menus: back</span>
@@ -393,34 +396,35 @@
     window.OPEN_MEADOW_CONFIG = { "server": "" };
   </script>
 
-  <script src="engine/version.js?v=1c9413a8a1"></script>
-  <script src="engine/noise.js?v=1c9413a8a1"></script>
-  <script src="engine/blocks.js?v=1c9413a8a1"></script>
-  <script src="engine/crafting.js?v=1c9413a8a1"></script>
-  <script src="engine/survival.js?v=1c9413a8a1"></script>
-  <script src="engine/textures.js?v=1c9413a8a1"></script>
-  <script src="engine/terrain.js?v=1c9413a8a1"></script>
-  <script src="engine/realms.js?v=1c9413a8a1"></script>
-  <script src="engine/mesher.js?v=1c9413a8a1"></script>
-  <script src="engine/world.js?v=1c9413a8a1"></script>
-  <script src="engine/water.js?v=1c9413a8a1"></script>
-  <script src="engine/sky.js?v=1c9413a8a1"></script>
-  <script src="engine/nature.js?v=1c9413a8a1"></script>
-  <script src="engine/wildlife.js?v=1c9413a8a1"></script>
-  <script src="engine/player.js?v=1c9413a8a1"></script>
-  <script src="engine/mobs.js?v=1c9413a8a1"></script>
-  <script src="engine/boats.js?v=1c9413a8a1"></script>
-  <script src="engine/companion.js?v=1c9413a8a1"></script>
-  <script src="engine/interaction.js?v=1c9413a8a1"></script>
-  <script src="engine/audio.js?v=1c9413a8a1"></script>
-  <script src="engine/net.js?v=1c9413a8a1"></script>
-  <script src="engine/remote.js?v=1c9413a8a1"></script>
-  <script src="engine/mpui.js?v=1c9413a8a1"></script>
-  <script src="engine/messenger.js?v=1c9413a8a1"></script>
-  <script src="engine/music.js?v=1c9413a8a1"></script>
-  <script src="engine/touch.js?v=1c9413a8a1"></script>
-  <script src="engine/gamepad.js?v=1c9413a8a1"></script>
-  <script src="inventory.js?v=1c9413a8a1"></script>
-  <script src="main.js?v=1c9413a8a1"></script>
+  <script src="engine/version.js?v=215569bfa8"></script>
+  <script src="engine/noise.js?v=215569bfa8"></script>
+  <script src="engine/blocks.js?v=215569bfa8"></script>
+  <script src="engine/crafting.js?v=215569bfa8"></script>
+  <script src="engine/survival.js?v=215569bfa8"></script>
+  <script src="engine/textures.js?v=215569bfa8"></script>
+  <script src="engine/terrain.js?v=215569bfa8"></script>
+  <script src="engine/realms.js?v=215569bfa8"></script>
+  <script src="engine/mesher.js?v=215569bfa8"></script>
+  <script src="engine/world.js?v=215569bfa8"></script>
+  <script src="engine/water.js?v=215569bfa8"></script>
+  <script src="engine/sky.js?v=215569bfa8"></script>
+  <script src="engine/nature.js?v=215569bfa8"></script>
+  <script src="engine/wildlife.js?v=215569bfa8"></script>
+  <script src="engine/player.js?v=215569bfa8"></script>
+  <script src="engine/mobs.js?v=215569bfa8"></script>
+  <script src="engine/boats.js?v=215569bfa8"></script>
+  <script src="engine/companion.js?v=215569bfa8"></script>
+  <script src="engine/interaction.js?v=215569bfa8"></script>
+  <script src="engine/audio.js?v=215569bfa8"></script>
+  <script src="engine/net.js?v=215569bfa8"></script>
+  <script src="engine/remote.js?v=215569bfa8"></script>
+  <script src="engine/mpui.js?v=215569bfa8"></script>
+  <script src="engine/messenger.js?v=215569bfa8"></script>
+  <script src="engine/music.js?v=215569bfa8"></script>
+  <script src="engine/touch.js?v=215569bfa8"></script>
+  <script src="engine/hidpad.js?v=215569bfa8"></script>
+  <script src="engine/gamepad.js?v=215569bfa8"></script>
+  <script src="inventory.js?v=215569bfa8"></script>
+  <script src="main.js?v=215569bfa8"></script>
 </body>
 </html>
