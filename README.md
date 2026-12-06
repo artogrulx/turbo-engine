@@ -153,6 +153,7 @@ engine/
   interaction.js  targeting, mining, placing, bucket, boats, held item, particles
   boats.js        boats: placing, floating, rowing, riding, saving
   messenger.js    sign-in to the owner's messaging app and the MINECRAFT gamer group chat
+  version.js      the version of this publish (shown on the title screen, pause menu and F3; started at 8.1.9, raise the last number every publish)
   music.js        the music player: your own MP3s, stored in the browser (IndexedDB), playlist and playback
   companion.js    Glimmer the moth companion: chat replies, world look-ups, its changing stages, the Hollow Moth hunt
   touch.js        touch-screen detection and the on-screen controls

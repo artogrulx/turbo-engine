@@ -31,6 +31,12 @@
     const c = window.OPEN_MEADOW_CONFIG;
     return c && typeof c.server === 'string' ? c.server.trim() : '';
   }
+  /** A player name built into this copy of the game (window.OPEN_MEADOW_CONFIG.name), or ''. It fills the Multiplayer
+   *  dialog every time; the player can still type another name before joining. */
+  function defaultName() {
+    const c = window.OPEN_MEADOW_CONFIG;
+    return c && typeof c.name === 'string' ? cleanName(c.name) : '';
+  }
   /** Free Render instances sleep when idle and need about a minute to start again, so be more patient with them. */
   function isSlowStartHost(host) { return /\.onrender\.com(:\d+)?$/i.test(String(host || '')); }
 
@@ -40,7 +46,7 @@
     const cfg = {
       server: (typeof c.server === 'string' && c.server.trim()) || defaultServer(),   // a server the player chose beats the built-in default
       room: cleanRoom(c.room),
-      name: cleanName(c.name) || randomName(),
+      name: defaultName() || cleanName(c.name) || randomName(),
       color: COLORS.includes(c.color) ? c.color : COLORS[rnd(COLORS.length)],
       auto: !!c.auto
     };

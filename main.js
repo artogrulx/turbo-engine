@@ -675,6 +675,8 @@
     show(G.subFrom || 'menu-screen', true);
   }
   function setupUI() {
+    for (const el of document.querySelectorAll('.om-version')) el.textContent = 'v' + (OM.VERSION || '?');   // this publish's version
+    if (OM.VERSION) document.title = 'Open Meadow v' + OM.VERSION;
     bindClick('btn-start', startOrContinue);
     bindClick('btn-new', () => {
       if ((G.save || G.started) && !G.confirmNew) {
@@ -1353,7 +1355,7 @@
       let visible = 0;
       for (const ch of W.chunks.values()) if (ch.meshed && ch.visible) visible++;
       $('debug').textContent =
-        `Open Meadow  ·  ${G.fps} fps\n` +
+        `Open Meadow v${OM.VERSION || '?'}  ·  ${G.fps} fps\n` +
         `XYZ ${P.pos.x.toFixed(1)} / ${P.pos.y.toFixed(1)} / ${P.pos.z.toFixed(1)}   chunk ${Math.floor(P.pos.x) >> 4}, ${Math.floor(P.pos.z) >> 4}\n` +
         `Biome ${W.gen.biomeAt(Math.floor(c.x), Math.floor(c.z))}   time ${G.sky.timeString()}\n` +
         `Chunks ${W.chunks.size} loaded, ${visible} visible   water ${G.water.lastUpdates}/tick (${G.water.pending.size} queued)\n` +

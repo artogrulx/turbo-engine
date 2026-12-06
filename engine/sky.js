@@ -11,7 +11,7 @@
   const DAY_Z = C(0.22, 0.47, 0.86), DAY_H = C(0.7, 0.83, 0.96);
   const DUSK_Z = C(0.2, 0.26, 0.5), DUSK_H = C(0.98, 0.6, 0.36);
   const NIGHT_Z = C(0.012, 0.02, 0.06), NIGHT_H = C(0.05, 0.08, 0.15);
-  const SUN_LOW = C(1.0, 0.56, 0.3), SUN_HIGH = C(1.0, 0.96, 0.88), MOON = C(0.55, 0.65, 0.9);
+  const SUN_LOW = C(1.0, 0.6, 0.32), SUN_HIGH = C(1.0, 0.98, 0.92), MOON = C(0.55, 0.65, 0.9);
   const WATER_TINT = C(0.16, 0.42, 0.5);
 
   class Sky {
@@ -122,11 +122,11 @@
 
       const sunUp = e > -0.05;
       this.lightDir.copy(sunUp ? this.sunDir : this.moonDir);
-      let si = sunUp ? 1.1 * N.smoothstep(-0.05, 0.2, e) : 0.2 * N.smoothstep(0.0, 0.25, -e);
+      let si = sunUp ? 1.45 * N.smoothstep(-0.05, 0.2, e) : 0.2 * N.smoothstep(0.0, 0.25, -e);
       this.sun.color.copy(sunUp ? this.sunColor : MOON);
       this.hemi.color.copy(this.zenith).lerp(DAY_H, 0.35).multiplyScalar(0.7 + 0.3 * day);
       this.hemi.groundColor.setRGB(0.34, 0.3, 0.22).multiplyScalar(0.35 + 0.65 * day);
-      let hi = 0.34 + 0.28 * day;
+      let hi = 0.34 + 0.36 * day;
       if (underwater > 0) {
         si *= 1 - 0.5 * underwater;
         hi *= 1 - 0.2 * underwater;
@@ -197,8 +197,8 @@
       col = mix(col, uFogColor * 0.85, smoothstep(0.0, -0.2, h));
       float sd = max(dot(d, uSunDir), 0.0);
       float sunVis = smoothstep(-0.08, 0.02, uSunDir.y);
-      col += uSunColor * (pow(sd, 8.0) * 0.2 + pow(sd, 90.0) * 0.45) * sunVis;
-      col += uSunColor * smoothstep(0.99935, 0.99965, sd) * 5.0 * sunVis * step(-0.02, h);
+      col += uSunColor * (pow(sd, 8.0) * 0.3 + pow(sd, 60.0) * 0.6 + pow(sd, 600.0) * 0.9) * sunVis;   // a wider, brighter glow
+      col += uSunColor * smoothstep(0.9991, 0.9995, sd) * 7.0 * sunVis * step(-0.02, h);   // a bigger, brighter disc
       float md = max(dot(d, uMoonDir), 0.0);
       float moonVis = smoothstep(-0.05, 0.1, uMoonDir.y);
       col += vec3(0.82, 0.88, 1.0) * smoothstep(0.99955, 0.9998, md) * 1.6 * moonVis + vec3(0.16, 0.2, 0.3) * pow(md, 40.0) * moonVis;

@@ -561,6 +561,10 @@ body.touch #hint { top: 58px; }
 .music-info span { font-size: 12px; }
 .music-empty { padding: 14px 4px; }
 
+/* the version of this publish, under the menus */
+.version-tag { margin: 10px 0 0; font-size: 12px; color: var(--muted); opacity: 0.8; text-align: center; letter-spacing: 0.02em; }
+.version-tag .om-version { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
+
 </style>
 </head>
 <body>
@@ -715,6 +719,7 @@ body.touch #hint { top: 58px; }
         <button id="btn-music" class="btn" type="button">♪ Music</button>
       </div>
       <p id="menu-status" class="muted"></p>
+      <p class="version-tag">Version <span class="om-version"></span></p>
     </div>
   </div>
 
@@ -738,6 +743,7 @@ body.touch #hint { top: 58px; }
         <button id="btn-quit" class="btn" type="button">Save &amp; Quit to Title</button>
       </div>
       <p class="muted">Your world also saves automatically every minute.</p>
+      <p class="version-tag">Open Meadow version <span class="om-version"></span></p>
     </div>
   </div>
 
@@ -932,6 +938,18 @@ body.touch #hint { top: 58px; }
     window.OPEN_MEADOW_CONFIG = { "server": "" };
   </script>
 
+<script>
+/* Open Meadow — engine/version.js
+ * The version of this publish, shown on the title screen, in the pause menu, in the browser tab and in the debug
+ * screen (F3), and used in the file names of downloaded copies (open-meadow-v8.1.9.html). Numbering started at 8.1.9;
+ * raise the last number with every publish (8.1.10, 8.1.11…) unless a bigger step is asked for. */
+(function () {
+  'use strict';
+  const OM = (window.OM = window.OM || {});
+  OM.VERSION = '8.1.9';
+})();
+
+</script>
 <script>
 /* Open Meadow — engine/noise.js
  * Seeded random numbers, coordinate hashing and simplex noise.
@@ -6071,7 +6089,7 @@ body.touch #hint { top: 58px; }
   const DAY_Z = C(0.22, 0.47, 0.86), DAY_H = C(0.7, 0.83, 0.96);
   const DUSK_Z = C(0.2, 0.26, 0.5), DUSK_H = C(0.98, 0.6, 0.36);
   const NIGHT_Z = C(0.012, 0.02, 0.06), NIGHT_H = C(0.05, 0.08, 0.15);
-  const SUN_LOW = C(1.0, 0.56, 0.3), SUN_HIGH = C(1.0, 0.96, 0.88), MOON = C(0.55, 0.65, 0.9);
+  const SUN_LOW = C(1.0, 0.6, 0.32), SUN_HIGH = C(1.0, 0.98, 0.92), MOON = C(0.55, 0.65, 0.9);
   const WATER_TINT = C(0.16, 0.42, 0.5);
 
   class Sky {
@@ -6182,11 +6200,11 @@ body.touch #hint { top: 58px; }
 
       const sunUp = e > -0.05;
       this.lightDir.copy(sunUp ? this.sunDir : this.moonDir);
-      let si = sunUp ? 1.1 * N.smoothstep(-0.05, 0.2, e) : 0.2 * N.smoothstep(0.0, 0.25, -e);
+      let si = sunUp ? 1.45 * N.smoothstep(-0.05, 0.2, e) : 0.2 * N.smoothstep(0.0, 0.25, -e);
       this.sun.color.copy(sunUp ? this.sunColor : MOON);
       this.hemi.color.copy(this.zenith).lerp(DAY_H, 0.35).multiplyScalar(0.7 + 0.3 * day);
       this.hemi.groundColor.setRGB(0.34, 0.3, 0.22).multiplyScalar(0.35 + 0.65 * day);
-      let hi = 0.34 + 0.28 * day;
+      let hi = 0.34 + 0.36 * day;
       if (underwater > 0) {
         si *= 1 - 0.5 * underwater;
         hi *= 1 - 0.2 * underwater;
@@ -6257,8 +6275,8 @@ body.touch #hint { top: 58px; }
       col = mix(col, uFogColor * 0.85, smoothstep(0.0, -0.2, h));
       float sd = max(dot(d, uSunDir), 0.0);
       float sunVis = smoothstep(-0.08, 0.02, uSunDir.y);
-      col += uSunColor * (pow(sd, 8.0) * 0.2 + pow(sd, 90.0) * 0.45) * sunVis;
-      col += uSunColor * smoothstep(0.99935, 0.99965, sd) * 5.0 * sunVis * step(-0.02, h);
+      col += uSunColor * (pow(sd, 8.0) * 0.3 + pow(sd, 60.0) * 0.6 + pow(sd, 600.0) * 0.9) * sunVis;   // a wider, brighter glow
+      col += uSunColor * smoothstep(0.9991, 0.9995, sd) * 7.0 * sunVis * step(-0.02, h);   // a bigger, brighter disc
       float md = max(dot(d, uMoonDir), 0.0);
       float moonVis = smoothstep(-0.05, 0.1, uMoonDir.y);
       col += vec3(0.82, 0.88, 1.0) * smoothstep(0.99955, 0.9998, md) * 1.6 * moonVis + vec3(0.16, 0.2, 0.3) * pow(md, 40.0) * moonVis;
@@ -9811,6 +9829,12 @@ body.touch #hint { top: 58px; }
     const c = window.OPEN_MEADOW_CONFIG;
     return c && typeof c.server === 'string' ? c.server.trim() : '';
   }
+  /** A player name built into this copy of the game (window.OPEN_MEADOW_CONFIG.name), or ''. It fills the Multiplayer
+   *  dialog every time; the player can still type another name before joining. */
+  function defaultName() {
+    const c = window.OPEN_MEADOW_CONFIG;
+    return c && typeof c.name === 'string' ? cleanName(c.name) : '';
+  }
   /** Free Render instances sleep when idle and need about a minute to start again, so be more patient with them. */
   function isSlowStartHost(host) { return /\.onrender\.com(:\d+)?$/i.test(String(host || '')); }
 
@@ -9820,7 +9844,7 @@ body.touch #hint { top: 58px; }
     const cfg = {
       server: (typeof c.server === 'string' && c.server.trim()) || defaultServer(),   // a server the player chose beats the built-in default
       room: cleanRoom(c.room),
-      name: cleanName(c.name) || randomName(),
+      name: defaultName() || cleanName(c.name) || randomName(),
       color: COLORS.includes(c.color) ? c.color : COLORS[rnd(COLORS.length)],
       auto: !!c.auto
     };
@@ -12537,6 +12561,8 @@ body.touch #hint { top: 58px; }
     show(G.subFrom || 'menu-screen', true);
   }
   function setupUI() {
+    for (const el of document.querySelectorAll('.om-version')) el.textContent = 'v' + (OM.VERSION || '?');   // this publish's version
+    if (OM.VERSION) document.title = 'Open Meadow v' + OM.VERSION;
     bindClick('btn-start', startOrContinue);
     bindClick('btn-new', () => {
       if ((G.save || G.started) && !G.confirmNew) {
@@ -13215,7 +13241,7 @@ body.touch #hint { top: 58px; }
       let visible = 0;
       for (const ch of W.chunks.values()) if (ch.meshed && ch.visible) visible++;
       $('debug').textContent =
-        `Open Meadow  ·  ${G.fps} fps\n` +
+        `Open Meadow v${OM.VERSION || '?'}  ·  ${G.fps} fps\n` +
         `XYZ ${P.pos.x.toFixed(1)} / ${P.pos.y.toFixed(1)} / ${P.pos.z.toFixed(1)}   chunk ${Math.floor(P.pos.x) >> 4}, ${Math.floor(P.pos.z) >> 4}\n` +
         `Biome ${W.gen.biomeAt(Math.floor(c.x), Math.floor(c.z))}   time ${G.sky.timeString()}\n` +
         `Chunks ${W.chunks.size} loaded, ${visible} visible   water ${G.water.lastUpdates}/tick (${G.water.pending.size} queued)\n` +

@@ -550,3 +550,7 @@ body.touch #hint { top: 58px; }
 .music-info b, .music-info span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .music-info span { font-size: 12px; }
 .music-empty { padding: 14px 4px; }
+
+/* the version of this publish, under the menus */
+.version-tag { margin: 10px 0 0; font-size: 12px; color: var(--muted); opacity: 0.8; text-align: center; letter-spacing: 0.02em; }
+.version-tag .om-version { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
