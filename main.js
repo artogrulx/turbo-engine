@@ -26,7 +26,8 @@
   const DEFAULTS = {
     renderDistance: 6, shadows: 'high', vegetation: 'high', sensitivity: 1, fov: 75,
     invertY: false, autoJump: true, viewBob: true, dayCycle: true, volume: 0.6, resolution: 1, fancyLeaves: true,
-    touch: 'auto'   // on-screen touch controls: 'auto' (detect a touch screen), 'on' or 'off'
+    touch: 'auto',  // on-screen touch controls: 'auto' (detect a touch screen), 'on' or 'off'
+    padSensitivity: 1, padVibration: true   // game controllers (engine/gamepad.js): look speed and rumble
   };
   const NO_INPUT = { forward: false, back: false, left: false, right: false, jump: false, sneak: false, sprint: false };
   const GAME_KEYS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'KeyW', 'KeyA', 'KeyS', 'KeyD',
@@ -115,7 +116,7 @@
       fatal('Three.js could not be loaded', 'The 3D library is fetched from a CDN (jsDelivr / unpkg). Check your internet connection and reload the page.');
       return;
     }
-    const missing = ['Noise', 'Blocks', 'Textures', 'TerrainGen', 'Mesher', 'World', 'Water', 'Sky', 'Nature', 'Wildlife', 'Player', 'Interaction', 'AudioFX', 'Net', 'RemotePlayers', 'MpUI', 'Inventory', 'Crafting', 'Furnaces', 'Mobs', 'Realms', 'Chests', 'Crops', 'Trades', 'Boats', 'Touch', 'Companion', 'Messenger', 'Music']
+    const missing = ['Noise', 'Blocks', 'Textures', 'TerrainGen', 'Mesher', 'World', 'Water', 'Sky', 'Nature', 'Wildlife', 'Player', 'Interaction', 'AudioFX', 'Net', 'RemotePlayers', 'MpUI', 'Inventory', 'Crafting', 'Furnaces', 'Mobs', 'Realms', 'Chests', 'Crops', 'Trades', 'Boats', 'Touch', 'Companion', 'Messenger', 'Music', 'Pad']
       .filter((k) => !OM[k]);
     if (missing.length) {
       fatal('Some game files did not load', `Missing modules: ${missing.join(', ')}. If the game was just updated, your browser may be mixing the new page with older cached files — refresh with Ctrl+Shift+R (Cmd+Shift+R on a Mac). Otherwise make sure the engine/ folder sits next to index.html.`);
@@ -338,6 +339,7 @@
     setupInput();
     setupUI();
     setupTouch();
+    setupGamepad();
     OM.MpUI.setEnabled(true);   // the chat box works alone too (/commands); in a room it also talks to everyone
     setupMessenger();
     setupMusic();
@@ -355,6 +357,7 @@
       const o = $('damage-overlay');
       o.classList.remove('flash'); void o.offsetWidth; o.classList.add('flash');
       G.audio.play('hurt');
+      OM.Pad.rumble(Math.min(1, 0.35 + amount * 0.12), 140 + Math.min(260, amount * 40));
       if (cause === 'drown') toast('You are running out of air!', 1200);
     };
     P.onDeath = (cause) => {
@@ -448,7 +451,7 @@
   function fallbackMode() { return !lockSupported() || G.lockFailures >= 3; }
   /** Must be called from inside a click/keydown handler. */
   function requestLock() {
-    if (isLocked() || G.touch) return;                 // touch screens look around with a finger, not a captured mouse
+    if (isLocked() || G.touch || G.pad) return;        // touch screens and controllers look around without a captured mouse
     if (!lockSupported()) { setLockHint(true); return; }
     G.lockAttempt = (G.lockAttempt || 0) + 1;
     try {
@@ -469,7 +472,7 @@
   function setLockHint(on) {
     const el = $('lock-hint');
     if (!el) return;
-    if (G.touch) on = false;
+    if (G.touch || G.pad) on = false;
     if (on) {
       $('lock-hint-text').textContent = fallbackMode()
         ? 'Mouse capture is blocked here. Look around with the arrow keys — mining and building still work. Press Enter to try capturing again.'
@@ -541,12 +544,56 @@
 
   // ---------------------------------------------------------------- input
   function moveInput() {
-    const k = G.input.keys;
+    const k = G.input.keys, p = G.pad ? OM.Pad : null, m = p ? p.move : { x: 0, y: 0 };
     return {
-      forward: k.has('KeyW'), back: k.has('KeyS'), left: k.has('KeyA'), right: k.has('KeyD'),
-      jump: k.has('Space'), sneak: k.has('KeyC'),
-      sprint: k.has('ShiftLeft') || k.has('ShiftRight') || G.input.sprintLatch
+      forward: k.has('KeyW') || m.y < -0.38, back: k.has('KeyS') || m.y > 0.38, left: k.has('KeyA') || m.x < -0.38, right: k.has('KeyD') || m.x > 0.38,
+      jump: k.has('Space') || !!(p && p.jump), sneak: k.has('KeyC') || !!(p && p.sneak),
+      sprint: k.has('ShiftLeft') || k.has('ShiftRight') || G.input.sprintLatch || !!(p && p.sprint)
     };
+  }
+  /** PS5 / PS4 / Xbox controllers (engine/gamepad.js). Pressing any button switches to the controller; moving the mouse
+   *  or typing switches back. While a controller is in use the mouse is not captured. */
+  function setupGamepad() {
+    let lastJump = 0;
+    const visibleId = (ids) => ids.find((id) => $(id) && !$(id).classList.contains('hidden') && $(id).closest('.hidden') === null);
+    OM.Pad.setup({
+      input: G.input,
+      state: () => G.state,
+      look: (x, y, dt) => {                              // full tilt turns about 2.6 radians a second (× the setting)
+        const r = 2.6 * (G.settings.padSensitivity || 1) * dt / 0.0022;
+        G.player.look(x * r, y * r * 0.75, 0.0022, G.settings.invertY);
+      },
+      select: (i) => G.inventory.select(i),
+      selected: () => G.inventory.selected,
+      jumpTap: () => {
+        if (!G.player.creative) return;
+        const now = performance.now();
+        if (now - lastJump < 320) { G.player.flying = !G.player.flying; lastJump = 0; if (G.player.flying) G.player.vel.y = 2; }
+        else lastJump = now;
+      },
+      pause: () => setState('paused'),
+      resume: () => resume(),
+      start: () => startOrContinue(),
+      inventory: () => openInventory('inv'),
+      closeInventory: () => closeInventory(true),
+      chat: () => openChat(),
+      closeChat: () => closeChat(false),
+      music: () => openMusic(),
+      back: () => {
+        const sub = visibleId(['music-screen', 'settings-screen', 'controls-screen', 'mp-screen']);
+        if (sub) {
+          const btn = { 'music-screen': 'btn-music-back', 'settings-screen': 'btn-settings-back', 'controls-screen': 'btn-controls-back', 'mp-screen': 'mp-back' }[sub];
+          if ($(btn) && !$(btn).classList.contains('hidden') && $(btn).offsetParent) $(btn).click(); else closeSub(sub);
+        } else if (G.state === 'paused') resume();
+      },
+      vibration: () => G.settings.padVibration !== false,
+      toast: (text, ms) => toast(text, ms),
+      onActive: (on) => {
+        G.pad = on;
+        if (on) setLockHint(false);
+        else if (G.state === 'playing' && !isLocked() && !G.touch) setLockHint(true);
+      }
+    });
   }
   /** On-screen controls for phones and tablets (engine/touch.js); they switch on by themselves on a touch screen. */
   function setupTouch() {
@@ -586,6 +633,7 @@
     cv.addEventListener('mousedown', (e) => {
       if (G.state !== 'playing' || G.touch) return;
       e.preventDefault();
+      if (G.pad) OM.Pad.setActive(false);              // clicking the view hands control back to the mouse
       if (!isLocked() && !fallbackMode()) { requestLock(); return; }
       const i = G.input;
       if (e.button === 0) { i.mouseLeft = true; i.leftPressed = true; }
@@ -756,6 +804,8 @@
     bindCheck('set-daycycle', 'dayCycle');
     bindCheck('set-leaves', 'fancyLeaves');
     bindSelect('set-touch', 'touch');
+    bindRange('set-pad-sens', 'padSensitivity', (v) => `${Number(v).toFixed(2)}×`);
+    bindCheck('set-pad-vibration', 'padVibration');
     $('seed-label').textContent = String(G.seed);
   }
 
@@ -1375,7 +1425,7 @@
     G.lastT = t;
     if (!(dt > 0)) dt = 0;
     if (dt > 0.1) dt = 0.1;
-    try { frame(dt); } catch (err) { reportError(err); }
+    try { if (G.ready) OM.Pad.update(dt); frame(dt); } catch (err) { reportError(err); }
     const i = G.input;
     i.leftPressed = i.rightPressed = i.middlePressed = false;
   }

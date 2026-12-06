@@ -78,6 +78,12 @@ You need a recent desktop browser with WebGL2 and an internet connection on firs
 - **Buttons:** Jump (double-tap to fly in creative), Crouch (also steps out of a boat), Mine and Use, plus Pause, Chat and Bag along the top. Tap a hotbar slot to pick it.
 - **Setting:** Settings → *Touch controls* can force them on or off.
 
+**Game controllers:** PS5 (DualSense), PS4 (DualShock 4) and Xbox controllers work over USB or Bluetooth, and so does any other pad the browser reports with the standard layout. Press any button and the controller takes over (the mouse is not captured); move the mouse or type and mouse and keyboard take over again. On-screen prompts use the right names: ✕ ○ □ △ / L2 R2 for PlayStation, A B X Y / LT RT for Xbox.
+- **In the game:** left stick moves (push it all the way forward, or click it, to sprint), right stick looks, R2 / RT mines and attacks, L2 / LT uses and places, ✕ / A jumps (twice quickly to fly in creative), ○ / B crouches, □ / X picks the block you look at, L1 R1 / LB RB and D-pad ← → change the hotbar slot, △ / Y opens the inventory, D-pad ↑ chat, D-pad ↓ music, Options / Menu pauses. The controller rumbles when you get hurt.
+- **Menus:** the D-pad or left stick moves between buttons, ✕ / A presses, ○ / B goes back, ← → change sliders and lists.
+- **Inventory:** the left stick moves a pointer and the D-pad jumps between slots; ✕ / A picks up or puts down, □ / X takes half or puts one, △ / Y moves a stack across, ○ / B closes.
+- **Settings:** *Controller look speed* and *Controller vibration*.
+
 The inventory supports click to pick up / place, right-click to split a stack, `Shift`+click to move a stack between storage and hotbar, hovering a slot and pressing `1`–`9` to swap it into the hotbar, a Sort button and a trash slot. An empty bucket scoops up a still water source; a full one pours a new source.
 
 ## What's in the world
@@ -123,7 +129,7 @@ Furnaces, chests and portals work in single-player worlds; in a multiplayer room
 
 ## Settings and saving
 
-Settings cover render distance (3–12 chunks), shadows, vegetation density, resolution scale, detailed leaves, touch controls (auto-detect / on / off), look sensitivity, invert Y, field of view, auto-jump, view bobbing, the day/night cycle and volume.
+Settings cover render distance (3–12 chunks), shadows, vegetation density, resolution scale, detailed leaves, touch controls (auto-detect / on / off), controller look speed and vibration, look sensitivity, invert Y, field of view, auto-jump, view bobbing, the day/night cycle and volume.
 
 Your world edits, inventory, boats, position, time of day and settings are stored in the browser's `localStorage`. The game autosaves every minute and whenever you pause or quit; **New World** starts a fresh seed. Clearing site data erases the save.
 
@@ -157,6 +163,7 @@ engine/
   music.js        the music player: your own MP3s, stored in the browser (IndexedDB), playlist and playback
   companion.js    Glimmer the moth companion: chat replies, world look-ups, its changing stages, the Hollow Moth hunt
   touch.js        touch-screen detection and the on-screen controls
+  gamepad.js      PS5 / PS4 / Xbox controllers (Gamepad API): play, menus, an inventory pointer, button prompts, rumble
   audio.js        synthesised sound effects and ambience
 ```
 

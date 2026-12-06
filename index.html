@@ -6,7 +6,7 @@
   <title>Open Meadow</title>
   <meta name="description" content="Open Meadow — a living voxel meadow you can explore, dig and build in, right in the browser.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2379553a'/%3E%3Crect width='16' height='6' rx='2' fill='%2367b43e'/%3E%3Crect y='5' width='16' height='2' fill='%234f8a30'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=797c33bfb4">
+  <link rel="stylesheet" href="style.css?v=1c9413a8a1">
 </head>
 <body>
   <noscript><div class="noscript">Open Meadow needs JavaScript enabled.</div></noscript>
@@ -32,6 +32,8 @@
       <b>Left click</b> mine · <b>Right click</b> place / use · <b>1–9 / wheel</b> hotbar · <b>E</b> inventory &amp; crafting · <b>T</b> chat · <b>Esc</b> pause</span>
       <span class="hint-touch"><b>Left stick</b> move · <b>drag</b> to look · <b>tap</b> use / place · <b>touch and hold</b> mine<br>
       <b>Bag</b> inventory &amp; crafting · tap the <b>hotbar</b> to pick an item · <b>❚❚</b> pause</span>
+      <span class="hint-pad"><b>Left stick</b> move · <b>right stick</b> look · <b data-pad="A">✕</b> jump · <b data-pad="RT">R2</b> mine · <b data-pad="LT">L2</b> use / place<br>
+      <b data-pad="LB+RB">L1 R1</b> hotbar · <b data-pad="Y">△</b> inventory · <b data-pad="B">○</b> crouch · <b data-pad="START">Options</b> pause</span>
     </div>
     <div id="item-name"></div>
     <div id="boss-bar" class="hidden"><span>The Starwyrm</span><div class="boss-track"><i id="boss-hp"></i></div></div>
@@ -217,6 +219,10 @@
         <div class="control"><input id="set-leaves" type="checkbox"></div>
         <label for="set-touch">Touch controls</label>
         <div class="control"><select id="set-touch"><option value="auto">Auto-detect</option><option value="on">On</option><option value="off">Off</option></select></div>
+        <label for="set-pad-sens">Controller look speed</label>
+        <div class="control"><input id="set-pad-sens" type="range" min="0.3" max="2.5" step="0.05"><output id="set-pad-sens-val"></output></div>
+        <label for="set-pad-vibration">Controller vibration</label>
+        <div class="control"><input id="set-pad-vibration" type="checkbox"></div>
         <label for="set-sensitivity">Look sensitivity</label>
         <div class="control"><input id="set-sensitivity" type="range" min="0.2" max="3" step="0.05"><output id="set-sensitivity-val"></output></div>
         <label for="set-invert">Invert mouse Y</label>
@@ -311,6 +317,13 @@
         <kbd>T · /</kbd><span>Chat — talk to the room in multiplayer; alone or not, type /help for commands (/day, /night, /time, /mode, /tp, /spawn, /where, /village, /seed)</span>
         <kbd>Boat</kbd><span>Craft one from five planks (a U shape), right-click water to set it down, right-click it to climb in · W / S row, A / D steer, C steps out · hit it twice to pick it up</span>
         <kbd>Touch</kbd><span>On a phone or tablet the on-screen controls appear by themselves: left stick moves (push to the rim to sprint), drag on the right to look, tap to use or place, touch and hold to mine, plus Jump, Crouch, Mine, Use, Bag, Chat and Pause buttons. Tap a hotbar slot to pick it. Settings → Touch controls can force them on or off.</span>
+        <kbd>Controller</kbd><span>PS5, PS4 and Xbox controllers work over USB or Bluetooth — press any button and it takes over (move the mouse to switch back). Settings → Controller look speed / vibration.</span>
+        <kbd data-pad="LT+RT">L2 · R2</kbd><span>Use / place · mine and attack (left stick moves, push it all the way or click it to sprint; right stick looks)</span>
+        <kbd data-pad="A">✕</kbd><span>Jump · swim up · in creative, press twice to fly</span>
+        <kbd data-pad="B">○</kbd><span>Crouch · dive · step out of a boat · in menus: back</span>
+        <kbd data-pad="X">□</kbd><span>Pick the block you are looking at · in the inventory: take half, put one</span>
+        <kbd data-pad="Y">△</kbd><span>Inventory — the left stick moves a pointer, the D-pad jumps between slots, ✕ picks up, △ moves a stack across</span>
+        <kbd data-pad="LB+RB">L1 · R1</kbd><span>Hotbar (D-pad ← → too) · D-pad ↑ chat · D-pad ↓ music · <span data-pad="START">Options</span> pause</span>
         <kbd>Tab</kbd><span>Hold to list the players (multiplayer)</span>
         <kbd>F3</kbd><span>Debug information</span>
       </div>
@@ -380,33 +393,34 @@
     window.OPEN_MEADOW_CONFIG = { "server": "" };
   </script>
 
-  <script src="engine/version.js?v=797c33bfb4"></script>
-  <script src="engine/noise.js?v=797c33bfb4"></script>
-  <script src="engine/blocks.js?v=797c33bfb4"></script>
-  <script src="engine/crafting.js?v=797c33bfb4"></script>
-  <script src="engine/survival.js?v=797c33bfb4"></script>
-  <script src="engine/textures.js?v=797c33bfb4"></script>
-  <script src="engine/terrain.js?v=797c33bfb4"></script>
-  <script src="engine/realms.js?v=797c33bfb4"></script>
-  <script src="engine/mesher.js?v=797c33bfb4"></script>
-  <script src="engine/world.js?v=797c33bfb4"></script>
-  <script src="engine/water.js?v=797c33bfb4"></script>
-  <script src="engine/sky.js?v=797c33bfb4"></script>
-  <script src="engine/nature.js?v=797c33bfb4"></script>
-  <script src="engine/wildlife.js?v=797c33bfb4"></script>
-  <script src="engine/player.js?v=797c33bfb4"></script>
-  <script src="engine/mobs.js?v=797c33bfb4"></script>
-  <script src="engine/boats.js?v=797c33bfb4"></script>
-  <script src="engine/companion.js?v=797c33bfb4"></script>
-  <script src="engine/interaction.js?v=797c33bfb4"></script>
-  <script src="engine/audio.js?v=797c33bfb4"></script>
-  <script src="engine/net.js?v=797c33bfb4"></script>
-  <script src="engine/remote.js?v=797c33bfb4"></script>
-  <script src="engine/mpui.js?v=797c33bfb4"></script>
-  <script src="engine/messenger.js?v=797c33bfb4"></script>
-  <script src="engine/music.js?v=797c33bfb4"></script>
-  <script src="engine/touch.js?v=797c33bfb4"></script>
-  <script src="inventory.js?v=797c33bfb4"></script>
-  <script src="main.js?v=797c33bfb4"></script>
+  <script src="engine/version.js?v=1c9413a8a1"></script>
+  <script src="engine/noise.js?v=1c9413a8a1"></script>
+  <script src="engine/blocks.js?v=1c9413a8a1"></script>
+  <script src="engine/crafting.js?v=1c9413a8a1"></script>
+  <script src="engine/survival.js?v=1c9413a8a1"></script>
+  <script src="engine/textures.js?v=1c9413a8a1"></script>
+  <script src="engine/terrain.js?v=1c9413a8a1"></script>
+  <script src="engine/realms.js?v=1c9413a8a1"></script>
+  <script src="engine/mesher.js?v=1c9413a8a1"></script>
+  <script src="engine/world.js?v=1c9413a8a1"></script>
+  <script src="engine/water.js?v=1c9413a8a1"></script>
+  <script src="engine/sky.js?v=1c9413a8a1"></script>
+  <script src="engine/nature.js?v=1c9413a8a1"></script>
+  <script src="engine/wildlife.js?v=1c9413a8a1"></script>
+  <script src="engine/player.js?v=1c9413a8a1"></script>
+  <script src="engine/mobs.js?v=1c9413a8a1"></script>
+  <script src="engine/boats.js?v=1c9413a8a1"></script>
+  <script src="engine/companion.js?v=1c9413a8a1"></script>
+  <script src="engine/interaction.js?v=1c9413a8a1"></script>
+  <script src="engine/audio.js?v=1c9413a8a1"></script>
+  <script src="engine/net.js?v=1c9413a8a1"></script>
+  <script src="engine/remote.js?v=1c9413a8a1"></script>
+  <script src="engine/mpui.js?v=1c9413a8a1"></script>
+  <script src="engine/messenger.js?v=1c9413a8a1"></script>
+  <script src="engine/music.js?v=1c9413a8a1"></script>
+  <script src="engine/touch.js?v=1c9413a8a1"></script>
+  <script src="engine/gamepad.js?v=1c9413a8a1"></script>
+  <script src="inventory.js?v=1c9413a8a1"></script>
+  <script src="main.js?v=1c9413a8a1"></script>
 </body>
 </html>
