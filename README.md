@@ -130,6 +130,16 @@ Furnaces, chests and portals work in single-player worlds; in a multiplayer room
 
 **Backups.** *Export World* (title menu and pause menu) downloads your whole save — every realm's changes, inventory, furnaces and progress — as a JSON file; *Import World* replaces your world with one.
 
+## Copies that update themselves, and releases
+
+The single-file game (`open-meadow.html`) works from a disk or USB stick. When it has a multiplayer server built in, it keeps itself up to date (engine/updater.js):
+- **On opening:** it asks that server (`/api/info` → `game`) whether there is a newer version. If there is, it downloads `/download/open-meadow.html`, keeps it in the browser, and turns into it before the game starts. The copy's own server and multiplayer name are carried over. A message says "Updated from vX to vY".
+- **Next time:** the kept version opens straight away, even without internet, and the server is asked again in case there is something newer still.
+- **A sleepy server:** if the server takes more than a few seconds to answer (a free Render service can take a minute to wake up), the game starts as it is. An **Update to vX** button then appears on the title and pause screens; it saves your world first.
+- **What it cannot do:** the file on the disk itself is not rewritten (a web page cannot write to its own file). Add `?noupdate` to the address to open the file exactly as it is.
+
+Every published version is also a [GitHub release](https://github.com/artogrulx/turbo-engine/releases) (tag `v<version>`), with the single-file game attached as `open-meadow-v<version>.html`.
+
 ## Settings and saving
 
 Settings cover render distance (3–12 chunks), shadows, vegetation density, resolution scale, detailed leaves, touch controls (auto-detect / on / off), controller look speed and vibration, look sensitivity, invert Y, field of view, auto-jump, view bobbing, the day/night cycle and volume.
@@ -162,6 +172,7 @@ engine/
   interaction.js  targeting, mining, placing, bucket, boats, held item, particles
   boats.js        boats: placing, floating, rowing, riding, saving
   messenger.js    sign-in to the owner's messaging app and the MINECRAFT gamer group chat
+  updater.js      single-file copies ask their server for a newer version and turn into it
   version.js      the version of this publish (shown on the title screen, pause menu and F3; started at 8.1.9, raise the last number every publish)
   music.js        the music player: your own MP3s, stored in the browser (IndexedDB), playlist and playback
   companion.js    Glimmer the moth companion: chat replies, world look-ups, its changing stages, the Hollow Moth hunt

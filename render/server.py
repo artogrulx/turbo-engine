@@ -190,6 +190,23 @@ def response_bytes(status, headers, body, head_only):
     return head.encode('latin-1') + (b'' if head_only or status in (204, 304) else body)
 
 
+_GAME_VERSION = {'mtime': None, 'version': ''}
+
+
+def game_version(root):
+    """The game's own version (engine/version.js, OM.VERSION), re-read when the file changes. Standalone copies ask
+    /api/info for it to decide whether to fetch the newest /download/open-meadow.html."""
+    p = Path(root) / 'engine' / 'version.js'
+    try:
+        m = p.stat().st_mtime
+        if _GAME_VERSION['mtime'] != m:
+            found = re.search(r"OM\.VERSION\s*=\s*'([0-9][0-9.]*)'", p.read_text('utf-8'))
+            _GAME_VERSION.update(mtime=m, version=found.group(1) if found else '')
+    except OSError:
+        return ''
+    return _GAME_VERSION['version']
+
+
 async def send(ctx, req, writer, status=200, body=b'', ctype='text/plain; charset=utf-8', extra=None, keep=True, cache='no-cache', cors=False, etag=None):
     headers = {'Content-Type': ctype, 'Cache-Control': cache, 'Connection': 'keep-alive' if keep else 'close'}
     if cors:
@@ -296,7 +313,7 @@ async def dispatch(ctx, req, reader, writer):
         if path == '/health':
             return await send(ctx, req, writer, 200, json_body({'status': 'ok'}), 'application/json; charset=utf-8', keep=keep, cache='no-store', cors=True)
         if path == '/api/info':
-            info = {'name': 'Open Meadow', 'version': VERSION, 'protocol': rooms.PROTOCOL, 'uptime': int(time.time() - ctx.started),
+            info = {'name': 'Open Meadow', 'version': VERSION, 'game': game_version(ctx.root), 'protocol': rooms.PROTOCOL, 'uptime': int(time.time() - ctx.started),
                     'maxPlayers': ctx.cfg.max_players, 'downloads': {'html': '/download/open-meadow.html', 'zip': '/download/open-meadow.zip'}}
             info.update(ctx.hub.stats())
             info['roomCount'] = len(info['rooms'])

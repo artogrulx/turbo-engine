@@ -5,5 +5,5 @@
 (function () {
   'use strict';
   const OM = (window.OM = window.OM || {});
-  OM.VERSION = '8.1.11';
+  OM.VERSION = '8.1.12';
 })();

@@ -785,8 +785,24 @@
     show(id, false);
     show(G.subFrom || 'menu-screen', true);
   }
+  /** Copies that update themselves (engine/updater.js): save before turning into the new page, offer a download that
+   *  arrived after the game started, and say so after an update. */
+  function setupUpdates() {
+    const U = OM.Updater;
+    if (window.__omUpdated) setTimeout(() => toast('Updated from v' + window.__omUpdated.from + ' to v' + window.__omUpdated.to + ' from the server', 4200), 600);
+    if (!U) return;
+    U.onBeforeSwap = () => { if (G.started) saveGame(true); };
+    const offer = (v) => {
+      for (const b of document.querySelectorAll('.btn-update')) { b.textContent = '⬆ Update to v' + v; b.classList.remove('hidden'); }
+      toast('Open Meadow v' + v + ' is ready — use "Update" on the title or pause screen', 4200);
+    };
+    U.onAvailable = offer;
+    if (U.available) offer(U.available.version);
+    for (const b of document.querySelectorAll('.btn-update')) b.addEventListener('click', (e) => { e.preventDefault(); U.updateNow(); });
+  }
   function setupUI() {
     for (const el of document.querySelectorAll('.om-version')) el.textContent = 'v' + (OM.VERSION || '?');   // this publish's version
+    setupUpdates();
     if (OM.VERSION) document.title = 'Open Meadow v' + OM.VERSION;
     bindClick('btn-start', startOrContinue);
     bindClick('btn-new', () => {
@@ -1676,6 +1692,8 @@
     }
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
-  else boot();
+  // a copy of the game first checks its server for a newer version (engine/updater.js) and may turn into it
+  const begin = () => { const U = OM.Updater; if (U && U.gate) U.gate.then(boot); else boot(); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', begin);
+  else begin();
 })();

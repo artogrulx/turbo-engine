@@ -563,6 +563,8 @@ class ServerIntegration(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(again['edits']['b'], [10, 59, 11, 13])
         info = json.loads((await http_get(self.port, '/api/info'))[2])
         self.assertEqual(info['rooms'][0]['name'], 'friends')
+        self.assertRegex(info['game'], r'^\d+\.\d+\.\d+$')                      # the game's version, for copies that update themselves
+        self.assertIn("'" + info['game'] + "'", (packager.find_root() / 'engine' / 'version.js').read_text())
 
     async def test_bad_clients_are_handled(self):
         p = await Peer(self.port).connect()
