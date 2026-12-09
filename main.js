@@ -21,6 +21,7 @@
   const $ = (id) => document.getElementById(id);
   const STEP = 1 / 120;
   const SAVE_KEY = 'openmeadow.save.v1', SETTINGS_KEY = 'openmeadow.settings.v1', SEED_KEY = 'openmeadow.newseed';
+  const HID_ASKED = 'openmeadow.hid.asked', HID_LATER = 'openmeadow.hid.later';   // the PS controller permission card
   const MODE_KEY = 'openmeadow.mode';   // the last game mode chosen (a new world starts in it)
   const MP_SAVE = 'openmeadow.mpsave.v1:'; // multiplayer keeps only the inventory locally; the world itself lives on the server
   const DEFAULTS = {
@@ -440,6 +441,7 @@
       show('btn-leave-mp', !!G.mp);
     }
     if (s === 'paused' && G.started) saveGame(true);
+    if (G.hidOffer) G.hidOffer();
   }
   function clearInput() {
     const i = G.input;
@@ -564,15 +566,37 @@
       btn.disabled = !H.supported;
       btn.title = H.supported ? 'Lets the game set the light bar, rumble and (PS5) adaptive triggers' : 'Needs Chrome, Edge or Opera';
     };
-    H.setup((on) => { label(); if (on) toast(H.name() + ': light bar' + (H.kind === 'ds5' ? ', adaptive triggers' : '') + ' and rumble on'); });
+    H.setup((on) => { label(); hidOffer(); if (on) toast(H.name() + ': light bar' + (H.kind === 'ds5' ? ', adaptive triggers' : '') + ' and rumble on'); });
     label();
-    if (btn) btn.addEventListener('click', async (e) => {
+    const ask = async (e) => {
       e.preventDefault();
-      const msg = await H.connect();
-      label(); toast(msg, 3600);
+      const msg = await H.connect();                        // the browser's own permission prompt (needs this click)
+      store.set(HID_ASKED, '1');
+      label(); hidOffer(); toast(msg, 3600);
+    };
+    if (btn) btn.addEventListener('click', ask);
+    if ($('hid-offer-allow')) $('hid-offer-allow').addEventListener('click', ask);
+    if ($('hid-offer-later')) $('hid-offer-later').addEventListener('click', (e) => {
+      e.preventDefault(); store.set(HID_LATER, '1'); hidOffer();
+      toast('You can still connect it any time: Settings → Connect PS controller', 3200);
     });
     document.addEventListener('visibilitychange', () => { if (document.hidden && H.connected()) { H.triggers(null, null); H.flush(true); } });
   }
+  /** The permission card: when a PlayStation controller is in use but the game cannot reach its light bar and triggers
+   *  yet, the title and pause screens ask (browsers only show their device prompt after a click). "Not now" is
+   *  remembered in this browser. */
+  function hidOffer() {
+    const el = $('hid-offer'), H = OM.HidPad;
+    if (!el) return;
+    const k = OM.Pad && OM.Pad.kind, ps = (k === 'ps5' || k === 'ps4') && OM.Pad.index >= 0;
+    const on = H.supported && ps && !H.connected() && store.get(HID_LATER) !== '1' && (G.state === 'menu' || G.state === 'paused');
+    if (on) {
+      $('hid-offer-name').textContent = k === 'ps5' ? 'PS5 controller' : 'PS4 controller';
+      $('hid-offer-what').textContent = k === 'ps5' ? 'light bar, rumble and adaptive triggers' : 'light bar and rumble';
+    }
+    el.classList.toggle('hidden', !on);
+  }
+  G.hidOffer = hidOffer;
   /** Each frame: the light bar shows your health (red flash when hurt, bluer under water), the triggers push back
    *  depending on what you hold (a sword clicks, a bow pulls harder the further it is drawn, mining buzzes).
    *  Xbox controllers get a little trigger rumble while mining, where the browser supports it. */
@@ -646,13 +670,15 @@
       },
       vibration: () => G.settings.padVibration !== false,
       onConnect: (kind) => {
-        if ((kind === 'ps5' || kind === 'ps4') && OM.HidPad.supported && !OM.HidPad.connected()) {
-          setTimeout(() => { if (!OM.HidPad.connected()) toast('For the light bar' + (kind === 'ps5' ? ' and adaptive triggers' : '') + ': Settings → Connect PS controller', 4500); }, 5600);
+        hidOffer();
+        if ((kind === 'ps5' || kind === 'ps4') && OM.HidPad.supported && !OM.HidPad.connected() && G.state === 'playing') {
+          setTimeout(() => { if (!OM.HidPad.connected()) toast('For the light bar' + (kind === 'ps5' ? ' and adaptive triggers' : '') + ': pause and click Allow', 4500); }, 5600);
         }
       },
       toast: (text, ms) => toast(text, ms),
       onActive: (on) => {
         G.pad = on;
+        hidOffer();
         if (on) setLockHint(false);
         else if (G.state === 'playing' && !isLocked() && !G.touch) setLockHint(true);
       }
