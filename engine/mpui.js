@@ -131,6 +131,7 @@
       }
       $('mp-server').addEventListener('input', () => { clearTimeout(probeTimer); probeTimer = setTimeout(probe, 700); });
       $('mp-server').addEventListener('change', probe);
+      if ($('mp-use-home')) $('mp-use-home').addEventListener('click', (e) => { e.preventDefault(); $('mp-server').value = OM.Net.HOME_SERVER; probe(); });
       for (const id of ['mp-dl-html', 'mp-dl-zip']) $(id).addEventListener('click', (e) => { if ($(id).classList.contains('disabled')) e.preventDefault(); });
       const send = () => { const t = $('chat-input').value.trim(); if (t) api.onChatSend(t); api.onChatClose(false); };
       // Enter, the Send button, or a phone keyboard's "send" key (which may only submit the form)

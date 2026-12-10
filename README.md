@@ -84,10 +84,11 @@ You need a recent desktop browser with WebGL2 and an internet connection on firs
 - **Inventory:** the left stick moves a pointer and the D-pad jumps between slots; ✕ / A picks up or puts down, □ / X takes half or puts one, △ / Y moves a stack across, ○ / B closes.
 - **Settings:** *Controller look speed* and *Controller vibration*.
 - **PlayStation extras (WebHID):** when a PS5 or PS4 controller is in use and the game cannot reach it yet, a card on the title and pause screens asks for permission: click **Allow** and pick the controller in the browser's list (browsers only show that list after a mouse click). **Not now** is remembered; Settings → *Connect PS controller* does the same at any time. This lets the game talk to a PS5 or PS4 controller directly (Chrome, Edge or Opera; the browser asks once, then reconnects by itself, over USB or Bluetooth). The light bar shows your health (green → yellow → red, pulsing when low, red flash when hurt, bluer under water) and rumble goes straight to the controller. On a PS5 controller the adaptive triggers push back: a sword gives R2 a click, a pickaxe a little resistance, mining makes R2 buzz, a bow makes L2 harder to pull the further you draw, and blocks give L2 a soft click. Triggers go loose in menus and when you leave the page. Switch it off under *PS light bar & adaptive triggers*. Xbox controllers have no light bar; their rumble (and trigger rumble while mining, where the browser supports it) goes through the Gamepad API.
+- **Touchpad:** once connected, the PS5 / PS4 touchpad is a pointer in the menus, the pause screen and the inventory: slide a finger to move it, click the touchpad (or tap it) to click, two fingers to scroll, hold the click on a slider to drag it. Browsers do not report the touchpad through the Gamepad API, so it is read from the controller's own input reports (engine/hidpad.js).
 - **Linux:** the browser needs read/write access to the controller's `/dev/hidraw*`. If the Connect button says it could not open the controller, add a udev rule and replug it:
   `echo 'KERNEL=="hidraw*", ATTRS{idVendor}=="054c", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-ps-controller.rules && sudo udevadm control --reload`
 
-The inventory supports click to pick up / place, right-click to split a stack, `Shift`+click to move a stack between storage and hotbar, hovering a slot and pressing `1`–`9` to swap it into the hotbar, a Sort button and a trash slot. An empty bucket scoops up a still water source; a full one pours a new source.
+The inventory supports click to pick up / place, right-click to split a stack, `Shift`+click to move a stack between storage and hotbar, hovering a slot and pressing `1`–`9` to swap it into the hotbar, a Sort button and a trash slot. An empty bucket scoops up a still water source or a block of lava; a full one pours it out again (lava poured into water turns to obsidian).
 
 ## What's in the world
 
@@ -114,15 +115,18 @@ The meadow is only the first world. There is a way through the whole thing, and 
 7. **The Void Gate.** The vault holds a ring of eight gate frames, some already sealed. Right-click the bare ones with seeker eyes; when all eight are sealed the gate in the middle opens.
 8. **The Void Isle.** A floating island ringed by obsidian pillars, and **the Starwyrm**. Fall or die there and you wake on the arrival platform with the dragon still hurt. Defeat it for the ending and a gate home.
 
+The **Multiplayer** screen links to the game's own server, [open-meadow.onrender.com](https://open-meadow.onrender.com), and fills it in when no other server is set (*Use it* puts it back).
+
 Furnaces, chests and portals work in single-player worlds; in a multiplayer room creatures, furnaces, chest contents, crop growth and portal travel stay on your own machine.
 
 ## Survival and everything else
 
 - **Game modes.** *Game Mode* on the title and pause menus switches between **Survival** and **Creative**. Creative: nothing hurts you and you never get hungry, creatures leave you alone, double-tap `Space` to fly, blocks break with one click and never run out, and the inventory gets a searchable picker with every item (click for a stack, right-click for one, `Shift`+click straight into the bag). The mode is saved with the world, and New World starts in the last mode you chose.
-- **Hunger.** A food bar beside the hearts empties as you move about (faster when sprinting). Health only comes back while you are well fed, and an empty bar slowly hurts. Eat bread, roast meat, apples, melon slices, pumpkin pie or a gilded apple (right-click).
+- **Hunger.** A food bar beside the hearts slowly empties as you move about (faster when sprinting; since 8.1.14 at half the old rate). Health only comes back while you are well fed, and an empty bar slowly hurts. Eat bread, roast meat, apples, melon slices, pumpkin pie or a gilded apple (right-click).
 - **Farming.** Till grass or dirt with a hoe, plant grain seeds (found in tall grass) and the grain grows through four stages in about three minutes; bone dust makes it grow a stage at once. Village farms are already planted. Pumpkins and melons grow wild in patches.
 - **Armour.** Hide, gold, iron, diamond and emberforged helmets, chestplates, leggings and boots. Worn armour (four slots in the inventory, or right-click a piece) softens blows from creatures, arrows and blasts — up to 80% for a full diamond set — and wears down as it does.
 - **Archery.** A bow (sticks and silk thread) and arrows (flint, stick, feather). The longer you draw, the further and harder the shot.
+- **Light.** Glowlamps, lava and torches cast a strong warm light over the blocks around them (ten times stronger since 8.1.14), and caves are a little less dark.
 - **Building blocks.** Chests (27 slots), doors, beds (sleep through the night and wake there after dying), scaffolding you can climb, bookshelves, six colours of wool, hay bales, glowlamps, sandstone, smooth stone, mossy stone bricks, blocks of iron, gold, diamond, coal and jade, spruce and ember planks, and **blast kegs** (light one with the igniter and stand back). 102 crafting recipes (the newest are torches, the boat, the Glimmer Jar and the hand lantern) and 9 furnace recipes in all — the Recipes button lists them.
 - **More creatures** (original designs): rattlebones (archers), thicket weavers (climb walls), bog jellies (split when slain), bog hexers (throw hex bolts), woolhorns (shear them for wool) and snouters in the meadow; ashen reavers around the bastions, ember blobs and ash wraiths in the Ashlands. Iron-fisted **village sentinels** fight anything hostile that comes near a village.
 - **Villages** are common on flat, dry land, and a new world starts within sight of one (`/village` points to the nearest). They have houses with doors, beds, lamps, crafting tables, furnaces, bookshelves and the odd chest of supplies, a roofed well in the plaza, farms with water channels, hay and pumpkins. Villagers are farmers, smiths, librarians or butchers: right-click one to trade for **jade** (and hear a tip about the adventure). Jade ore also hides in the hills.
@@ -135,6 +139,7 @@ Furnaces, chests and portals work in single-player worlds; in a multiplayer room
 The single-file game (`open-meadow.html`) works from a disk or USB stick. When it has a multiplayer server built in, it keeps itself up to date (engine/updater.js):
 - **On opening:** it asks that server (`/api/info` → `game`) whether there is a newer version. If there is, it downloads `/download/open-meadow.html`, keeps it in the browser, and turns into it before the game starts. The copy's own server and multiplayer name are carried over. A message says "Updated from vX to vY".
 - **Next time:** the kept version opens straight away, even without internet, and the server is asked again in case there is something newer still.
+- **While you play:** every five minutes (and whenever you come back to the tab) it asks the server again. A newer version is downloaded in the background and installs itself, after saving your world, as soon as you pause or are on the title screen — never in the middle of play or in a multiplayer room. The **Update to vX** button installs it at once.
 - **A sleepy server:** if the server takes more than a few seconds to answer (a free Render service can take a minute to wake up), the game starts as it is. An **Update to vX** button then appears on the title and pause screens; it saves your world first.
 - **What it cannot do:** the file on the disk itself is not rewritten (a web page cannot write to its own file). Add `?noupdate` to the address to open the file exactly as it is.
 
@@ -144,7 +149,7 @@ Every published version is also a [GitHub release](https://github.com/artogrulx/
 
 Settings cover render distance (3–12 chunks), shadows, vegetation density, resolution scale, detailed leaves, touch controls (auto-detect / on / off), controller look speed and vibration, look sensitivity, invert Y, field of view, auto-jump, view bobbing, the day/night cycle and volume.
 
-Your world edits, inventory, boats, position, time of day and settings are stored in the browser's `localStorage`. The game autosaves every minute and whenever you pause or quit; **New World** starts a fresh seed. Clearing site data erases the save.
+Your world edits, inventory, boats, position, time of day and settings are stored in the browser's `localStorage`. The game autosaves every minute and whenever you pause or quit; **New World** opens a small screen where you choose **Mobs: on or off** (off: no animals or monsters spawn; villagers and the Starwyrm stay), then *Create World* starts a fresh seed. The choice is saved with the world. Clearing site data erases the save.
 
 ## Project layout
 

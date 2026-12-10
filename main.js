@@ -22,6 +22,7 @@
   const STEP = 1 / 120;
   const SAVE_KEY = 'openmeadow.save.v1', SETTINGS_KEY = 'openmeadow.settings.v1', SEED_KEY = 'openmeadow.newseed';
   const HID_ASKED = 'openmeadow.hid.asked', HID_LATER = 'openmeadow.hid.later';   // the PS controller permission card
+  const NEW_MOBS = 'openmeadow.newmobs';   // the Mobs choice for the next new world ('off' = no animals or monsters)
   const MODE_KEY = 'openmeadow.mode';   // the last game mode chosen (a new world starts in it)
   const MP_SAVE = 'openmeadow.mpsave.v1:'; // multiplayer keeps only the inventory locally; the world itself lives on the server
   const DEFAULTS = {
@@ -174,7 +175,7 @@
               float shimmer = 0.9 + 0.1 * sin(vOmWorld.x * 3.1 + uTime * 1.3) * sin(vOmWorld.z * 2.7 - uTime * 0.9) + 0.05 * sin(uTime * 2.1 + vOmWorld.y * 5.0);
               totalEmissiveRadiance += diffuseColor.rgb * shimmer * 0.95;
             }
-            totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.82, 0.58) * (vLamp * vLamp * 0.75);   // glowlamps, lava and the like light up caves and nights`)
+            totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.82, 0.58) * min(1.2, vLamp * vLamp * 7.5);   // glowlamps, lava and torches light up caves and nights (10x stronger since 8.1.14, capped below white)`)
           .replace('#include <fog_fragment>', `if (vWet > 0.5) {
               vec2 cp = vOmWorld.xz * 0.9 + vOmWorld.y * 0.3;
               float c1 = sin(cp.x * 2.1 + uTime * 1.3) * sin(cp.y * 2.3 - uTime * 1.1);
@@ -238,6 +239,9 @@
       seed = Number.isFinite(pending) && pending ? pending : (Math.random() * 2147483646 + 1) | 0;
       store.remove(SEED_KEY);
     }
+    // creatures: chosen when the world was made (New World → Mobs); old saves and shared worlds have them
+    G.mobsOn = mp ? true : save ? save.mobs !== false : store.get(NEW_MOBS) !== 'off';
+    if (!mp && !save) store.remove(NEW_MOBS);
     G.save = save; G.seed = seed;
     G.fog.color = new THREE.Color();
 
@@ -288,6 +292,7 @@
       return y < 34 ? 'dungeon' : 'village';
     };
     G.mobs = new OM.Mobs(G.world, G.scene, { player: G.player, audio: G.audio, toast, give: (id, n) => G.interaction.give(id, n) });
+    G.mobs.creatures = G.mobsOn;
     G.mobs.onBossDeath = () => { G.endState.bossDead = true; G.endState.bossHealth = null; G.endingTimer = 2.8; OM.Realms.openExit(G.world, null); };
     G.interaction.mobs = G.mobs;
     G.boats = new OM.Boats(G.world, G.scene);
@@ -428,7 +433,7 @@
     show('death-screen', s === 'dead');
     show('hud', s === 'playing' || s === 'inventory' || s === 'chat');
     show('ending-screen', s === 'ending');
-    if (s !== 'menu' && s !== 'paused') { show('settings-screen', false); show('controls-screen', false); show('mp-screen', false); show('music-screen', false); }
+    if (s !== 'menu' && s !== 'paused') { show('settings-screen', false); show('controls-screen', false); show('mp-screen', false); show('music-screen', false); show('newworld-screen', false); }
     document.body.classList.toggle('in-game', s === 'playing');
     if (s !== 'playing') { clearInput(); setLockHint(false); }
     if (s !== 'inventory' && G.inventory && G.inventory.isOpen) G.inventory.close();
@@ -442,6 +447,7 @@
     }
     if (s === 'paused' && G.started) saveGame(true);
     if (G.hidOffer) G.hidOffer();
+    if (G.autoUpdate) G.autoUpdate();
   }
   function clearInput() {
     const i = G.input;
@@ -592,7 +598,7 @@
     const on = H.supported && ps && !H.connected() && store.get(HID_LATER) !== '1' && (G.state === 'menu' || G.state === 'paused');
     if (on) {
       $('hid-offer-name').textContent = k === 'ps5' ? 'PS5 controller' : 'PS4 controller';
-      $('hid-offer-what').textContent = k === 'ps5' ? 'light bar, rumble and adaptive triggers' : 'light bar and rumble';
+      $('hid-offer-what').textContent = k === 'ps5' ? 'light bar, rumble, adaptive triggers and touchpad' : 'light bar, rumble and touchpad';
     }
     el.classList.toggle('hidden', !on);
   }
@@ -662,9 +668,9 @@
       closeChat: () => closeChat(false),
       music: () => openMusic(),
       back: () => {
-        const sub = visibleId(['music-screen', 'settings-screen', 'controls-screen', 'mp-screen']);
+        const sub = visibleId(['music-screen', 'settings-screen', 'controls-screen', 'mp-screen', 'newworld-screen']);
         if (sub) {
-          const btn = { 'music-screen': 'btn-music-back', 'settings-screen': 'btn-settings-back', 'controls-screen': 'btn-controls-back', 'mp-screen': 'mp-back' }[sub];
+          const btn = { 'music-screen': 'btn-music-back', 'settings-screen': 'btn-settings-back', 'controls-screen': 'btn-controls-back', 'mp-screen': 'mp-back', 'newworld-screen': 'nw-back' }[sub];
           if ($(btn) && !$(btn).classList.contains('hidden') && $(btn).offsetParent) $(btn).click(); else closeSub(sub);
         } else if (G.state === 'paused') resume();
       },
@@ -820,7 +826,18 @@
     U.onBeforeSwap = () => { if (G.started) saveGame(true); };
     const offer = (v) => {
       for (const b of document.querySelectorAll('.btn-update')) { b.textContent = '⬆ Update to v' + v; b.classList.remove('hidden'); }
-      toast('Open Meadow v' + v + ' is ready — use "Update" on the title or pause screen', 4200);
+      if (G.autoUpdate()) return;
+      toast('Open Meadow v' + v + ' downloaded — it installs by itself when you pause or open the title screen', 4600);
+    };
+    // auto-update: a newer version from the server installs itself (world saved first) at a calm moment —
+    // on the title screen, or when the game is paused. Never in the middle of playing or in a shared room.
+    G.autoUpdate = () => {
+      if (!U.available || G.mp || G.updating) return false;
+      if (!(G.state === 'menu' || G.state === 'paused' || G.state === 'loading' || G.state === 'boot' || !G.started)) return false;
+      G.updating = true;
+      toast('Updating to v' + U.available.version + '…', 3000);
+      setTimeout(() => U.updateNow(), 900);
+      return true;
     };
     U.onAvailable = offer;
     if (U.available) offer(U.available.version);
@@ -831,15 +848,22 @@
     setupUpdates();
     if (OM.VERSION) document.title = 'Open Meadow v' + OM.VERSION;
     bindClick('btn-start', startOrContinue);
-    bindClick('btn-new', () => {
+    bindClick('btn-new', () => {                         // New World: choose Mobs on / off, then make it
+      show('nw-warn', !!(G.save || G.started));
+      $('nw-mobs').value = G.mobsOn === false ? 'off' : 'on';
+      openSub('newworld-screen', 'menu-screen');
+    });
+    bindClick('nw-back', () => closeSub('newworld-screen'));
+    bindClick('nw-create', () => {
       if ((G.save || G.started) && !G.confirmNew) {
         G.confirmNew = true;
-        $('btn-new').textContent = 'Click again to replace your world';
-        setTimeout(() => { G.confirmNew = false; $('btn-new').textContent = 'New World'; }, 3500);
+        $('nw-create').textContent = 'Click again to replace your world';
+        setTimeout(() => { G.confirmNew = false; $('nw-create').textContent = 'Create World'; }, 3500);
         return;
       }
       store.remove(SAVE_KEY);
       store.set(SEED_KEY, String((Math.random() * 2147483646 + 1) | 0));
+      store.set(NEW_MOBS, $('nw-mobs').value === 'off' ? 'off' : 'on');
       G.started = false; // stops the unload handler from re-saving the old world
       window.location.reload();
     });
@@ -1467,7 +1491,7 @@
     const data = {
       version: 1, seed: G.seed, time: G.sky.time, savedAt: Date.now(),
       player: { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, pitch: P.pitch, health: P.health, food: P.food },
-      realm: G.realm, gatePos: G.gatePos, end: G.endState, bedSpawn: G.bedSpawn || null, mode: G.mode,
+      realm: G.realm, gatePos: G.gatePos, end: G.endState, bedSpawn: G.bedSpawn || null, mode: G.mode, mobs: G.mobsOn !== false,
       inventory: G.inventory.serialize(), furnaces: OM.Furnaces.serialize(), chests: OM.Chests.serialize(), boats: G.boats.serialize(), companion: G.companion.serialize(), world: G.world.serialize()
     };
     const ok = store.set(SAVE_KEY, JSON.stringify(data));

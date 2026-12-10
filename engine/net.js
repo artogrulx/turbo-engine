@@ -26,10 +26,13 @@
   // eslint-disable-next-line no-control-regex
   const cleanName = (s) => String(s || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 16);
 
-  /** The multiplayer server this copy of the game was made for: window.OPEN_MEADOW_CONFIG.server (see index.html). */
+  /** The game's home server on Render: the Multiplayer screen links to it and uses it when nothing else is set. */
+  const HOME_SERVER = 'https://open-meadow.onrender.com';
+  /** The multiplayer server this copy of the game was made for: window.OPEN_MEADOW_CONFIG.server (see index.html),
+   *  else the home server. */
   function defaultServer() {
     const c = window.OPEN_MEADOW_CONFIG;
-    return c && typeof c.server === 'string' ? c.server.trim() : '';
+    return (c && typeof c.server === 'string' && c.server.trim()) || HOME_SERVER;
   }
   /** A player name built into this copy of the game (window.OPEN_MEADOW_CONFIG.name), or ''. It fills the Multiplayer
    *  dialog every time; the player can still type another name before joining. */
@@ -217,6 +220,7 @@
 
   Net.COLORS = COLORS;
   Net.loadConfig = loadConfig;
+  Net.HOME_SERVER = HOME_SERVER;
   Net.saveConfig = saveConfig;
   Net.normalizeServer = normalizeServer;
   Net.isLocalHost = isLocalHost;

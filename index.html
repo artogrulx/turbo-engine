@@ -6,7 +6,7 @@
   <title>Open Meadow</title>
   <meta name="description" content="Open Meadow — a living voxel meadow you can explore, dig and build in, right in the browser.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2379553a'/%3E%3Crect width='16' height='6' rx='2' fill='%2367b43e'/%3E%3Crect y='5' width='16' height='2' fill='%234f8a30'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=8fd062fe5a">
+  <link rel="stylesheet" href="style.css?v=75bf264f9c">
 </head>
 <body>
   <noscript><div class="noscript">Open Meadow needs JavaScript enabled.</div></noscript>
@@ -167,6 +167,26 @@
     </div>
   </div>
 
+  <!-- New World -->
+  <div id="newworld-screen" class="screen hidden">
+    <div class="panel">
+      <div class="panel-head"><h2>New World</h2></div>
+      <div class="settings-grid">
+        <label for="nw-mobs">Mobs</label>
+        <div class="control"><select id="nw-mobs">
+          <option value="on">On — animals by day, monsters at night</option>
+          <option value="off">Off — no animals or monsters</option>
+        </select></div>
+      </div>
+      <p class="muted">With mobs off, villagers still live in the villages, and the Starwyrm still waits at the end of the adventure.</p>
+      <p id="nw-warn" class="muted hidden">This replaces your current world — use Export World first to keep a copy.</p>
+      <div class="menu-buttons">
+        <button id="nw-create" class="btn primary" type="button">Create World</button>
+        <button id="nw-back" class="btn" type="button">Back</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Pause -->
   <div id="pause-screen" class="screen hidden">
     <div class="menu-card compact">
@@ -298,7 +318,7 @@
     </div>
   </div>
   <div id="hid-offer" class="hidden" role="dialog" aria-labelledby="hid-offer-name">
-    <div class="hid-offer-text"><b id="hid-offer-name">PS5 controller</b> found — let the game use its <span id="hid-offer-what">light bar, rumble and adaptive triggers</span>?
+    <div class="hid-offer-text"><b id="hid-offer-name">PS5 controller</b> found — let the game use its <span id="hid-offer-what">light bar, rumble, adaptive triggers and touchpad</span>?
       <small>Click Allow, then pick the controller in your browser's list. (The browser only asks after a mouse click.)</small></div>
     <div class="hid-offer-buttons"><button id="hid-offer-allow" class="btn primary small" type="button">Allow</button><button id="hid-offer-later" class="btn small" type="button">Not now</button></div>
   </div>
@@ -327,6 +347,7 @@
         <kbd>Boat</kbd><span>Craft one from five planks (a U shape), right-click water to set it down, right-click it to climb in · W / S row, A / D steer, C steps out · hit it twice to pick it up</span>
         <kbd>Touch</kbd><span>On a phone or tablet the on-screen controls appear by themselves: left stick moves (push to the rim to sprint), drag on the right to look, tap to use or place, touch and hold to mine, plus Jump, Crouch, Mine, Use, Bag, Chat and Pause buttons. Tap a hotbar slot to pick it. Settings → Touch controls can force them on or off.</span>
         <kbd>Controller</kbd><span>PS5, PS4 and Xbox controllers work over USB or Bluetooth — press any button and it takes over (move the mouse to switch back). Settings → Controller look speed / vibration.</span>
+        <kbd>PS touchpad</kbd><span>Once the PS controller is connected (Allow / Settings → Connect PS controller): in menus, the pause screen and the inventory, slide a finger to move a pointer, click the touchpad or tap it to click, use two fingers to scroll, and hold the click on a slider to drag it.</span>
         <kbd>PS light bar</kbd><span>Settings → Connect PS controller (Chrome, Edge or Opera; the browser asks once). The light bar then shows your health and flashes red when you are hurt; on a PS5 controller the adaptive triggers push back — a sword clicks, a bow gets harder to draw, mining buzzes.</span>
         <kbd data-pad="LT+RT">L2 · R2</kbd><span>Use / place · mine and attack (left stick moves, push it all the way or click it to sprint; right stick looks)</span>
         <kbd data-pad="A">✕</kbd><span>Jump · swim up · in creative, press twice to fly</span>
@@ -347,6 +368,8 @@
     <div class="panel mp-panel">
       <div class="panel-head"><h2>Multiplayer</h2></div>
       <p class="muted mp-intro">Everyone in a room shares one world: the blocks, water and flowers you change are seen by all. Your single-player world is never touched.</p>
+      <p class="mp-home">Our server: <a id="mp-home-link" href="https://open-meadow.onrender.com" target="_blank" rel="noopener">open-meadow.onrender.com</a>
+        <button id="mp-use-home" class="btn small" type="button">Use it</button></p>
       <div id="mp-connected" class="mp-connected hidden">
         <span id="mp-connected-text"></span>
         <button id="mp-leave" class="btn small" type="button">Leave</button>
@@ -403,36 +426,36 @@
     window.OPEN_MEADOW_CONFIG = { "server": "" };
   </script>
 
-  <script src="engine/version.js?v=8fd062fe5a"></script>
-  <script src="engine/updater.js?v=8fd062fe5a"></script>
-  <script src="engine/noise.js?v=8fd062fe5a"></script>
-  <script src="engine/blocks.js?v=8fd062fe5a"></script>
-  <script src="engine/crafting.js?v=8fd062fe5a"></script>
-  <script src="engine/survival.js?v=8fd062fe5a"></script>
-  <script src="engine/textures.js?v=8fd062fe5a"></script>
-  <script src="engine/terrain.js?v=8fd062fe5a"></script>
-  <script src="engine/realms.js?v=8fd062fe5a"></script>
-  <script src="engine/mesher.js?v=8fd062fe5a"></script>
-  <script src="engine/world.js?v=8fd062fe5a"></script>
-  <script src="engine/water.js?v=8fd062fe5a"></script>
-  <script src="engine/sky.js?v=8fd062fe5a"></script>
-  <script src="engine/nature.js?v=8fd062fe5a"></script>
-  <script src="engine/wildlife.js?v=8fd062fe5a"></script>
-  <script src="engine/player.js?v=8fd062fe5a"></script>
-  <script src="engine/mobs.js?v=8fd062fe5a"></script>
-  <script src="engine/boats.js?v=8fd062fe5a"></script>
-  <script src="engine/companion.js?v=8fd062fe5a"></script>
-  <script src="engine/interaction.js?v=8fd062fe5a"></script>
-  <script src="engine/audio.js?v=8fd062fe5a"></script>
-  <script src="engine/net.js?v=8fd062fe5a"></script>
-  <script src="engine/remote.js?v=8fd062fe5a"></script>
-  <script src="engine/mpui.js?v=8fd062fe5a"></script>
-  <script src="engine/messenger.js?v=8fd062fe5a"></script>
-  <script src="engine/music.js?v=8fd062fe5a"></script>
-  <script src="engine/touch.js?v=8fd062fe5a"></script>
-  <script src="engine/hidpad.js?v=8fd062fe5a"></script>
-  <script src="engine/gamepad.js?v=8fd062fe5a"></script>
-  <script src="inventory.js?v=8fd062fe5a"></script>
-  <script src="main.js?v=8fd062fe5a"></script>
+  <script src="engine/version.js?v=75bf264f9c"></script>
+  <script src="engine/updater.js?v=75bf264f9c"></script>
+  <script src="engine/noise.js?v=75bf264f9c"></script>
+  <script src="engine/blocks.js?v=75bf264f9c"></script>
+  <script src="engine/crafting.js?v=75bf264f9c"></script>
+  <script src="engine/survival.js?v=75bf264f9c"></script>
+  <script src="engine/textures.js?v=75bf264f9c"></script>
+  <script src="engine/terrain.js?v=75bf264f9c"></script>
+  <script src="engine/realms.js?v=75bf264f9c"></script>
+  <script src="engine/mesher.js?v=75bf264f9c"></script>
+  <script src="engine/world.js?v=75bf264f9c"></script>
+  <script src="engine/water.js?v=75bf264f9c"></script>
+  <script src="engine/sky.js?v=75bf264f9c"></script>
+  <script src="engine/nature.js?v=75bf264f9c"></script>
+  <script src="engine/wildlife.js?v=75bf264f9c"></script>
+  <script src="engine/player.js?v=75bf264f9c"></script>
+  <script src="engine/mobs.js?v=75bf264f9c"></script>
+  <script src="engine/boats.js?v=75bf264f9c"></script>
+  <script src="engine/companion.js?v=75bf264f9c"></script>
+  <script src="engine/interaction.js?v=75bf264f9c"></script>
+  <script src="engine/audio.js?v=75bf264f9c"></script>
+  <script src="engine/net.js?v=75bf264f9c"></script>
+  <script src="engine/remote.js?v=75bf264f9c"></script>
+  <script src="engine/mpui.js?v=75bf264f9c"></script>
+  <script src="engine/messenger.js?v=75bf264f9c"></script>
+  <script src="engine/music.js?v=75bf264f9c"></script>
+  <script src="engine/touch.js?v=75bf264f9c"></script>
+  <script src="engine/hidpad.js?v=75bf264f9c"></script>
+  <script src="engine/gamepad.js?v=75bf264f9c"></script>
+  <script src="inventory.js?v=75bf264f9c"></script>
+  <script src="main.js?v=75bf264f9c"></script>
 </body>
 </html>

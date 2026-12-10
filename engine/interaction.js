@@ -424,6 +424,16 @@
         return;
       }
       if (item.kind === 'bucket') {
+        if (hit && hit.kind === 'block' && hit.block === OM.B.LAVA && W.setBlock(hit.x, hit.y, hit.z, 0)) {   // scoop up lava
+          if (this.net) this.net.sendBlock(hit.x, hit.y, hit.z, 0);
+          if (this.player.creative) { /* the bucket stays empty in creative */ }
+          else if (stack.count > 1) { this.use(1); this.give(I.LAVA_BUCKET, 1); }
+          else this.inventory.setSelected(I.LAVA_BUCKET, 1);
+          this.swing(false);
+          this.burst(hit.x + 0.5, hit.y + 0.8, hit.z + 0.5, [255, 140, 40], 8, 0.6);
+          if (this.audio) this.audio.play('place', 'stone');
+          return;
+        }
         if (hit && hit.kind === 'water' && W.setWater(hit.x, hit.y, hit.z, 0)) {
           if (this.net) this.net.sendWater(hit.x, hit.y, hit.z, 0);
           if (this.player.creative) { /* the bucket stays empty in creative */ }
@@ -465,6 +475,18 @@
           this.use(1);
           this.swing(false);
           if (this.audio) this.audio.play('place', 'grass');
+        }
+      } else if (item.kind === 'lava_bucket') {                 // pour the lava out again (it turns to obsidian in water)
+        if (this.player.intersectsBlock(tx, ty, tz)) return;
+        if (this.remote && this.remote.intersectsBlock(tx, ty, tz)) return;
+        const wet = W.getWater(tx, ty, tz) > 0;
+        const put = wet ? OM.B.OBSIDIAN : OM.B.LAVA;
+        if (wet) W.setWater(tx, ty, tz, 0);
+        if (W.setBlock(tx, ty, tz, put)) {
+          if (this.net) this.net.sendBlock(tx, ty, tz, put);
+          if (!this.player.creative) this.inventory.setSelected(I.BUCKET, 1);
+          this.swing(false);
+          if (this.audio) this.audio.play(wet ? 'splash' : 'place', wet ? 'small' : 'stone');
         }
       } else if (item.kind === 'water_bucket') {
         if (W.setWater(tx, ty, tz, OM.Water.SOURCE | OM.Water.FULL)) {

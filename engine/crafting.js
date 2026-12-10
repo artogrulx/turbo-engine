@@ -3,7 +3,7 @@
  * Pure rules and data (no DOM, no Three.js): the screens live in inventory.js and the
  * world hooks in interaction.js, which makes everything here easy to test on its own.
  *
- * Item ids: blocks 1-99 (the block id), plants 101-120, buckets 200-201, materials 210-237, food 240-246,
+ * Item ids: blocks 1-99 (the block id), plants 101-120, buckets 200-202, materials 210-237, food 240-246,
  *           bow 250, boat 251, glimmer jar 252, hand lantern 253, tools 300-319 (tier * 4 + kind), hoes 350-354, armour 400-419 (tier * 4 + piece).          */
 (function () {
   'use strict';

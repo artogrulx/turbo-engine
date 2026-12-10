@@ -273,7 +273,7 @@
   // ---------------------------------------------------------------------------
   // Items (block items share their block id; plants are 100 + plant id)
   // ---------------------------------------------------------------------------
-  const I = { BUCKET: 200, WATER_BUCKET: 201 };
+  const I = { BUCKET: 200, WATER_BUCKET: 201, LAVA_BUCKET: 202 };
   const itemDefs = [];
   for (const d of defs) {
     if (!d || d.id === B.AIR || d.liquid || d.noItem) continue;   // lava, portals and gates cannot be carried
@@ -285,6 +285,7 @@
   }
   itemDefs[I.BUCKET] = { id: I.BUCKET, name: 'Bucket', kind: 'bucket', max: 16, icon: null };
   itemDefs[I.WATER_BUCKET] = { id: I.WATER_BUCKET, name: 'Water Bucket', kind: 'water_bucket', max: 1, icon: null };
+  itemDefs[I.LAVA_BUCKET] = { id: I.LAVA_BUCKET, name: 'Lava Bucket', kind: 'lava_bucket', max: 1, icon: null };   // scooped from a lava block
 
   OM.I = I;
   OM.Items = {

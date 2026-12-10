@@ -590,6 +590,9 @@ body.pad.in-game { cursor: none; }
 .hid-offer-text { flex: 1; }
 .hid-offer-buttons { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
 
+.mp-home { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 12px; font-size: 14px; }
+.mp-home a { color: #ffe27a; font-weight: 600; }
+
 </style>
 </head>
 <body>
@@ -751,6 +754,26 @@ body.pad.in-game { cursor: none; }
     </div>
   </div>
 
+  <!-- New World -->
+  <div id="newworld-screen" class="screen hidden">
+    <div class="panel">
+      <div class="panel-head"><h2>New World</h2></div>
+      <div class="settings-grid">
+        <label for="nw-mobs">Mobs</label>
+        <div class="control"><select id="nw-mobs">
+          <option value="on">On — animals by day, monsters at night</option>
+          <option value="off">Off — no animals or monsters</option>
+        </select></div>
+      </div>
+      <p class="muted">With mobs off, villagers still live in the villages, and the Starwyrm still waits at the end of the adventure.</p>
+      <p id="nw-warn" class="muted hidden">This replaces your current world — use Export World first to keep a copy.</p>
+      <div class="menu-buttons">
+        <button id="nw-create" class="btn primary" type="button">Create World</button>
+        <button id="nw-back" class="btn" type="button">Back</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Pause -->
   <div id="pause-screen" class="screen hidden">
     <div class="menu-card compact">
@@ -882,7 +905,7 @@ body.pad.in-game { cursor: none; }
     </div>
   </div>
   <div id="hid-offer" class="hidden" role="dialog" aria-labelledby="hid-offer-name">
-    <div class="hid-offer-text"><b id="hid-offer-name">PS5 controller</b> found — let the game use its <span id="hid-offer-what">light bar, rumble and adaptive triggers</span>?
+    <div class="hid-offer-text"><b id="hid-offer-name">PS5 controller</b> found — let the game use its <span id="hid-offer-what">light bar, rumble, adaptive triggers and touchpad</span>?
       <small>Click Allow, then pick the controller in your browser's list. (The browser only asks after a mouse click.)</small></div>
     <div class="hid-offer-buttons"><button id="hid-offer-allow" class="btn primary small" type="button">Allow</button><button id="hid-offer-later" class="btn small" type="button">Not now</button></div>
   </div>
@@ -911,6 +934,7 @@ body.pad.in-game { cursor: none; }
         <kbd>Boat</kbd><span>Craft one from five planks (a U shape), right-click water to set it down, right-click it to climb in · W / S row, A / D steer, C steps out · hit it twice to pick it up</span>
         <kbd>Touch</kbd><span>On a phone or tablet the on-screen controls appear by themselves: left stick moves (push to the rim to sprint), drag on the right to look, tap to use or place, touch and hold to mine, plus Jump, Crouch, Mine, Use, Bag, Chat and Pause buttons. Tap a hotbar slot to pick it. Settings → Touch controls can force them on or off.</span>
         <kbd>Controller</kbd><span>PS5, PS4 and Xbox controllers work over USB or Bluetooth — press any button and it takes over (move the mouse to switch back). Settings → Controller look speed / vibration.</span>
+        <kbd>PS touchpad</kbd><span>Once the PS controller is connected (Allow / Settings → Connect PS controller): in menus, the pause screen and the inventory, slide a finger to move a pointer, click the touchpad or tap it to click, use two fingers to scroll, and hold the click on a slider to drag it.</span>
         <kbd>PS light bar</kbd><span>Settings → Connect PS controller (Chrome, Edge or Opera; the browser asks once). The light bar then shows your health and flashes red when you are hurt; on a PS5 controller the adaptive triggers push back — a sword clicks, a bow gets harder to draw, mining buzzes.</span>
         <kbd data-pad="LT+RT">L2 · R2</kbd><span>Use / place · mine and attack (left stick moves, push it all the way or click it to sprint; right stick looks)</span>
         <kbd data-pad="A">✕</kbd><span>Jump · swim up · in creative, press twice to fly</span>
@@ -931,6 +955,8 @@ body.pad.in-game { cursor: none; }
     <div class="panel mp-panel">
       <div class="panel-head"><h2>Multiplayer</h2></div>
       <p class="muted mp-intro">Everyone in a room shares one world: the blocks, water and flowers you change are seen by all. Your single-player world is never touched.</p>
+      <p class="mp-home">Our server: <a id="mp-home-link" href="https://open-meadow.onrender.com" target="_blank" rel="noopener">open-meadow.onrender.com</a>
+        <button id="mp-use-home" class="btn small" type="button">Use it</button></p>
       <div id="mp-connected" class="mp-connected hidden">
         <span id="mp-connected-text"></span>
         <button id="mp-leave" class="btn small" type="button">Leave</button>
@@ -994,7 +1020,7 @@ body.pad.in-game { cursor: none; }
 (function () {
   'use strict';
   const OM = (window.OM = window.OM || {});
-  OM.VERSION = '8.1.13';
+  OM.VERSION = '8.1.14';
 })();
 
 </script>
@@ -1016,7 +1042,8 @@ body.pad.in-game { cursor: none; }
   'use strict';
   const OM = (window.OM = window.OM || {});
   const OWN = OM.VERSION || '0';
-  const WAIT_FIRST = 6000, WAIT_CACHED = 1500;            // how long the game waits for the server before it starts
+  const WAIT_FIRST = 6000, WAIT_CACHED = 1500;
+  const CHECK_EVERY = 5 * 60 * 1000;                       // while the game runs, ask the server again this often            // how long the game waits for the server before it starts
   const DB = 'openmeadow-update', STORE = 'pages', KEY = 'latest';
   const CONFIG_RE = /window\.OPEN_MEADOW_CONFIG = \{[^}]*\};/;
   const VERSION_RE = /OM\.VERSION = '([0-9][0-9.]*)'/;
@@ -1093,6 +1120,7 @@ body.pad.in-game { cursor: none; }
       if (best) { this.swap(best); return; }
       this.status = got === 'late' ? 'late' : 'current';
       start();
+      this.watch(kept);
       if (got === 'late') {                                  // the server answered after the game started: offer it
         asking.then((p) => {
           if (p && cmp(p.version, OWN) > 0) { this.available = p; this.status = 'available'; if (this.onAvailable) this.onAvailable(p.version); }
@@ -1117,6 +1145,22 @@ body.pad.in-game { cursor: none; }
       } catch (e) {
         return null;                                         // offline, or the server is asleep
       }
+    },
+    /** While the game runs: asks the server every few minutes (and when the tab comes back) for a newer version.
+     *  A newer page is downloaded and kept, then offered (main.js installs it at the next safe moment). */
+    watch(kept) {
+      let have = kept && cmp(kept.version, OWN) > 0 ? kept : null, busy = false, last = Date.now();
+      const check = async () => {
+        if (busy || this.available || this.status === 'updating') return;
+        busy = true; last = Date.now();
+        try {
+          const p = await this.ask(have);
+          if (p && cmp(p.version, OWN) > 0) { have = p; this.available = p; this.status = 'available'; if (this.onAvailable) this.onAvailable(p.version); }
+        } finally { busy = false; }
+      };
+      this.check = check;
+      setInterval(check, CHECK_EVERY);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - last > 60000) check(); });
     },
     /** Turns this page into the newer one (this copy's server and name carried over). */
     swap(page) {
@@ -1587,7 +1631,7 @@ body.pad.in-game { cursor: none; }
   // ---------------------------------------------------------------------------
   // Items (block items share their block id; plants are 100 + plant id)
   // ---------------------------------------------------------------------------
-  const I = { BUCKET: 200, WATER_BUCKET: 201 };
+  const I = { BUCKET: 200, WATER_BUCKET: 201, LAVA_BUCKET: 202 };
   const itemDefs = [];
   for (const d of defs) {
     if (!d || d.id === B.AIR || d.liquid || d.noItem) continue;   // lava, portals and gates cannot be carried
@@ -1599,6 +1643,7 @@ body.pad.in-game { cursor: none; }
   }
   itemDefs[I.BUCKET] = { id: I.BUCKET, name: 'Bucket', kind: 'bucket', max: 16, icon: null };
   itemDefs[I.WATER_BUCKET] = { id: I.WATER_BUCKET, name: 'Water Bucket', kind: 'water_bucket', max: 1, icon: null };
+  itemDefs[I.LAVA_BUCKET] = { id: I.LAVA_BUCKET, name: 'Lava Bucket', kind: 'lava_bucket', max: 1, icon: null };   // scooped from a lava block
 
   OM.I = I;
   OM.Items = {
@@ -1615,7 +1660,7 @@ body.pad.in-game { cursor: none; }
  * Pure rules and data (no DOM, no Three.js): the screens live in inventory.js and the
  * world hooks in interaction.js, which makes everything here easy to test on its own.
  *
- * Item ids: blocks 1-99 (the block id), plants 101-120, buckets 200-201, materials 210-237, food 240-246,
+ * Item ids: blocks 1-99 (the block id), plants 101-120, buckets 200-202, materials 210-237, food 240-246,
  *           bow 250, boat 251, glimmer jar 252, hand lantern 253, tools 300-319 (tier * 4 + kind), hoes 350-354, armour 400-419 (tier * 4 + piece).          */
 (function () {
   'use strict';
@@ -3175,7 +3220,7 @@ body.pad.in-game { cursor: none; }
       } else if (item.kind === 'material' || item.kind === 'igniter' || item.kind === 'seeker' || item.kind === 'food' || item.kind === 'seeds' || item.kind === 'bow' || item.kind === 'boat' || item.kind === 'companion' || item.kind === 'lantern') {
         drawSprite(ctx, materialSprite(item.kind === 'igniter' ? 'igniter' : item.material));
       } else {
-        drawBucket(ctx, item.kind === 'water_bucket');
+        drawBucket(ctx, item.kind === 'water_bucket' ? 'water' : item.kind === 'lava_bucket' ? 'lava' : '');
       }
       item.icon = c.toDataURL();
     }
@@ -3442,9 +3487,10 @@ body.pad.in-game { cursor: none; }
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.moveTo(13, 24); ctx.lineTo(51, 24); ctx.lineTo(46, 56); ctx.lineTo(18, 56); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = '#4c555e'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.fillStyle = water ? '#2f7fd0' : '#3b434b';
+    ctx.fillStyle = water === 'water' || water === true ? '#2f7fd0' : water === 'lava' ? '#e8601c' : '#3b434b';
     ctx.beginPath(); ctx.ellipse(32, 24, 19, 5, 0, 0, Math.PI * 2); ctx.fill();
-    if (water) { ctx.fillStyle = 'rgba(190,230,255,0.85)'; ctx.beginPath(); ctx.ellipse(26, 23, 6, 1.6, 0, 0, Math.PI * 2); ctx.fill(); }
+    if (water === 'water' || water === true) { ctx.fillStyle = 'rgba(190,230,255,0.85)'; ctx.beginPath(); ctx.ellipse(26, 23, 6, 1.6, 0, 0, Math.PI * 2); ctx.fill(); }
+    if (water === 'lava') { ctx.fillStyle = 'rgba(255,220,90,0.9)'; ctx.beginPath(); ctx.ellipse(27, 23, 7, 1.8, 0, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.ellipse(39, 25, 3, 1, 0, 0, Math.PI * 2); ctx.fill(); }
   }
 
   OM.Textures = {
@@ -4915,7 +4961,7 @@ body.pad.in-game { cursor: none; }
     }
   }
 
-  let minLight = 0.24;
+  let minLight = 0.32;
   function skyRaw(q) {
     const col = q % PA;
     const y = (q - col) / PA - 1;
@@ -5029,7 +5075,7 @@ body.pad.in-game { cursor: none; }
   function build(world, ch, uvTable, fancyLeaves) {
     fillPad(world, ch);
     fillLight(world, ch);
-    minLight = world.minLight || 0.24;
+    minLight = world.minLight || 0.32;
     gOpaque.reset(); gCutout.reset();
     const gen = world.gen;
     for (let lz = 0; lz < 16; lz++) for (let lx = 0; lx < 16; lx++) {
@@ -5169,7 +5215,7 @@ body.pad.in-game { cursor: none; }
       this.plantEdits = new Map();
       this.realm = 'meadow';                  // which world is loaded: 'meadow', 'ember' or 'end'
       this.realmData = { meadow: { edits: this.edits, waterEdits: this.waterEdits, plantEdits: this.plantEdits } };
-      this.minLight = 0.24;                   // the darkest a face may be shaded (caves are dark, the fire realm is not)
+      this.minLight = 0.32;                   // the darkest a face may be shaded (caves; 0.24 before 8.1.14; the fire realm is lighter)
       this.renderDistance = opts.renderDistance || 6;
       this.plantDistance = opts.plantDistance || 4;
       this.fancyLeaves = true;
@@ -5194,7 +5240,7 @@ body.pad.in-game { cursor: none; }
       this.realm = realm; this.gen = gen;
       const d = this.realmData[realm] || (this.realmData[realm] = { edits: new Map(), waterEdits: new Map(), plantEdits: new Map() });
       this.edits = d.edits; this.waterEdits = d.waterEdits; this.plantEdits = d.plantEdits;
-      this.minLight = gen.minLight || 0.24;
+      this.minLight = gen.minLight || 0.32;
       this.center = { cx: 1e9, cz: 1e9 }; this.wantedDirty = true;
       if (this.water) this.water.pending.clear();
     }
@@ -7363,7 +7409,7 @@ body.pad.in-game { cursor: none; }
         if (this.vel.y < -56) this.vel.y = -56;
         this.jumpCooldown -= dt;
         if (inp.jump && this.onGround && this.jumpCooldown <= 0) {
-          this.vel.y = JUMP_V; this.onGround = false; this.jumpCooldown = 0.12; this.exhaust += 0.05;
+          this.vel.y = JUMP_V; this.onGround = false; this.jumpCooldown = 0.12; this.exhaust += 0.025;
           if (this.sprinting) { this.vel.x += wx * 1.1; this.vel.z += wz * 1.1; }
         }
       }
@@ -7433,11 +7479,11 @@ body.pad.in-game { cursor: none; }
       if (BL.HOT[under] && !this.sneaking) { this.hotTimer += dt; if (this.hotTimer >= 1) { this.hotTimer = 0; this.damage(1, 'fire'); } } else this.hotTimer = 0;
       // ---- hunger: moving about makes you hungry; a full belly heals you, an empty one hurts ----
       if (this.creative) { this.food = this.maxFood; this.exhaust = 0; this.burning = 0; this.air = this.maxAir; }
-      this.exhaust += dt * (0.025 + (this.sprinting ? 0.09 : 0) + (this.inWater ? 0.02 : 0));
+      this.exhaust += dt * (0.0125 + (this.sprinting ? 0.045 : 0) + (this.inWater ? 0.01 : 0));   // half the old rate since 8.1.14
       if (this.exhaust >= 1) { this.exhaust -= 1; if (this.food > 0) { this.food--; if (this.onHunger) this.onHunger(this.food); } }
       if (this.health < this.maxHealth && this.time - this.lastDamage > 5 && this.food >= 14) {
         this.regenTimer += dt;
-        if (this.regenTimer > 2.5) { this.regenTimer = 0; this.health = Math.min(this.maxHealth, this.health + 1); this.exhaust += 0.5; }
+        if (this.regenTimer > 2.5) { this.regenTimer = 0; this.health = Math.min(this.maxHealth, this.health + 1); this.exhaust += 0.25; }
       }
       if (this.food <= 0) {
         this.starveTimer += dt;
@@ -7816,6 +7862,7 @@ body.pad.in-game { cursor: none; }
       this.net = null;                 // set while in a multiplayer room (explosions then spare the blocks)
       this.list = []; this.balls = []; this.arrows = []; this.kegs = [];
       this.target = null; this.spawnT = 2; this.realm = 'meadow'; this.daylight = 1; this.enabled = true;
+      this.creatures = true;     // false: a world made with Mobs off — no animals or monsters spawn (villagers and the Starwyrm still appear)
       this.onKill = null; this.onBossDeath = null; this.onHurtPlayer = null;
       Mob.glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
       const ballGeo = new THREE.BoxGeometry(0.34, 0.34, 0.34);
@@ -8032,6 +8079,7 @@ body.pad.in-game { cursor: none; }
       };
     }
     trySpawn() {
+      if (!this.creatures) return;
       const P = this.player.pos, table = this.spawnTable();
       const dark = this.realm !== 'meadow' || this.daylight < 0.32;
       const cap = this.realm === 'meadow' ? MAX_HOSTILE : this.realm === 'end' ? 3 : MAX_HOSTILE + 3;
@@ -9557,6 +9605,16 @@ body.pad.in-game { cursor: none; }
         return;
       }
       if (item.kind === 'bucket') {
+        if (hit && hit.kind === 'block' && hit.block === OM.B.LAVA && W.setBlock(hit.x, hit.y, hit.z, 0)) {   // scoop up lava
+          if (this.net) this.net.sendBlock(hit.x, hit.y, hit.z, 0);
+          if (this.player.creative) { /* the bucket stays empty in creative */ }
+          else if (stack.count > 1) { this.use(1); this.give(I.LAVA_BUCKET, 1); }
+          else this.inventory.setSelected(I.LAVA_BUCKET, 1);
+          this.swing(false);
+          this.burst(hit.x + 0.5, hit.y + 0.8, hit.z + 0.5, [255, 140, 40], 8, 0.6);
+          if (this.audio) this.audio.play('place', 'stone');
+          return;
+        }
         if (hit && hit.kind === 'water' && W.setWater(hit.x, hit.y, hit.z, 0)) {
           if (this.net) this.net.sendWater(hit.x, hit.y, hit.z, 0);
           if (this.player.creative) { /* the bucket stays empty in creative */ }
@@ -9598,6 +9656,18 @@ body.pad.in-game { cursor: none; }
           this.use(1);
           this.swing(false);
           if (this.audio) this.audio.play('place', 'grass');
+        }
+      } else if (item.kind === 'lava_bucket') {                 // pour the lava out again (it turns to obsidian in water)
+        if (this.player.intersectsBlock(tx, ty, tz)) return;
+        if (this.remote && this.remote.intersectsBlock(tx, ty, tz)) return;
+        const wet = W.getWater(tx, ty, tz) > 0;
+        const put = wet ? OM.B.OBSIDIAN : OM.B.LAVA;
+        if (wet) W.setWater(tx, ty, tz, 0);
+        if (W.setBlock(tx, ty, tz, put)) {
+          if (this.net) this.net.sendBlock(tx, ty, tz, put);
+          if (!this.player.creative) this.inventory.setSelected(I.BUCKET, 1);
+          this.swing(false);
+          if (this.audio) this.audio.play(wet ? 'splash' : 'place', wet ? 'small' : 'stone');
         }
       } else if (item.kind === 'water_bucket') {
         if (W.setWater(tx, ty, tz, OM.Water.SOURCE | OM.Water.FULL)) {
@@ -10021,10 +10091,13 @@ body.pad.in-game { cursor: none; }
   // eslint-disable-next-line no-control-regex
   const cleanName = (s) => String(s || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 16);
 
-  /** The multiplayer server this copy of the game was made for: window.OPEN_MEADOW_CONFIG.server (see index.html). */
+  /** The game's home server on Render: the Multiplayer screen links to it and uses it when nothing else is set. */
+  const HOME_SERVER = 'https://open-meadow.onrender.com';
+  /** The multiplayer server this copy of the game was made for: window.OPEN_MEADOW_CONFIG.server (see index.html),
+   *  else the home server. */
   function defaultServer() {
     const c = window.OPEN_MEADOW_CONFIG;
-    return c && typeof c.server === 'string' ? c.server.trim() : '';
+    return (c && typeof c.server === 'string' && c.server.trim()) || HOME_SERVER;
   }
   /** A player name built into this copy of the game (window.OPEN_MEADOW_CONFIG.name), or ''. It fills the Multiplayer
    *  dialog every time; the player can still type another name before joining. */
@@ -10212,6 +10285,7 @@ body.pad.in-game { cursor: none; }
 
   Net.COLORS = COLORS;
   Net.loadConfig = loadConfig;
+  Net.HOME_SERVER = HOME_SERVER;
   Net.saveConfig = saveConfig;
   Net.normalizeServer = normalizeServer;
   Net.isLocalHost = isLocalHost;
@@ -10546,6 +10620,7 @@ body.pad.in-game { cursor: none; }
       }
       $('mp-server').addEventListener('input', () => { clearTimeout(probeTimer); probeTimer = setTimeout(probe, 700); });
       $('mp-server').addEventListener('change', probe);
+      if ($('mp-use-home')) $('mp-use-home').addEventListener('click', (e) => { e.preventDefault(); $('mp-server').value = OM.Net.HOME_SERVER; probe(); });
       for (const id of ['mp-dl-html', 'mp-dl-zip']) $(id).addEventListener('click', (e) => { if ($(id).classList.contains('disabled')) e.preventDefault(); });
       const send = () => { const t = $('chat-input').value.trim(); if (t) api.onChatSend(t); api.onChatClose(false); };
       // Enter, the Send button, or a phone keyboard's "send" key (which may only submit the form)
@@ -11329,7 +11404,9 @@ body.pad.in-game { cursor: none; }
  * The extras of PlayStation controllers, through WebHID (Chrome, Edge, Opera; not Firefox or Safari):
  *   PS5 DualSense / DualSense Edge   light bar colour, player lights, rumble, adaptive triggers
  *   PS4 DualShock 4                  light bar colour, rumble
- * Buttons and sticks still come through the Gamepad API (engine/gamepad.js); this file only *sends* to the controller.
+ *   both                             the touchpad (a pointer for the menus and the inventory — engine/gamepad.js)
+ * Buttons and sticks still come through the Gamepad API (engine/gamepad.js); browsers do not report the touchpad there,
+ * so it is read here from the controller's own input reports.
  *
  * The browser asks once ("Open Meadow wants to connect to a HID device"): Settings → "Connect PlayStation controller".
  * After that the game reconnects by itself whenever the controller is plugged in or paired. On Linux the browser needs
@@ -11399,6 +11476,8 @@ body.pad.in-game { cursor: none; }
     // what the controller should show; update() sends it when it changes
     want: { r: 0, g: 0, b: 0, players: 0x04, strong: 0, weak: 0, left: Trigger.off(), right: Trigger.off() },
     sent: null, rumbleUntil: 0, sending: false, lastSend: 0,
+    // the touchpad, gathered between frames: movement of one finger, two-finger scrolling, taps and clicks
+    tp: { active: false, id: -1, x: 0, y: 0, two: false, dx: 0, dy: 0, sdy: 0, start: 0, dist: 0, taps: 0, clicks: 0, click: false, clickedHere: false, wasTwo: false, seen: 0 },
 
     /** Reconnects a controller the browser already allowed, and follows plugging in / out. */
     setup(onChange) {
@@ -11429,6 +11508,7 @@ body.pad.in-game { cursor: none; }
         return 'Could not open the controller (' + (e.message || e.name) + '). On Linux the browser needs access to /dev/hidraw — see the README.';
       }
       this.device = dev; this.kind = PRODUCTS[dev.productId] || 'ds5'; this.seq = 0; this.sentSetup = false; this.sent = null;
+      if (!dev.__omInput && dev.addEventListener) { dev.addEventListener('inputreport', (e) => { if (e.device === this.device || e.target === this.device) this.input(e.reportId, e.data); }); dev.__omInput = true; }
       const outs = [];
       for (const c of dev.collections || []) for (const r of c.outputReports || []) outs.push(r.reportId);
       this.bt = this.kind === 'ds5' ? outs.includes(0x31) && !outs.includes(0x02) : outs.includes(0x11) && !outs.includes(0x05);
@@ -11448,6 +11528,7 @@ body.pad.in-game { cursor: none; }
     },
     closed() {
       this.device = null; this.kind = ''; this.sent = null;
+      Object.assign(this.tp, { active: false, click: false, dx: 0, dy: 0, sdy: 0, taps: 0, clicks: 0 });
       if (this.onChange) this.onChange(false);
     },
     connected() { return !!this.device; },
@@ -11485,6 +11566,47 @@ body.pad.in-game { cursor: none; }
       this.sending = true; this.lastSend = now;
       this.sent = { r: w.r, g: w.g, b: w.b, players: w.players, strong: w.strong, weak: w.weak, left: w.left.slice(), right: w.right.slice() };
       this.device.sendReport(rep.id, rep.data).catch(() => { this.sent = null; }).then(() => { this.sending = false; });
+    },
+
+    // ------------------------------------------------------------ the touchpad (input reports)
+    /** Reads the touchpad from an input report. Offsets follow the Linux driver: the DualSense full report has the two
+     *  touch points at byte 32 (one byte later over Bluetooth), the DualShock 4 at 34 (USB) / 36 (Bluetooth); the
+     *  touchpad button is bit 1 of the third button byte. Each point: bit 7 of the first byte set = not touching,
+     *  then a 12-bit x (0–1919) and a 12-bit y (0–1079 on a DualSense, 0–942 on a DualShock 4). */
+    input(id, d) {
+      let at, btn;
+      if (this.kind === 'ds5') {
+        const base = id === 0x01 && !this.bt ? 0 : id === 0x31 ? 1 : -1;
+        if (base < 0) return;
+        at = base + 32; btn = base + 9;
+      } else if (id === 0x01 && !this.bt) { at = 34; btn = 6; }
+      else if (id === 0x11) { at = 36; btn = 8; }
+      else return;
+      if (!d || d.byteLength < at + 8) return;
+      const pt = (o) => {
+        const c = d.getUint8(o), b2 = d.getUint8(o + 2);
+        return { on: !(c & 0x80), id: c & 0x7f, x: d.getUint8(o + 1) | ((b2 & 0x0f) << 8), y: (b2 >> 4) | (d.getUint8(o + 3) << 4) };
+      };
+      const a = pt(at), b = pt(at + 4), t = this.tp, now = performance.now();
+      t.seen = now;
+      if (a.on) {
+        if (t.active && t.id === a.id) {
+          const mx = a.x - t.x, my = a.y - t.y;
+          if (b.on) { t.sdy += my; t.wasTwo = true; } else { t.dx += mx; t.dy += my; }
+          t.dist += Math.abs(mx) + Math.abs(my);
+        } else { t.start = now; t.dist = 0; t.clickedHere = false; t.wasTwo = b.on; }
+        t.x = a.x; t.y = a.y; t.id = a.id;
+      } else if (t.active && now - t.start < 230 && t.dist < 45 && !t.clickedHere && !t.wasTwo) t.taps++;   // a quick tap
+      t.active = a.on; t.two = b.on;
+      const click = !!(d.getUint8(btn) & 0x02);
+      if (click && !t.click) { t.clicks++; t.clickedHere = true; }
+      t.click = click;
+    },
+    /** What the touchpad did since the last call (once a frame). */
+    takeTouch() {
+      const t = this.tp, out = { dx: t.dx, dy: t.dy, sdy: t.sdy, taps: t.taps, clicks: t.clicks, click: t.click, active: t.active, two: t.two };
+      t.dx = t.dy = t.sdy = 0; t.taps = t.clicks = 0;
+      return out;
     },
 
     // ------------------------------------------------------------ output reports
@@ -11542,6 +11664,9 @@ body.pad.in-game { cursor: none; }
  *   In menus           D-pad or left stick move between buttons · ✕ / A press · ○ / B back · ← → change sliders and lists
  *   In the inventory   left stick moves a pointer (the D-pad jumps between slots) · ✕ / A pick up or put down
  *                      □ / X take half or put one · △ / Y move the stack across · ○ / B close
+ *   Touchpad (PS5/PS4, once connected in engine/hidpad.js) — in menus, the pause screen and the inventory: slide a
+ *                      finger to move a pointer, click the pad (or tap it) to click, two fingers to scroll, hold the
+ *                      click on a slider to drag it
  *
  * Works through the Gamepad API (navigator.getGamepads), polled once a frame from main.js. Button prompts follow the
  * controller in use (✕ ○ □ △ for PlayStation, A B X Y for Xbox and others). Pure input handling + a little DOM for the
@@ -11574,7 +11699,7 @@ body.pad.in-game { cursor: none; }
   const Pad = {
     api: null, index: -1, kind: 'other', active: false,
     prev: [], held: {}, repeatT: 0, repeatDir: '', sprintLatch: false,
-    cursor: { x: 0, y: 0, el: null }, hoverEl: null, focusEl: null,
+    cursor: { x: 0, y: 0, el: null }, hoverEl: null, focusEl: null, pointer: false, dragEl: null,
     move: { x: 0, y: 0 },          // left stick, for the game (main.js reads it in moveInput)
     jump: false, sneak: false, sprint: false,
 
@@ -11635,6 +11760,7 @@ body.pad.in-game { cursor: none; }
 
     /** Once a frame. */
     update(dt) {
+      if (this.api) this.touchUpdate(dt);
       const gp = this.api && this.get();
       if (!gp) return;
       const b = gp.buttons, ax = gp.axes;
@@ -11663,7 +11789,7 @@ body.pad.in-game { cursor: none; }
     // ------------------------------------------------------------------ in the game
     game(dt, now, pressed, lx, ly, rx, ry) {
       const A = this.api, inp = A.input;
-      this.showCursor(false); this.setFocus(null);
+      this.showCursor(false); this.setFocus(null); this.pointer = false;
       this.move.x = lx; this.move.y = ly;
       const mag = Math.hypot(lx, ly);
       if (pressed(BTN.L3)) this.sprintLatch = !this.sprintLatch;
@@ -11691,15 +11817,16 @@ body.pad.in-game { cursor: none; }
     // ------------------------------------------------------------------ menus: move between buttons
     menus(dt, now, pressed, lx, ly, st) {
       const A = this.api;
-      this.showCursor(false);
+      if (!this.pointer) this.showCursor(false);
       if (st === 'chat') {                                   // typing needs a keyboard; the controller can close it
         if (pressed(BTN.B) || pressed(BTN.START) || pressed(BTN.UP)) A.closeChat();
         return;
       }
       const root = this.screen();
       if (!root) return;
-      if (!this.focusEl || !root.contains(this.focusEl) || !visible(this.focusEl)) this.setFocus(firstIn(root));
+      if (!this.pointer && (!this.focusEl || !root.contains(this.focusEl) || !visible(this.focusEl))) this.setFocus(firstIn(root));
       const dir = this.direction(dt, now, lx, ly);
+      if (dir && this.pointer) { this.pointer = false; this.showCursor(false); }
       const f = this.focusEl;
       if (dir) {
         if ((dir === 'left' || dir === 'right') && f && adjust(f, dir === 'right' ? 1 : -1)) { /* changed a slider or list */ }
@@ -11724,13 +11851,13 @@ body.pad.in-game { cursor: none; }
       const list = Array.from(document.querySelectorAll('.screen')).filter((s) => !s.classList.contains('hidden') && visible(s) && s.id !== 'loading-screen');
       return list.length ? list[list.length - 1] : null;
     },
-    setFocus(el) {
+    setFocus(el, byPointer) {
       if (this.focusEl) this.focusEl.classList.remove('pad-focus');
       this.focusEl = el;
       if (el) {
         el.classList.add('pad-focus');
         try { el.focus({ preventScroll: true }); } catch (e) { /* not focusable */ }
-        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        if (!byPointer) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       }
     },
 
@@ -11756,17 +11883,79 @@ body.pad.in-game { cursor: none; }
         if (el) el.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: c.x, clientY: c.y }));
         if (el !== this.hoverEl) { this.hoverEl = el; if (el) el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: c.x, clientY: c.y })); }
       }
-      const click = (button, shift) => {
-        if (!el) return;
-        const o = { bubbles: true, cancelable: true, clientX: c.x, clientY: c.y, button, shiftKey: !!shift };
-        el.dispatchEvent(new MouseEvent('mousedown', o));
-        el.dispatchEvent(new MouseEvent('mouseup', o));
-        if (button === 0 && !el.closest('.slot, [data-item]')) el.dispatchEvent(new MouseEvent('click', o));
-      };
+      const click = (button, shift) => this.clickAt(button, shift);
       if (pressed(BTN.A)) click(0);
       if (pressed(BTN.X)) click(2);
       if (pressed(BTN.Y)) click(0, true);
       if (pressed(BTN.B) || pressed(BTN.START)) { this.showCursor(false); A.closeInventory(); }
+    },
+    /** A click where the pointer is (inventory slots take mousedown, everything else a normal click). */
+    clickAt(button, shift) {
+      const c = this.cursor, el = document.elementFromPoint(c.x, c.y);
+      if (!el) return;
+      const o = { bubbles: true, cancelable: true, clientX: c.x, clientY: c.y, button, shiftKey: !!shift };
+      el.dispatchEvent(new MouseEvent('mousedown', o));
+      el.dispatchEvent(new MouseEvent('mouseup', o));
+      if (button !== 0 || el.closest('#inventory-screen .slot, #inventory-screen [data-item]')) return;
+      const ctl = el.closest('input, select');
+      if (ctl && ctl.tagName === 'INPUT' && ctl.type === 'range') { this.dragEl = ctl; this.slide(ctl); return; }
+      if (ctl && ctl.tagName === 'SELECT') { adjust(ctl, 1); return; }
+      el.dispatchEvent(new MouseEvent('click', o));
+    },
+    /** Sets a slider from where the pointer is. */
+    slide(el) {
+      const r = el.getBoundingClientRect(), min = Number(el.min) || 0, max = Number(el.max) || 100, step = Number(el.step) || 1;
+      const f = Math.max(0, Math.min(1, (this.cursor.x - r.left) / Math.max(1, r.width)));
+      const v = Math.round((min + f * (max - min)) / step) * step;
+      if (String(v) === el.value) return;
+      el.value = String(v);
+      el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+    },
+    /** The PlayStation touchpad as a pointer, in every screen except the game itself (read in engine/hidpad.js). */
+    touchUpdate(dt) {
+      const H = OM.HidPad;
+      if (!H || !H.connected()) return;
+      const t = H.takeTouch(), st = this.api.state();
+      if (st === 'playing' || st === 'chat' || st === 'loading' || st === 'boot') {
+        this.dragEl = null;
+        if (this.pointer) { this.pointer = false; this.showCursor(false); }
+        return;
+      }
+      const moved = t.dx || t.dy || t.sdy, acted = t.clicks || t.taps;
+      if (!moved && !acted && !this.dragEl) return;
+      if (!this.active) this.setActive(true);
+      const c = this.cursor;
+      if (!c.el) this.makeCursor();
+      if (!this.pointer || c.el.classList.contains('hidden')) {           // start where the highlight was, else the middle
+        const r = this.focusEl && visible(this.focusEl) ? this.focusEl.getBoundingClientRect() : null;
+        c.x = r ? r.left + r.width / 2 : innerWidth / 2; c.y = r ? r.top + r.height / 2 : innerHeight / 2;
+        this.pointer = true; this.showCursor(true);
+      }
+      const k = innerWidth * 1.15 / 1920;                                  // a full swipe crosses the screen
+      c.x = Math.max(2, Math.min(innerWidth - 2, c.x + t.dx * k)); c.y = Math.max(2, Math.min(innerHeight - 2, c.y + t.dy * k));
+      c.el.style.transform = 'translate(' + c.x + 'px,' + c.y + 'px)';
+      const el = document.elementFromPoint(c.x, c.y);
+      if (t.dx || t.dy) {
+        if (el) el.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: c.x, clientY: c.y }));
+        if (el !== this.hoverEl) { this.hoverEl = el; if (el) el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: c.x, clientY: c.y })); }
+        if (st !== 'inventory') {                                         // the highlight follows the pointer
+          const f = el && el.closest(FOCUSABLE);
+          if (f && f !== this.focusEl && visible(f)) { this.setFocus(f, true); }
+          else if (!f && this.focusEl) this.setFocus(null);
+        }
+      }
+      if (t.sdy && el) {                                                   // two fingers: scroll what is under the pointer
+        const can = (e) => e.scrollHeight > e.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(e).overflowY);
+        let s = el;
+        while (s && s !== document.body && !can(s)) s = s.parentElement;
+        if (!s || s === document.body) {                                   // off the panel: scroll the open screen's list
+          const root = this.screen();
+          s = root ? Array.from(root.querySelectorAll('*')).find((e) => can(e) && visible(e)) : null;
+        }
+        if (s && s !== document.body) s.scrollTop -= t.sdy * k * 1.4;          // natural: fingers up, page down
+      }
+      if (this.dragEl) { if (t.click) this.slide(this.dragEl); else this.dragEl = null; }
+      for (let i = 0; i < Math.min(2, t.clicks + t.taps); i++) this.clickAt(0, false);
     },
     makeCursor() {
       const el = document.createElement('div');
@@ -12649,6 +12838,7 @@ body.pad.in-game { cursor: none; }
   const STEP = 1 / 120;
   const SAVE_KEY = 'openmeadow.save.v1', SETTINGS_KEY = 'openmeadow.settings.v1', SEED_KEY = 'openmeadow.newseed';
   const HID_ASKED = 'openmeadow.hid.asked', HID_LATER = 'openmeadow.hid.later';   // the PS controller permission card
+  const NEW_MOBS = 'openmeadow.newmobs';   // the Mobs choice for the next new world ('off' = no animals or monsters)
   const MODE_KEY = 'openmeadow.mode';   // the last game mode chosen (a new world starts in it)
   const MP_SAVE = 'openmeadow.mpsave.v1:'; // multiplayer keeps only the inventory locally; the world itself lives on the server
   const DEFAULTS = {
@@ -12801,7 +12991,7 @@ body.pad.in-game { cursor: none; }
               float shimmer = 0.9 + 0.1 * sin(vOmWorld.x * 3.1 + uTime * 1.3) * sin(vOmWorld.z * 2.7 - uTime * 0.9) + 0.05 * sin(uTime * 2.1 + vOmWorld.y * 5.0);
               totalEmissiveRadiance += diffuseColor.rgb * shimmer * 0.95;
             }
-            totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.82, 0.58) * (vLamp * vLamp * 0.75);   // glowlamps, lava and the like light up caves and nights`)
+            totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.82, 0.58) * min(1.2, vLamp * vLamp * 7.5);   // glowlamps, lava and torches light up caves and nights (10x stronger since 8.1.14, capped below white)`)
           .replace('#include <fog_fragment>', `if (vWet > 0.5) {
               vec2 cp = vOmWorld.xz * 0.9 + vOmWorld.y * 0.3;
               float c1 = sin(cp.x * 2.1 + uTime * 1.3) * sin(cp.y * 2.3 - uTime * 1.1);
@@ -12865,6 +13055,9 @@ body.pad.in-game { cursor: none; }
       seed = Number.isFinite(pending) && pending ? pending : (Math.random() * 2147483646 + 1) | 0;
       store.remove(SEED_KEY);
     }
+    // creatures: chosen when the world was made (New World → Mobs); old saves and shared worlds have them
+    G.mobsOn = mp ? true : save ? save.mobs !== false : store.get(NEW_MOBS) !== 'off';
+    if (!mp && !save) store.remove(NEW_MOBS);
     G.save = save; G.seed = seed;
     G.fog.color = new THREE.Color();
 
@@ -12915,6 +13108,7 @@ body.pad.in-game { cursor: none; }
       return y < 34 ? 'dungeon' : 'village';
     };
     G.mobs = new OM.Mobs(G.world, G.scene, { player: G.player, audio: G.audio, toast, give: (id, n) => G.interaction.give(id, n) });
+    G.mobs.creatures = G.mobsOn;
     G.mobs.onBossDeath = () => { G.endState.bossDead = true; G.endState.bossHealth = null; G.endingTimer = 2.8; OM.Realms.openExit(G.world, null); };
     G.interaction.mobs = G.mobs;
     G.boats = new OM.Boats(G.world, G.scene);
@@ -13055,7 +13249,7 @@ body.pad.in-game { cursor: none; }
     show('death-screen', s === 'dead');
     show('hud', s === 'playing' || s === 'inventory' || s === 'chat');
     show('ending-screen', s === 'ending');
-    if (s !== 'menu' && s !== 'paused') { show('settings-screen', false); show('controls-screen', false); show('mp-screen', false); show('music-screen', false); }
+    if (s !== 'menu' && s !== 'paused') { show('settings-screen', false); show('controls-screen', false); show('mp-screen', false); show('music-screen', false); show('newworld-screen', false); }
     document.body.classList.toggle('in-game', s === 'playing');
     if (s !== 'playing') { clearInput(); setLockHint(false); }
     if (s !== 'inventory' && G.inventory && G.inventory.isOpen) G.inventory.close();
@@ -13069,6 +13263,7 @@ body.pad.in-game { cursor: none; }
     }
     if (s === 'paused' && G.started) saveGame(true);
     if (G.hidOffer) G.hidOffer();
+    if (G.autoUpdate) G.autoUpdate();
   }
   function clearInput() {
     const i = G.input;
@@ -13219,7 +13414,7 @@ body.pad.in-game { cursor: none; }
     const on = H.supported && ps && !H.connected() && store.get(HID_LATER) !== '1' && (G.state === 'menu' || G.state === 'paused');
     if (on) {
       $('hid-offer-name').textContent = k === 'ps5' ? 'PS5 controller' : 'PS4 controller';
-      $('hid-offer-what').textContent = k === 'ps5' ? 'light bar, rumble and adaptive triggers' : 'light bar and rumble';
+      $('hid-offer-what').textContent = k === 'ps5' ? 'light bar, rumble, adaptive triggers and touchpad' : 'light bar, rumble and touchpad';
     }
     el.classList.toggle('hidden', !on);
   }
@@ -13289,9 +13484,9 @@ body.pad.in-game { cursor: none; }
       closeChat: () => closeChat(false),
       music: () => openMusic(),
       back: () => {
-        const sub = visibleId(['music-screen', 'settings-screen', 'controls-screen', 'mp-screen']);
+        const sub = visibleId(['music-screen', 'settings-screen', 'controls-screen', 'mp-screen', 'newworld-screen']);
         if (sub) {
-          const btn = { 'music-screen': 'btn-music-back', 'settings-screen': 'btn-settings-back', 'controls-screen': 'btn-controls-back', 'mp-screen': 'mp-back' }[sub];
+          const btn = { 'music-screen': 'btn-music-back', 'settings-screen': 'btn-settings-back', 'controls-screen': 'btn-controls-back', 'mp-screen': 'mp-back', 'newworld-screen': 'nw-back' }[sub];
           if ($(btn) && !$(btn).classList.contains('hidden') && $(btn).offsetParent) $(btn).click(); else closeSub(sub);
         } else if (G.state === 'paused') resume();
       },
@@ -13447,7 +13642,18 @@ body.pad.in-game { cursor: none; }
     U.onBeforeSwap = () => { if (G.started) saveGame(true); };
     const offer = (v) => {
       for (const b of document.querySelectorAll('.btn-update')) { b.textContent = '⬆ Update to v' + v; b.classList.remove('hidden'); }
-      toast('Open Meadow v' + v + ' is ready — use "Update" on the title or pause screen', 4200);
+      if (G.autoUpdate()) return;
+      toast('Open Meadow v' + v + ' downloaded — it installs by itself when you pause or open the title screen', 4600);
+    };
+    // auto-update: a newer version from the server installs itself (world saved first) at a calm moment —
+    // on the title screen, or when the game is paused. Never in the middle of playing or in a shared room.
+    G.autoUpdate = () => {
+      if (!U.available || G.mp || G.updating) return false;
+      if (!(G.state === 'menu' || G.state === 'paused' || G.state === 'loading' || G.state === 'boot' || !G.started)) return false;
+      G.updating = true;
+      toast('Updating to v' + U.available.version + '…', 3000);
+      setTimeout(() => U.updateNow(), 900);
+      return true;
     };
     U.onAvailable = offer;
     if (U.available) offer(U.available.version);
@@ -13458,15 +13664,22 @@ body.pad.in-game { cursor: none; }
     setupUpdates();
     if (OM.VERSION) document.title = 'Open Meadow v' + OM.VERSION;
     bindClick('btn-start', startOrContinue);
-    bindClick('btn-new', () => {
+    bindClick('btn-new', () => {                         // New World: choose Mobs on / off, then make it
+      show('nw-warn', !!(G.save || G.started));
+      $('nw-mobs').value = G.mobsOn === false ? 'off' : 'on';
+      openSub('newworld-screen', 'menu-screen');
+    });
+    bindClick('nw-back', () => closeSub('newworld-screen'));
+    bindClick('nw-create', () => {
       if ((G.save || G.started) && !G.confirmNew) {
         G.confirmNew = true;
-        $('btn-new').textContent = 'Click again to replace your world';
-        setTimeout(() => { G.confirmNew = false; $('btn-new').textContent = 'New World'; }, 3500);
+        $('nw-create').textContent = 'Click again to replace your world';
+        setTimeout(() => { G.confirmNew = false; $('nw-create').textContent = 'Create World'; }, 3500);
         return;
       }
       store.remove(SAVE_KEY);
       store.set(SEED_KEY, String((Math.random() * 2147483646 + 1) | 0));
+      store.set(NEW_MOBS, $('nw-mobs').value === 'off' ? 'off' : 'on');
       G.started = false; // stops the unload handler from re-saving the old world
       window.location.reload();
     });
@@ -14094,7 +14307,7 @@ body.pad.in-game { cursor: none; }
     const data = {
       version: 1, seed: G.seed, time: G.sky.time, savedAt: Date.now(),
       player: { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, pitch: P.pitch, health: P.health, food: P.food },
-      realm: G.realm, gatePos: G.gatePos, end: G.endState, bedSpawn: G.bedSpawn || null, mode: G.mode,
+      realm: G.realm, gatePos: G.gatePos, end: G.endState, bedSpawn: G.bedSpawn || null, mode: G.mode, mobs: G.mobsOn !== false,
       inventory: G.inventory.serialize(), furnaces: OM.Furnaces.serialize(), chests: OM.Chests.serialize(), boats: G.boats.serialize(), companion: G.companion.serialize(), world: G.world.serialize()
     };
     const ok = store.set(SAVE_KEY, JSON.stringify(data));

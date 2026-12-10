@@ -1065,7 +1065,7 @@
       } else if (item.kind === 'material' || item.kind === 'igniter' || item.kind === 'seeker' || item.kind === 'food' || item.kind === 'seeds' || item.kind === 'bow' || item.kind === 'boat' || item.kind === 'companion' || item.kind === 'lantern') {
         drawSprite(ctx, materialSprite(item.kind === 'igniter' ? 'igniter' : item.material));
       } else {
-        drawBucket(ctx, item.kind === 'water_bucket');
+        drawBucket(ctx, item.kind === 'water_bucket' ? 'water' : item.kind === 'lava_bucket' ? 'lava' : '');
       }
       item.icon = c.toDataURL();
     }
@@ -1332,9 +1332,10 @@
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.moveTo(13, 24); ctx.lineTo(51, 24); ctx.lineTo(46, 56); ctx.lineTo(18, 56); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = '#4c555e'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.fillStyle = water ? '#2f7fd0' : '#3b434b';
+    ctx.fillStyle = water === 'water' || water === true ? '#2f7fd0' : water === 'lava' ? '#e8601c' : '#3b434b';
     ctx.beginPath(); ctx.ellipse(32, 24, 19, 5, 0, 0, Math.PI * 2); ctx.fill();
-    if (water) { ctx.fillStyle = 'rgba(190,230,255,0.85)'; ctx.beginPath(); ctx.ellipse(26, 23, 6, 1.6, 0, 0, Math.PI * 2); ctx.fill(); }
+    if (water === 'water' || water === true) { ctx.fillStyle = 'rgba(190,230,255,0.85)'; ctx.beginPath(); ctx.ellipse(26, 23, 6, 1.6, 0, 0, Math.PI * 2); ctx.fill(); }
+    if (water === 'lava') { ctx.fillStyle = 'rgba(255,220,90,0.9)'; ctx.beginPath(); ctx.ellipse(27, 23, 7, 1.8, 0, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.ellipse(39, 25, 3, 1, 0, 0, Math.PI * 2); ctx.fill(); }
   }
 
   OM.Textures = {

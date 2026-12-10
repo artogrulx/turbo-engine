@@ -10,6 +10,9 @@
  *   In menus           D-pad or left stick move between buttons · ✕ / A press · ○ / B back · ← → change sliders and lists
  *   In the inventory   left stick moves a pointer (the D-pad jumps between slots) · ✕ / A pick up or put down
  *                      □ / X take half or put one · △ / Y move the stack across · ○ / B close
+ *   Touchpad (PS5/PS4, once connected in engine/hidpad.js) — in menus, the pause screen and the inventory: slide a
+ *                      finger to move a pointer, click the pad (or tap it) to click, two fingers to scroll, hold the
+ *                      click on a slider to drag it
  *
  * Works through the Gamepad API (navigator.getGamepads), polled once a frame from main.js. Button prompts follow the
  * controller in use (✕ ○ □ △ for PlayStation, A B X Y for Xbox and others). Pure input handling + a little DOM for the
@@ -42,7 +45,7 @@
   const Pad = {
     api: null, index: -1, kind: 'other', active: false,
     prev: [], held: {}, repeatT: 0, repeatDir: '', sprintLatch: false,
-    cursor: { x: 0, y: 0, el: null }, hoverEl: null, focusEl: null,
+    cursor: { x: 0, y: 0, el: null }, hoverEl: null, focusEl: null, pointer: false, dragEl: null,
     move: { x: 0, y: 0 },          // left stick, for the game (main.js reads it in moveInput)
     jump: false, sneak: false, sprint: false,
 
@@ -103,6 +106,7 @@
 
     /** Once a frame. */
     update(dt) {
+      if (this.api) this.touchUpdate(dt);
       const gp = this.api && this.get();
       if (!gp) return;
       const b = gp.buttons, ax = gp.axes;
@@ -131,7 +135,7 @@
     // ------------------------------------------------------------------ in the game
     game(dt, now, pressed, lx, ly, rx, ry) {
       const A = this.api, inp = A.input;
-      this.showCursor(false); this.setFocus(null);
+      this.showCursor(false); this.setFocus(null); this.pointer = false;
       this.move.x = lx; this.move.y = ly;
       const mag = Math.hypot(lx, ly);
       if (pressed(BTN.L3)) this.sprintLatch = !this.sprintLatch;
@@ -159,15 +163,16 @@
     // ------------------------------------------------------------------ menus: move between buttons
     menus(dt, now, pressed, lx, ly, st) {
       const A = this.api;
-      this.showCursor(false);
+      if (!this.pointer) this.showCursor(false);
       if (st === 'chat') {                                   // typing needs a keyboard; the controller can close it
         if (pressed(BTN.B) || pressed(BTN.START) || pressed(BTN.UP)) A.closeChat();
         return;
       }
       const root = this.screen();
       if (!root) return;
-      if (!this.focusEl || !root.contains(this.focusEl) || !visible(this.focusEl)) this.setFocus(firstIn(root));
+      if (!this.pointer && (!this.focusEl || !root.contains(this.focusEl) || !visible(this.focusEl))) this.setFocus(firstIn(root));
       const dir = this.direction(dt, now, lx, ly);
+      if (dir && this.pointer) { this.pointer = false; this.showCursor(false); }
       const f = this.focusEl;
       if (dir) {
         if ((dir === 'left' || dir === 'right') && f && adjust(f, dir === 'right' ? 1 : -1)) { /* changed a slider or list */ }
@@ -192,13 +197,13 @@
       const list = Array.from(document.querySelectorAll('.screen')).filter((s) => !s.classList.contains('hidden') && visible(s) && s.id !== 'loading-screen');
       return list.length ? list[list.length - 1] : null;
     },
-    setFocus(el) {
+    setFocus(el, byPointer) {
       if (this.focusEl) this.focusEl.classList.remove('pad-focus');
       this.focusEl = el;
       if (el) {
         el.classList.add('pad-focus');
         try { el.focus({ preventScroll: true }); } catch (e) { /* not focusable */ }
-        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        if (!byPointer) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       }
     },
 
@@ -224,17 +229,79 @@
         if (el) el.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: c.x, clientY: c.y }));
         if (el !== this.hoverEl) { this.hoverEl = el; if (el) el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: c.x, clientY: c.y })); }
       }
-      const click = (button, shift) => {
-        if (!el) return;
-        const o = { bubbles: true, cancelable: true, clientX: c.x, clientY: c.y, button, shiftKey: !!shift };
-        el.dispatchEvent(new MouseEvent('mousedown', o));
-        el.dispatchEvent(new MouseEvent('mouseup', o));
-        if (button === 0 && !el.closest('.slot, [data-item]')) el.dispatchEvent(new MouseEvent('click', o));
-      };
+      const click = (button, shift) => this.clickAt(button, shift);
       if (pressed(BTN.A)) click(0);
       if (pressed(BTN.X)) click(2);
       if (pressed(BTN.Y)) click(0, true);
       if (pressed(BTN.B) || pressed(BTN.START)) { this.showCursor(false); A.closeInventory(); }
+    },
+    /** A click where the pointer is (inventory slots take mousedown, everything else a normal click). */
+    clickAt(button, shift) {
+      const c = this.cursor, el = document.elementFromPoint(c.x, c.y);
+      if (!el) return;
+      const o = { bubbles: true, cancelable: true, clientX: c.x, clientY: c.y, button, shiftKey: !!shift };
+      el.dispatchEvent(new MouseEvent('mousedown', o));
+      el.dispatchEvent(new MouseEvent('mouseup', o));
+      if (button !== 0 || el.closest('#inventory-screen .slot, #inventory-screen [data-item]')) return;
+      const ctl = el.closest('input, select');
+      if (ctl && ctl.tagName === 'INPUT' && ctl.type === 'range') { this.dragEl = ctl; this.slide(ctl); return; }
+      if (ctl && ctl.tagName === 'SELECT') { adjust(ctl, 1); return; }
+      el.dispatchEvent(new MouseEvent('click', o));
+    },
+    /** Sets a slider from where the pointer is. */
+    slide(el) {
+      const r = el.getBoundingClientRect(), min = Number(el.min) || 0, max = Number(el.max) || 100, step = Number(el.step) || 1;
+      const f = Math.max(0, Math.min(1, (this.cursor.x - r.left) / Math.max(1, r.width)));
+      const v = Math.round((min + f * (max - min)) / step) * step;
+      if (String(v) === el.value) return;
+      el.value = String(v);
+      el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+    },
+    /** The PlayStation touchpad as a pointer, in every screen except the game itself (read in engine/hidpad.js). */
+    touchUpdate(dt) {
+      const H = OM.HidPad;
+      if (!H || !H.connected()) return;
+      const t = H.takeTouch(), st = this.api.state();
+      if (st === 'playing' || st === 'chat' || st === 'loading' || st === 'boot') {
+        this.dragEl = null;
+        if (this.pointer) { this.pointer = false; this.showCursor(false); }
+        return;
+      }
+      const moved = t.dx || t.dy || t.sdy, acted = t.clicks || t.taps;
+      if (!moved && !acted && !this.dragEl) return;
+      if (!this.active) this.setActive(true);
+      const c = this.cursor;
+      if (!c.el) this.makeCursor();
+      if (!this.pointer || c.el.classList.contains('hidden')) {           // start where the highlight was, else the middle
+        const r = this.focusEl && visible(this.focusEl) ? this.focusEl.getBoundingClientRect() : null;
+        c.x = r ? r.left + r.width / 2 : innerWidth / 2; c.y = r ? r.top + r.height / 2 : innerHeight / 2;
+        this.pointer = true; this.showCursor(true);
+      }
+      const k = innerWidth * 1.15 / 1920;                                  // a full swipe crosses the screen
+      c.x = Math.max(2, Math.min(innerWidth - 2, c.x + t.dx * k)); c.y = Math.max(2, Math.min(innerHeight - 2, c.y + t.dy * k));
+      c.el.style.transform = 'translate(' + c.x + 'px,' + c.y + 'px)';
+      const el = document.elementFromPoint(c.x, c.y);
+      if (t.dx || t.dy) {
+        if (el) el.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: c.x, clientY: c.y }));
+        if (el !== this.hoverEl) { this.hoverEl = el; if (el) el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: c.x, clientY: c.y })); }
+        if (st !== 'inventory') {                                         // the highlight follows the pointer
+          const f = el && el.closest(FOCUSABLE);
+          if (f && f !== this.focusEl && visible(f)) { this.setFocus(f, true); }
+          else if (!f && this.focusEl) this.setFocus(null);
+        }
+      }
+      if (t.sdy && el) {                                                   // two fingers: scroll what is under the pointer
+        const can = (e) => e.scrollHeight > e.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(e).overflowY);
+        let s = el;
+        while (s && s !== document.body && !can(s)) s = s.parentElement;
+        if (!s || s === document.body) {                                   // off the panel: scroll the open screen's list
+          const root = this.screen();
+          s = root ? Array.from(root.querySelectorAll('*')).find((e) => can(e) && visible(e)) : null;
+        }
+        if (s && s !== document.body) s.scrollTop -= t.sdy * k * 1.4;          // natural: fingers up, page down
+      }
+      if (this.dragEl) { if (t.click) this.slide(this.dragEl); else this.dragEl = null; }
+      for (let i = 0; i < Math.min(2, t.clicks + t.taps); i++) this.clickAt(0, false);
     },
     makeCursor() {
       const el = document.createElement('div');

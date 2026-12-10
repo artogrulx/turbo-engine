@@ -335,6 +335,7 @@
       this.net = null;                 // set while in a multiplayer room (explosions then spare the blocks)
       this.list = []; this.balls = []; this.arrows = []; this.kegs = [];
       this.target = null; this.spawnT = 2; this.realm = 'meadow'; this.daylight = 1; this.enabled = true;
+      this.creatures = true;     // false: a world made with Mobs off — no animals or monsters spawn (villagers and the Starwyrm still appear)
       this.onKill = null; this.onBossDeath = null; this.onHurtPlayer = null;
       Mob.glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
       const ballGeo = new THREE.BoxGeometry(0.34, 0.34, 0.34);
@@ -551,6 +552,7 @@
       };
     }
     trySpawn() {
+      if (!this.creatures) return;
       const P = this.player.pos, table = this.spawnTable();
       const dark = this.realm !== 'meadow' || this.daylight < 0.32;
       const cap = this.realm === 'meadow' ? MAX_HOSTILE : this.realm === 'end' ? 3 : MAX_HOSTILE + 3;

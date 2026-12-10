@@ -242,7 +242,7 @@
         if (this.vel.y < -56) this.vel.y = -56;
         this.jumpCooldown -= dt;
         if (inp.jump && this.onGround && this.jumpCooldown <= 0) {
-          this.vel.y = JUMP_V; this.onGround = false; this.jumpCooldown = 0.12; this.exhaust += 0.05;
+          this.vel.y = JUMP_V; this.onGround = false; this.jumpCooldown = 0.12; this.exhaust += 0.025;
           if (this.sprinting) { this.vel.x += wx * 1.1; this.vel.z += wz * 1.1; }
         }
       }
@@ -312,11 +312,11 @@
       if (BL.HOT[under] && !this.sneaking) { this.hotTimer += dt; if (this.hotTimer >= 1) { this.hotTimer = 0; this.damage(1, 'fire'); } } else this.hotTimer = 0;
       // ---- hunger: moving about makes you hungry; a full belly heals you, an empty one hurts ----
       if (this.creative) { this.food = this.maxFood; this.exhaust = 0; this.burning = 0; this.air = this.maxAir; }
-      this.exhaust += dt * (0.025 + (this.sprinting ? 0.09 : 0) + (this.inWater ? 0.02 : 0));
+      this.exhaust += dt * (0.0125 + (this.sprinting ? 0.045 : 0) + (this.inWater ? 0.01 : 0));   // half the old rate since 8.1.14
       if (this.exhaust >= 1) { this.exhaust -= 1; if (this.food > 0) { this.food--; if (this.onHunger) this.onHunger(this.food); } }
       if (this.health < this.maxHealth && this.time - this.lastDamage > 5 && this.food >= 14) {
         this.regenTimer += dt;
-        if (this.regenTimer > 2.5) { this.regenTimer = 0; this.health = Math.min(this.maxHealth, this.health + 1); this.exhaust += 0.5; }
+        if (this.regenTimer > 2.5) { this.regenTimer = 0; this.health = Math.min(this.maxHealth, this.health + 1); this.exhaust += 0.25; }
       }
       if (this.food <= 0) {
         this.starveTimer += dt;

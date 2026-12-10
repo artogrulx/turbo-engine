@@ -61,7 +61,7 @@
       this.plantEdits = new Map();
       this.realm = 'meadow';                  // which world is loaded: 'meadow', 'ember' or 'end'
       this.realmData = { meadow: { edits: this.edits, waterEdits: this.waterEdits, plantEdits: this.plantEdits } };
-      this.minLight = 0.24;                   // the darkest a face may be shaded (caves are dark, the fire realm is not)
+      this.minLight = 0.32;                   // the darkest a face may be shaded (caves; 0.24 before 8.1.14; the fire realm is lighter)
       this.renderDistance = opts.renderDistance || 6;
       this.plantDistance = opts.plantDistance || 4;
       this.fancyLeaves = true;
@@ -86,7 +86,7 @@
       this.realm = realm; this.gen = gen;
       const d = this.realmData[realm] || (this.realmData[realm] = { edits: new Map(), waterEdits: new Map(), plantEdits: new Map() });
       this.edits = d.edits; this.waterEdits = d.waterEdits; this.plantEdits = d.plantEdits;
-      this.minLight = gen.minLight || 0.24;
+      this.minLight = gen.minLight || 0.32;
       this.center = { cx: 1e9, cz: 1e9 }; this.wantedDirty = true;
       if (this.water) this.water.pending.clear();
     }

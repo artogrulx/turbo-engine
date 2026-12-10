@@ -129,7 +129,7 @@
     }
   }
 
-  let minLight = 0.24;
+  let minLight = 0.32;
   function skyRaw(q) {
     const col = q % PA;
     const y = (q - col) / PA - 1;
@@ -243,7 +243,7 @@
   function build(world, ch, uvTable, fancyLeaves) {
     fillPad(world, ch);
     fillLight(world, ch);
-    minLight = world.minLight || 0.24;
+    minLight = world.minLight || 0.32;
     gOpaque.reset(); gCutout.reset();
     const gen = world.gen;
     for (let lz = 0; lz < 16; lz++) for (let lx = 0; lx < 16; lx++) {

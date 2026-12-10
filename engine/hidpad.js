@@ -2,7 +2,9 @@
  * The extras of PlayStation controllers, through WebHID (Chrome, Edge, Opera; not Firefox or Safari):
  *   PS5 DualSense / DualSense Edge   light bar colour, player lights, rumble, adaptive triggers
  *   PS4 DualShock 4                  light bar colour, rumble
- * Buttons and sticks still come through the Gamepad API (engine/gamepad.js); this file only *sends* to the controller.
+ *   both                             the touchpad (a pointer for the menus and the inventory — engine/gamepad.js)
+ * Buttons and sticks still come through the Gamepad API (engine/gamepad.js); browsers do not report the touchpad there,
+ * so it is read here from the controller's own input reports.
  *
  * The browser asks once ("Open Meadow wants to connect to a HID device"): Settings → "Connect PlayStation controller".
  * After that the game reconnects by itself whenever the controller is plugged in or paired. On Linux the browser needs
@@ -72,6 +74,8 @@
     // what the controller should show; update() sends it when it changes
     want: { r: 0, g: 0, b: 0, players: 0x04, strong: 0, weak: 0, left: Trigger.off(), right: Trigger.off() },
     sent: null, rumbleUntil: 0, sending: false, lastSend: 0,
+    // the touchpad, gathered between frames: movement of one finger, two-finger scrolling, taps and clicks
+    tp: { active: false, id: -1, x: 0, y: 0, two: false, dx: 0, dy: 0, sdy: 0, start: 0, dist: 0, taps: 0, clicks: 0, click: false, clickedHere: false, wasTwo: false, seen: 0 },
 
     /** Reconnects a controller the browser already allowed, and follows plugging in / out. */
     setup(onChange) {
@@ -102,6 +106,7 @@
         return 'Could not open the controller (' + (e.message || e.name) + '). On Linux the browser needs access to /dev/hidraw — see the README.';
       }
       this.device = dev; this.kind = PRODUCTS[dev.productId] || 'ds5'; this.seq = 0; this.sentSetup = false; this.sent = null;
+      if (!dev.__omInput && dev.addEventListener) { dev.addEventListener('inputreport', (e) => { if (e.device === this.device || e.target === this.device) this.input(e.reportId, e.data); }); dev.__omInput = true; }
       const outs = [];
       for (const c of dev.collections || []) for (const r of c.outputReports || []) outs.push(r.reportId);
       this.bt = this.kind === 'ds5' ? outs.includes(0x31) && !outs.includes(0x02) : outs.includes(0x11) && !outs.includes(0x05);
@@ -121,6 +126,7 @@
     },
     closed() {
       this.device = null; this.kind = ''; this.sent = null;
+      Object.assign(this.tp, { active: false, click: false, dx: 0, dy: 0, sdy: 0, taps: 0, clicks: 0 });
       if (this.onChange) this.onChange(false);
     },
     connected() { return !!this.device; },
@@ -158,6 +164,47 @@
       this.sending = true; this.lastSend = now;
       this.sent = { r: w.r, g: w.g, b: w.b, players: w.players, strong: w.strong, weak: w.weak, left: w.left.slice(), right: w.right.slice() };
       this.device.sendReport(rep.id, rep.data).catch(() => { this.sent = null; }).then(() => { this.sending = false; });
+    },
+
+    // ------------------------------------------------------------ the touchpad (input reports)
+    /** Reads the touchpad from an input report. Offsets follow the Linux driver: the DualSense full report has the two
+     *  touch points at byte 32 (one byte later over Bluetooth), the DualShock 4 at 34 (USB) / 36 (Bluetooth); the
+     *  touchpad button is bit 1 of the third button byte. Each point: bit 7 of the first byte set = not touching,
+     *  then a 12-bit x (0–1919) and a 12-bit y (0–1079 on a DualSense, 0–942 on a DualShock 4). */
+    input(id, d) {
+      let at, btn;
+      if (this.kind === 'ds5') {
+        const base = id === 0x01 && !this.bt ? 0 : id === 0x31 ? 1 : -1;
+        if (base < 0) return;
+        at = base + 32; btn = base + 9;
+      } else if (id === 0x01 && !this.bt) { at = 34; btn = 6; }
+      else if (id === 0x11) { at = 36; btn = 8; }
+      else return;
+      if (!d || d.byteLength < at + 8) return;
+      const pt = (o) => {
+        const c = d.getUint8(o), b2 = d.getUint8(o + 2);
+        return { on: !(c & 0x80), id: c & 0x7f, x: d.getUint8(o + 1) | ((b2 & 0x0f) << 8), y: (b2 >> 4) | (d.getUint8(o + 3) << 4) };
+      };
+      const a = pt(at), b = pt(at + 4), t = this.tp, now = performance.now();
+      t.seen = now;
+      if (a.on) {
+        if (t.active && t.id === a.id) {
+          const mx = a.x - t.x, my = a.y - t.y;
+          if (b.on) { t.sdy += my; t.wasTwo = true; } else { t.dx += mx; t.dy += my; }
+          t.dist += Math.abs(mx) + Math.abs(my);
+        } else { t.start = now; t.dist = 0; t.clickedHere = false; t.wasTwo = b.on; }
+        t.x = a.x; t.y = a.y; t.id = a.id;
+      } else if (t.active && now - t.start < 230 && t.dist < 45 && !t.clickedHere && !t.wasTwo) t.taps++;   // a quick tap
+      t.active = a.on; t.two = b.on;
+      const click = !!(d.getUint8(btn) & 0x02);
+      if (click && !t.click) { t.clicks++; t.clickedHere = true; }
+      t.click = click;
+    },
+    /** What the touchpad did since the last call (once a frame). */
+    takeTouch() {
+      const t = this.tp, out = { dx: t.dx, dy: t.dy, sdy: t.sdy, taps: t.taps, clicks: t.clicks, click: t.click, active: t.active, two: t.two };
+      t.dx = t.dy = t.sdy = 0; t.taps = t.clicks = 0;
+      return out;
     },
 
     // ------------------------------------------------------------ output reports

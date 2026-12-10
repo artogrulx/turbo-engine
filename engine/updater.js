@@ -15,7 +15,8 @@
   'use strict';
   const OM = (window.OM = window.OM || {});
   const OWN = OM.VERSION || '0';
-  const WAIT_FIRST = 6000, WAIT_CACHED = 1500;            // how long the game waits for the server before it starts
+  const WAIT_FIRST = 6000, WAIT_CACHED = 1500;
+  const CHECK_EVERY = 5 * 60 * 1000;                       // while the game runs, ask the server again this often            // how long the game waits for the server before it starts
   const DB = 'openmeadow-update', STORE = 'pages', KEY = 'latest';
   const CONFIG_RE = /window\.OPEN_MEADOW_CONFIG = \{[^}]*\};/;
   const VERSION_RE = /OM\.VERSION = '([0-9][0-9.]*)'/;
@@ -92,6 +93,7 @@
       if (best) { this.swap(best); return; }
       this.status = got === 'late' ? 'late' : 'current';
       start();
+      this.watch(kept);
       if (got === 'late') {                                  // the server answered after the game started: offer it
         asking.then((p) => {
           if (p && cmp(p.version, OWN) > 0) { this.available = p; this.status = 'available'; if (this.onAvailable) this.onAvailable(p.version); }
@@ -116,6 +118,22 @@
       } catch (e) {
         return null;                                         // offline, or the server is asleep
       }
+    },
+    /** While the game runs: asks the server every few minutes (and when the tab comes back) for a newer version.
+     *  A newer page is downloaded and kept, then offered (main.js installs it at the next safe moment). */
+    watch(kept) {
+      let have = kept && cmp(kept.version, OWN) > 0 ? kept : null, busy = false, last = Date.now();
+      const check = async () => {
+        if (busy || this.available || this.status === 'updating') return;
+        busy = true; last = Date.now();
+        try {
+          const p = await this.ask(have);
+          if (p && cmp(p.version, OWN) > 0) { have = p; this.available = p; this.status = 'available'; if (this.onAvailable) this.onAvailable(p.version); }
+        } finally { busy = false; }
+      };
+      this.check = check;
+      setInterval(check, CHECK_EVERY);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - last > 60000) check(); });
     },
     /** Turns this page into the newer one (this copy's server and name carried over). */
     swap(page) {
