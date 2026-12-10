@@ -1020,7 +1020,7 @@ body.pad.in-game { cursor: none; }
 (function () {
   'use strict';
   const OM = (window.OM = window.OM || {});
-  OM.VERSION = '8.1.14';
+  OM.VERSION = '8.1.15';
 })();
 
 </script>
@@ -1101,7 +1101,13 @@ body.pad.in-game { cursor: none; }
       const single = !!me && !me.src;                       // inlined: the single-file game, not the website
       let elsewhere = true;
       try { elsewhere = !s || new URL(s).origin !== location.origin; } catch (e) { elsewhere = false; }
-      this.enabled = !!(single && s && elsewhere && !window.__omUpdated && !/[?&]noupdate\b/.test(location.search));
+      const can = !!(single && s && elsewhere && !/[?&]noupdate\b/.test(location.search));
+      if (can && window.__omUpdated) {                      // this page was just put in by an update: no check before
+        this.enabled = true; this.status = 'current';       // starting, but keep asking the server while the game runs
+        this.watch(null);
+        return;
+      }
+      this.enabled = can;
       if (!this.enabled) return;
       this.status = 'checking';
       this.gate = new Promise((resolve) => { this.run(resolve).catch(() => resolve()); });
