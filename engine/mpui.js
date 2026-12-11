@@ -153,11 +153,16 @@
       $('mp-connected').classList.toggle('hidden', !conn);
       if (conn) $('mp-connected-text').textContent = 'You are connected to ' + conn.host + ' — room "' + conn.room + '".';
       $('mp-join').textContent = conn ? 'Switch room / server' : 'Join';
-      if (!cfg.server && /^https?:$/.test(window.location.protocol)) {
-        // opened from a web server? if it is an Open Meadow server (e.g. on Render) offer it as the default
-        OM.Net.probe(window.location.origin, 2500).then((info) => {
-          if (info && !$('mp-server').value.trim()) { $('mp-server').value = window.location.origin; probe(); }
-        });
+      if (!cfg.server) {
+        // no server chosen or built in: offer the game's home server on Render, but if this page itself came from an
+        // Open Meadow server (a local one, or someone's own Render service) offer that one instead
+        $('mp-server').value = OM.Net.HOME_SERVER;
+        if (/^https?:$/.test(window.location.protocol) && window.location.origin !== OM.Net.HOME_SERVER) {
+          OM.Net.probe(window.location.origin, 2500).then((info) => {
+            const v = $('mp-server').value.trim();
+            if (info && (!v || v === OM.Net.HOME_SERVER)) { $('mp-server').value = window.location.origin; probe(); }
+          });
+        }
       }
       probe();
     },

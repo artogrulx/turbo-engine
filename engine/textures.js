@@ -467,6 +467,17 @@
       t.set(x, y, c);
     }
   }
+  /** Ladder: two wooden rails and five rungs on a transparent tile. */
+  function pLadder(t) {
+    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+      const rail = (x >= 3 && x <= 6) || (x >= 25 && x <= 28);
+      const rung = x > 6 && x < 25 && (y % 7 === 3 || y % 7 === 4);
+      if (!rail && !rung) continue;
+      const shade = rail ? (x === 3 || x === 25 ? 0.78 : x === 6 || x === 28 ? 0.86 : 1) : (y % 7 === 4 ? 0.82 : 1);
+      const grain = ((x * 7 + y * 3) % 9 === 0) ? 0.86 : 1;
+      t.set(x, y, mul([168, 124, 70], shade * grain));
+    }
+  }
   function pScaffold(t) {
     for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
       const post = x < 3 || x > 28 || y < 3 || y > 28;
@@ -647,7 +658,7 @@
     duskstone: pDuskstone, dusk_bricks: pDuskBricks, gilded_dusk: pGildedDusk, cinder_sand: pCinderSand, searing_rock: pSearing,
     ember_stem: (t) => pEmberStem(t, false), ember_stem_top: (t) => pEmberStem(t, true), ember_cap: pEmberCap,
     ember_planks: (t) => pPlanks(t, [132, 52, 64]),
-    torch: pTorch
+    torch: pTorch, ladder: pLadder
   };
 
   function buildBlockAtlas() {
@@ -1034,7 +1045,11 @@
       c.width = S; c.height = S;
       const ctx = c.getContext('2d');
       ctx.imageSmoothingEnabled = false;
-      if (item.kind === 'block' && OM.Blocks.SHAPE[item.block]) {
+      if (item.kind === 'block' && OM.Blocks.SHAPE[item.block] === 2) {     // ladder: rails and rungs
+        ctx.fillStyle = '#7a5530'; ctx.fillRect(14, 4, 8, 56); ctx.fillRect(42, 4, 8, 56);
+        ctx.fillStyle = '#a87c46'; ctx.fillRect(16, 4, 5, 56); ctx.fillRect(44, 4, 5, 56);
+        for (let y = 10; y < 58; y += 12) { ctx.fillStyle = '#7a5530'; ctx.fillRect(20, y, 24, 6); ctx.fillStyle = '#b48a52'; ctx.fillRect(20, y, 24, 3); }
+      } else if (item.kind === 'block' && OM.Blocks.SHAPE[item.block]) {
         drawSprite(ctx, materialSprite('torch'));
       } else if (item.kind === 'block') {
         const d = B[item.block];

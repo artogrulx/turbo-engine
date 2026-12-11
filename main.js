@@ -293,7 +293,7 @@
     };
     G.mobs = new OM.Mobs(G.world, G.scene, { player: G.player, audio: G.audio, toast, give: (id, n) => G.interaction.give(id, n) });
     G.mobs.creatures = G.mobsOn;
-    G.mobs.onBossDeath = () => { G.endState.bossDead = true; G.endState.bossHealth = null; G.endingTimer = 2.8; OM.Realms.openExit(G.world, null); };
+    G.mobs.onBossDeath = () => { G.endState.bossDead = true; G.endState.bossHealth = null; G.endingTimer = 2.8; OM.Realms.openExit(G.world, G.mp ? G.mp.net : null); };
     G.interaction.mobs = G.mobs;
     G.boats = new OM.Boats(G.world, G.scene);
     G.boats.onBreak = () => { if (!G.player.creative) G.interaction.give(OM.I.BOAT, 1); };
@@ -373,8 +373,10 @@
       const msg = {
         fall: 'You fell from a great height.', drown: 'You ran out of air.', void: 'You fell out of the world.',
         lava: 'You tried to swim in lava.', fire: 'You burned to a crisp.', mob: 'A creature got you.', blast: 'You were blown up.',
-        arrow: 'You were shot by an arrow.', starve: 'You starved.', hollow: 'The Hollow Moth found you in the dark.'
+        arrow: 'You were shot by an arrow.', starve: 'You starved.', hollow: 'The Hollow Moth found you in the dark.',
+        player: 'You were defeated by ' + (G.lastHitBy || 'another player') + '.'
       }[cause] || 'You blacked out.';
+      if (cause === 'player' && G.mp && G.mp.net) G.mp.net.sendChat('☠ was defeated by ' + (G.lastHitBy || 'another player'));
       $('death-reason').textContent = msg;
       if (G.companion) G.companion.playerDied();
       if (cause === 'void') { respawn(); toast('You fell out of the world — back to the meadow.'); return; }
@@ -398,6 +400,14 @@
   }
   function placePlayer(pos) {
     const P = G.player;
+    G.pendingPlace = null;
+    if (!G.world.isAreaReady(pos.x, pos.z)) {
+      // the ground there is not loaded yet (respawning far from where you died, or coming home from another realm):
+      // wait above the spot and settle on the real ground once it has loaded, instead of guessing a height inside it
+      G.pendingPlace = { x: pos.x, y: pos.y, z: pos.z, exact: !!pos.exact, t: 0 };
+      P.spawnAt(pos.x, Math.max(pos.y, OM.CONST.SEA + 2) + 1, pos.z);
+      return;
+    }
     if (pos.exact) {
       P.spawnAt(pos.x, pos.y, pos.z);
       if (!P.boxFree(pos.x, pos.y, pos.z, P.height)) P.spawnAt(pos.x, safeY(pos.x, pos.y, pos.z), pos.z);
@@ -1005,9 +1015,13 @@
     P.prev.copy(P.pos);
   }
 
+  const REALM_NAMES = ['meadow', 'ember', 'end'];              // realm numbers on the wire
+  const realmNum = (name) => Math.max(0, REALM_NAMES.indexOf(name));
   function setupMultiplayer(welcome, net) {
     net.me = welcome.you || { id: welcome.id, name: net.cfg.name, color: net.cfg.color };
-    G.world.loadRemoteEdits(welcome.edits);
+    const others = {};
+    for (const k of Object.keys(welcome.edits.realms || {})) if (REALM_NAMES[k]) others[REALM_NAMES[k]] = welcome.edits.realms[k];
+    G.world.loadRemoteEdits(welcome.edits, others);
     G.remote = new OM.RemotePlayers(G.scene);
     G.interaction.net = net;
     G.mobs.net = net;     // explosions spare the blocks in shared worlds
@@ -1015,10 +1029,21 @@
     for (const p of welcome.players) G.remote.add(p);
     net.onJoin = (p) => { G.remote.add(p); refreshPlayers(); };
     net.onLeave = (id) => { G.remote.remove(id); refreshPlayers(); };
-    net.onState = (id, x, y, z, yaw, pitch, f) => G.remote.setState(id, x, y, z, yaw, pitch, f);
-    net.onBlock = (x, y, z, v) => { G.world.applyRemoteBlock(x, y, z, v); if (v) pushOutOfBlock(x, y, z); };
-    net.onWater = (x, y, z, v) => G.world.applyRemoteWater(x, y, z, v);
-    net.onPlant = (x, y, z, v) => G.world.applyRemotePlant(x, y, z, v);
+    net.onState = (id, x, y, z, yaw, pitch, f, r) => G.remote.setState(id, x, y, z, yaw, pitch, f, r);
+    const here = (r) => REALM_NAMES[r] === G.realm;
+    net.onBlock = (x, y, z, v, r) => { G.world.applyRemoteIn(REALM_NAMES[r] || 'meadow', 'b', x, y, z, v); if (v && here(r)) pushOutOfBlock(x, y, z); };
+    net.onWater = (x, y, z, v, r) => G.world.applyRemoteIn(REALM_NAMES[r] || 'meadow', 'w', x, y, z, v);
+    net.onPlant = (x, y, z, v, r) => G.world.applyRemoteIn(REALM_NAMES[r] || 'meadow', 'p', x, y, z, v);
+    // players can hit each other: your hits go through the server, theirs arrive here
+    G.interaction.onHitPlayer = (id, d, kx, kz) => net.sendHit(id, d, kx, kz);
+    net.onHit = (m) => {
+      const P = G.player;
+      if (P.dead || G.travel || !G.started) return;
+      G.lastHitBy = String(m.name || 'Someone');
+      P.damage(m.d, 'player');
+      if (!P.creative) { P.vel.x += (m.kx || 0) * 6; P.vel.z += (m.kz || 0) * 6; P.vel.y = Math.max(P.vel.y, 4.5); }
+    };
+    net.setRealm(realmNum(G.realm)); G.remote.setRealm(realmNum(G.realm));
     net.onChat = (m) => { OM.MpUI.chatAdd(m); if (m.id !== net.id) G.audio.play('pop'); };
     net.onSys = (text) => OM.MpUI.chatAdd({ sys: true, text });
     net.onClose = mpLost;
@@ -1379,11 +1404,12 @@
     G.mobs.realm = to; G.mobs.realmGen = G.gens[to];
     G.interaction.resetMining();
     applyFog();
+    if (G.mp && G.mp.net) { G.mp.net.setRealm(realmNum(to)); if (G.remote) G.remote.setRealm(realmNum(to)); }   // others see you leave / arrive
   }
   /** kind: 'portal' (meadow <-> the Ashlands, 8 blocks there are 1 here) or 'gate' (a vault gate <-> the Void Isle). */
   function startTravel(kind) {
     const P = G.player;
-    if (G.mp) { toast('Portals only work in single-player worlds for now'); G.portalCool = 6; return; }
+    if (G.mp && !(G.mp.net && G.mp.net.realms)) { toast('This server is too old for portals — it needs Open Meadow 8.1.16 or newer'); G.portalCool = 6; return; }
     let to, tx, tz;
     if (kind === 'portal') {
       to = G.realm === 'meadow' ? 'ember' : 'meadow';
@@ -1399,11 +1425,14 @@
   }
   function finishTravel() {
     const T = G.travel, W = G.world, P = G.player;
+    // in a shared world the blocks built on arrival (a shrine, the landing platform) are sent once the server knows where you are
+    const queue = [], net = G.mp && G.mp.net, qnet = net ? { sendBlock: (x, y, z, v) => { queue.push([x, y, z, v]); return true; } } : null;
     let spot;
-    if (T.to === 'end') spot = OM.Realms.arriveEnd(W, null);
+    if (T.to === 'end') spot = OM.Realms.arriveEnd(W, qnet);
     else if (T.kind === 'gate') spot = G.gatePos ? { x: G.gatePos.x, y: G.gatePos.y, z: G.gatePos.z + 3, yaw: 0 } : (() => { const s = spawnPoint(); return { x: s.x, y: s.y, z: s.z, yaw: 0 }; })();   // beside the gate, not inside it
-    else spot = OM.Realms.arrive(W, T.to, T.tx, T.tz, null);
+    else spot = OM.Realms.arrive(W, T.to, T.tx, T.tz, qnet);
     P.spawnAt(spot.x, spot.y, spot.z);
+    if (net) { net.setRealm(realmNum(G.realm)); net.update(0, P); for (const q of queue) net.sendBlock(q[0], q[1], q[2], q[3]); }
     if (T.kind === 'gate' && T.to === 'meadow') placePlayer({ x: spot.x, y: spot.y, z: spot.z, exact: true });
     P.yaw = spot.yaw; P.pitch = -0.05; P.vel.set(0, 0, 0);
     G.travel = null; G.portalT = 0; G.portalCool = 3.5; G.fade = 1;
@@ -1714,6 +1743,20 @@
       G.inventory.update();
       if (G.started && !G.travel) G.mobs.update(Math.min(dt, 0.1), { daylight: G.sky.daylight, realm: G.realm });
       updatePortals(dt);
+      if (G.pendingPlace) {                                  // waiting for the ground at the respawn point to load
+        const q = G.pendingPlace, P = G.player;
+        q.t += dt;
+        if (G.world.isAreaReady(q.x, q.z)) { G.pendingPlace = null; placePlayer(q); }
+        else { P.pos.set(q.x, Math.max(q.y, OM.CONST.SEA + 2) + 1, q.z); P.prev.copy(P.pos); P.vel.set(0, 0, 0); P.fallStart = null; }
+      }
+      // safety net: stuck inside solid blocks for half a second -> lifted UP to the surface above (in the Ashlands, which have a roof: to the nearest space above)
+      if (G.started && !G.travel && !G.pendingPlace && !G.player.dead && G.world.isAreaReady(G.player.pos.x, G.player.pos.z)) {
+        const P = G.player;
+        if (!P.boxFree(P.pos.x, P.pos.y, P.pos.z, P.height)) {
+          G.stuckT = (G.stuckT || 0) + dt;
+          if (G.stuckT > 0.5) { G.stuckT = 0; P.pos.y = safeY(P.pos.x, G.realm === 'meadow' ? G.world.topY(Math.floor(P.pos.x), Math.floor(P.pos.z)) + 1 : P.pos.y, P.pos.z); P.prev.copy(P.pos); P.vel.set(0, 0, 0); P.fallStart = null; }
+        } else G.stuckT = 0;
+      }
       if (G.endingTimer > 0 && (G.endingTimer -= dt) <= 0) { G.endingTimer = -1; if (document.pointerLockElement) document.exitPointerLock(); setState('ending'); }
     }
     if (G.messenger && st !== 'loading') G.messenger.update(Math.min(dt, 1));

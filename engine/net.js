@@ -28,11 +28,11 @@
 
   /** The game's home server on Render: the Multiplayer screen links to it and uses it when nothing else is set. */
   const HOME_SERVER = 'https://open-meadow.onrender.com';
-  /** The multiplayer server this copy of the game was made for: window.OPEN_MEADOW_CONFIG.server (see index.html),
-   *  else the home server. */
+  /** The multiplayer server this copy of the game was made for: window.OPEN_MEADOW_CONFIG.server (see index.html), or ''.
+   *  With none, the Multiplayer screen offers the server the page came from, else the home server (see mpui.js). */
   function defaultServer() {
     const c = window.OPEN_MEADOW_CONFIG;
-    return (c && typeof c.server === 'string' && c.server.trim()) || HOME_SERVER;
+    return c && typeof c.server === 'string' ? c.server.trim() : '';
   }
   /** A player name built into this copy of the game (window.OPEN_MEADOW_CONFIG.name), or ''. It fills the Multiplayer
    *  dialog every time; the player can still type another name before joining. */
@@ -104,6 +104,8 @@
       this.players = new Map();            // id -> { id, name, color }
       this.dayT0 = 0; this.dayLength = 1440; this.clockOffset = 0;
       this.rtt = 0; this.pingTimer = 0; this.sendT = 0; this.last = null;
+      this.realm = 0; this.realms = false;   // the realm this player is in; whether the server keeps realms apart
+      this.onHit = null;
       // callbacks (assigned by main.js)
       this.onJoin = this.onLeave = this.onState = this.onBlock = this.onWater = this.onPlant = this.onChat = this.onSys = this.onClose = null;
     }
@@ -119,7 +121,7 @@
         let ws;
         try { ws = new WebSocket(this.server.ws); } catch (e) { reject(permanent('Invalid server address.')); return; }
         this.ws = ws;
-        const edits = { b: [], w: [], p: [] };
+        const edits = { b: [], w: [], p: [], realms: {} };   // realms: { 1: { b, w, p }, 2: ... } for the Ashlands and the Void Isle
         let welcome = null, settled = false;
         const fail = (err) => {
           if (settled) return;
@@ -128,7 +130,7 @@
           reject(err);
         };
         const timer = setTimeout(() => fail(new Error('The server did not answer in time. Servers on Render\'s free plan can take about a minute to wake up — try again shortly.')), timeoutMs || 20000);
-        ws.onopen = () => ws.send(JSON.stringify({ t: 'join', v: PROTOCOL, room: this.cfg.room, name: this.cfg.name, color: this.cfg.color }));
+        ws.onopen = () => ws.send(JSON.stringify({ t: 'join', v: PROTOCOL, realms: 1, room: this.cfg.room, name: this.cfg.name, color: this.cfg.color }));
         ws.onerror = () => fail(new Error('Could not reach ' + this.server.host + '. Check the address and that the server is running.'));
         ws.onclose = (e) => {
           if (!settled) fail(new Error('The server closed the connection' + (e && e.reason ? ': ' + e.reason : '.')));
@@ -139,7 +141,10 @@
           try { m = JSON.parse(ev.data); } catch (e) { return; }
           if (settled) { this._message(m); return; }
           if (m.t === 'welcome') welcome = m;
-          else if (m.t === 'edits' && edits[m.k]) { for (let i = 0; i < m.a.length; i++) edits[m.k].push(m.a[i]); }
+          else if (m.t === 'edits' && edits[m.k]) {
+            const into = m.r ? ((edits.realms[m.r] || (edits.realms[m.r] = { b: [], w: [], p: [] }))[m.k]) : edits[m.k];   // other realms kept apart
+            for (let i = 0; i < m.a.length; i++) into.push(m.a[i]);
+          }
           else if (m.t === 'error') fail(permanent(m.msg || 'The server refused the connection.'));
           else if (m.t === 'ready' && welcome) {
             settled = true; clearTimeout(timer);
@@ -154,6 +159,7 @@
       this.connected = true;
       this.id = w.id; this.room = w.room; this.seed = w.seed; this.maxPlayers = w.maxPlayers || 0; this.motd = w.motd || '';
       this.dayT0 = w.dayT0; this.dayLength = w.dayLength || 1440;
+      this.realms = !!w.realms;      // the server keeps each realm's edits apart, so portals can be used here
       this.clockOffset = (w.now || Date.now()) - Date.now();
       for (const p of w.players || []) this.players.set(p.id, p);
       this.pingTimer = setInterval(() => this.send({ t: 'ping', ts: Date.now(), rtt: this.rtt }), 3000);
@@ -161,10 +167,11 @@
 
     _message(m) {
       switch (m.t) {
-        case 's': if (this.onState) for (const r of m.p) this.onState(r[0], r[1], r[2], r[3], r[4], r[5], r[6]); break;
-        case 'block': if (this.onBlock) this.onBlock(m.x, m.y, m.z, m.v); break;
-        case 'water': if (this.onWater) this.onWater(m.x, m.y, m.z, m.v); break;
-        case 'plant': if (this.onPlant) this.onPlant(m.x, m.y, m.z, m.v); break;
+        case 's': if (this.onState) for (const r of m.p) this.onState(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7] | 0); break;
+        case 'block': if (this.onBlock) this.onBlock(m.x, m.y, m.z, m.v, m.r | 0); break;
+        case 'water': if (this.onWater) this.onWater(m.x, m.y, m.z, m.v, m.r | 0); break;
+        case 'plant': if (this.onPlant) this.onPlant(m.x, m.y, m.z, m.v, m.r | 0); break;
+        case 'hit': if (this.onHit) this.onHit(m); break;
         case 'join': this.players.set(m.p.id, m.p); if (this.onJoin) this.onJoin(m.p); break;
         case 'leave': this.players.delete(m.id); if (this.onLeave) this.onLeave(m.id); break;
         case 'chat': if (this.onChat) this.onChat(m); break;
@@ -186,9 +193,13 @@
       this.ws.send(JSON.stringify(obj));
       return true;
     }
-    sendBlock(x, y, z, v) { return this.send({ t: 'block', x, y, z, v }); }
-    sendWater(x, y, z, v) { return this.send({ t: 'water', x, y, z, v }); }
-    sendPlant(x, y, z, v) { return this.send({ t: 'plant', x, y, z, v }); }
+    sendBlock(x, y, z, v) { return this.send(this.realm ? { t: 'block', x, y, z, v, r: this.realm } : { t: 'block', x, y, z, v }); }
+    sendWater(x, y, z, v) { return this.send(this.realm ? { t: 'water', x, y, z, v, r: this.realm } : { t: 'water', x, y, z, v }); }
+    sendPlant(x, y, z, v) { return this.send(this.realm ? { t: 'plant', x, y, z, v, r: this.realm } : { t: 'plant', x, y, z, v }); }
+    /** Hits another player (the server checks the distance and passes it on). kx, kz: the knock-back direction. */
+    sendHit(id, d, kx, kz) { return this.send({ t: 'hit', id, d, kx: r3(kx), kz: r3(kz) }); }
+    /** Which realm this player is in (0 meadow, 1 Ashlands, 2 Void Isle); the next position update says so at once. */
+    setRealm(r) { this.realm = r | 0; this.last = null; this.sendT = 0; }
     sendChat(text) { return this.send({ t: 'chat', text }); }
 
     /** Shared time of day (0..1), identical for everyone in the room. */
@@ -208,7 +219,7 @@
       if (L && L.x === s.x && L.y === s.y && L.z === s.z && L.yaw === s.yaw && L.pitch === s.pitch && L.f === s.f) { this.sendT = 0.25; return; }
       this.sendT = 0.1;
       this.last = s;
-      this.send({ t: 'pos', x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch, f });
+      this.send({ t: 'pos', x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch, f, r: this.realm | 0 });
     }
 
     close() {

@@ -24,7 +24,7 @@
     'farmland', 'gold_ore', 'gold_block', 'iron_block', 'diamond_block', 'coal_block', 'sandstone_top', 'sandstone_side',
     'door', 'door_open', 'bed_top', 'bed_side', 'spruce_planks', 'jade_ore', 'jade_block', 'duskstone', 'dusk_bricks', 'gilded_dusk',
     'cinder_sand', 'searing_rock', 'ember_stem', 'ember_stem_top', 'ember_cap', 'ember_planks', 'mossy_stone_bricks', 'smooth_stone',
-    'torch'
+    'torch', 'ladder'
   ];
   const T = {};
   TILES.forEach((n, i) => { T[n] = i; });
@@ -45,7 +45,9 @@
     JADE_ORE: 63, JADE_BLOCK: 64, DUSKSTONE: 65, DUSK_BRICKS: 66, GILDED_DUSK: 67, CINDER_SAND: 68, SEARING_ROCK: 69,
     EMBER_STEM: 70, EMBER_CAP: 71, EMBER_PLANKS: 72, MOSSY_STONE_BRICKS: 73, SMOOTH_STONE: 74,
     // torches: one standing on the floor, and four fixed to a wall (named after the side the wall is on)
-    TORCH: 75, TORCH_WALL_PX: 76, TORCH_WALL_NX: 77, TORCH_WALL_PZ: 78, TORCH_WALL_NZ: 79
+    TORCH: 75, TORCH_WALL_PX: 76, TORCH_WALL_NX: 77, TORCH_WALL_PZ: 78, TORCH_WALL_NZ: 79,
+    // ladders hang flat on a wall (named after the side the wall is on, like torches); LADDER is the item
+    LADDER: 80, LADDER_NX: 81, LADDER_PZ: 82, LADDER_NZ: 83
     // block ids below 100 are reserved for blocks (the multiplayer server accepts them all); items start at 100
   };
 
@@ -150,13 +152,18 @@
   def(B.TORCH_WALL_NX, 'torch_wall_nx', 'Torch', Object.assign({}, TORCH_OPTS, { support: [-1, 0, 0], noItem: true }));
   def(B.TORCH_WALL_PZ, 'torch_wall_pz', 'Torch', Object.assign({}, TORCH_OPTS, { support: [0, 0, 1], noItem: true }));
   def(B.TORCH_WALL_NZ, 'torch_wall_nz', 'Torch', Object.assign({}, TORCH_OPTS, { support: [0, 0, -1], noItem: true }));
+  const LADDER_OPTS = { solid: false, opaque: false, cutout: true, climb: true, hardness: 0.3, tiles: all(T.ladder), sound: 'wood', color: [172, 128, 72], shape: 'ladder', drop: B.LADDER };
+  def(B.LADDER, 'ladder', 'Ladder', Object.assign({}, LADDER_OPTS, { support: [1, 0, 0] }));
+  def(B.LADDER_NX, 'ladder_nx', 'Ladder', Object.assign({}, LADDER_OPTS, { support: [-1, 0, 0], noItem: true }));
+  def(B.LADDER_PZ, 'ladder_pz', 'Ladder', Object.assign({}, LADDER_OPTS, { support: [0, 0, 1], noItem: true }));
+  def(B.LADDER_NZ, 'ladder_nz', 'Ladder', Object.assign({}, LADDER_OPTS, { support: [0, 0, -1], noItem: true }));
 
   // Fast lookup tables. Face order everywhere: 0:+X 1:-X 2:+Y 3:-Y 4:+Z 5:-Z
   const SOLID = new Uint8Array(256), OPAQUE = new Uint8Array(256), CUTOUT = new Uint8Array(256);
   const AO_OCC = new Uint8Array(256), TINT = new Uint8Array(256), SUPPORTS_PLANT = new Uint8Array(256);
   const HARD = new Float32Array(256), TILE = new Int16Array(256 * 6);
   const LIQUID = new Uint8Array(256), GLOW = new Uint8Array(256);
-  const SHAPE = new Uint8Array(256);   // 1 = torch (drawn and hit as a small stick, see torchBox)
+  const SHAPE = new Uint8Array(256);   // 1 = torch (drawn and hit as a small stick, see torchBox), 2 = ladder (a flat panel on a wall)
   const CLIMB = new Uint8Array(256), SLOW = new Uint8Array(256), HOT = new Uint8Array(256);   // scaffolding, cinder sand, searing rock   // liquids can be walked into; glowing faces ignore shade and stay lit at night
   const TOOL = new Uint8Array(256), LEVEL = new Uint8Array(256);   // preferred tool kind (1 pickaxe, 2 axe, 3 shovel) and the tool tier needed for a drop; filled in by crafting.js
   for (const d of defs) {
@@ -167,7 +174,7 @@
     AO_OCC[d.id] = d.solid && !d.liquid && (d.opaque || d.tint === 2) ? 1 : 0; // leaves also shade
     LIQUID[d.id] = d.liquid ? 1 : 0;
     GLOW[d.id] = d.glow ? 1 : 0;
-    SHAPE[d.id] = d.shape === 'torch' ? 1 : 0;
+    SHAPE[d.id] = d.shape === 'torch' ? 1 : d.shape === 'ladder' ? 2 : 0;
     CLIMB[d.id] = d.climb ? 1 : 0; SLOW[d.id] = d.slow ? 1 : 0; HOT[d.id] = d.hot ? 1 : 0;
     TINT[d.id] = d.tint;
     HARD[d.id] = d.hardness;
@@ -190,11 +197,23 @@
     if (nz === -1) return B.TORCH_WALL_PZ;
     return 0;
   }
+  /** Which ladder to place against the face of a block with outward normal (nx, ny, nz); 0 = not on a floor or ceiling. */
+  function ladderFor(nx, ny, nz) {
+    if (nx === 1) return B.LADDER_NX;
+    if (nx === -1) return B.LADDER;
+    if (nz === 1) return B.LADDER_NZ;
+    if (nz === -1) return B.LADDER_PZ;
+    return 0;
+  }
   /** A torch's shape inside its block: the stick from (x0..x1, y0..y1, z0..z1) and, for a wall torch, how far its top leans
    *  away from the wall (lean: [dx, dz] at the top, 0 at the bottom). Used for drawing and for aiming at it. */
   const TORCH_W = 2 / 16, TORCH_H = 10 / 16, LEAN = 0.27;
   function torchBox(id) {
     const s = torchSupport(id);
+    if (SHAPE[id] === 2) {                                 // a ladder: a thin panel flat against its wall
+      const t = 1.5 / 16, x0 = s[0] > 0 ? 1 - t : 0, x1 = s[0] < 0 ? t : 1, z0 = s[2] > 0 ? 1 - t : 0, z1 = s[2] < 0 ? t : 1;
+      return s[0] ? { x0, x1, y0: 0, y1: 1, z0: 0, z1: 1, lean: [0, 0] } : { x0: 0, x1: 1, y0: 0, y1: 1, z0, z1, lean: [0, 0] };
+    }
     if (!s || s[1] === -1) return { x0: 0.5 - TORCH_W / 2, x1: 0.5 + TORCH_W / 2, y0: 0, y1: TORCH_H, z0: 0.5 - TORCH_W / 2, z1: 0.5 + TORCH_W / 2, lean: [0, 0] };
     // the foot touches the wall a little above the middle; the top leans out into the room
     const cx = 0.5 + s[0] * (0.5 - TORCH_W / 2), cz = 0.5 + s[2] * (0.5 - TORCH_W / 2);
@@ -207,7 +226,7 @@
   }
 
   OM.Blocks = { defs, SOLID, OPAQUE, CUTOUT, AO_OCC, TINT, HARD, TILE, SUPPORTS_PLANT, TOOL, LEVEL, LIQUID, GLOW, CLIMB, SLOW, HOT, SHAPE,
-    torchSupport, torchFor, torchBox, torchHitBox };
+    torchSupport, torchFor, ladderFor, torchBox, torchHitBox };
 
   // ---------------------------------------------------------------------------
   // Plants (decorations that live on top of soil blocks; no collision)

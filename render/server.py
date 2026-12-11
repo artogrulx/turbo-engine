@@ -408,7 +408,7 @@ async def websocket_session(ctx, req, reader, writer):
             await sock.close(1008, 'the first message must be a join')
             return
         client = rooms.Client(sock.send_text)
-        err = ctx.hub.join(client, msg.get('room'), msg.get('name'), msg.get('color'))
+        err = ctx.hub.join(client, msg.get('room'), msg.get('name'), msg.get('color'), bool(msg.get('realms')))
         if err:
             sock.send_text(rooms.dumps({'t': 'error', 'msg': err}))
             await sock.close(1008, 'join refused')

@@ -33,6 +33,9 @@ UNPLACEABLE = frozenset({20})         # bedrock
 WATER_SOURCE = 24                     # SOURCE | FULL in engine/water.js
 PLANT_TYPES = frozenset(range(1, 21))   # flowers, grasses and the four grain stages
 REACH_LIMIT = 14.0                    # blocks; the game's own reach is 5.5
+HIT_REACH = 6.5                       # blocks between two players for a hit to count (the game's own is 4.2)
+REALMS = (0, 1, 2)                    # 0 = the meadow, 1 = the Ashlands, 2 = the Void Isle (each has its own edits)
+KINDS = (('b', 'blocks'), ('w', 'water'), ('p', 'plants'))
 EDIT_BATCH = 3000                     # edits per 'edits' message when a player joins
 ROOM_RE = re.compile(r'^[a-z0-9][a-z0-9_-]{0,23}$')
 COLOR_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
@@ -113,7 +116,9 @@ class Client:
         self.state = [0.0, 0.0, 0.0, 0.0, 0.0, 0]   # x, y, z, yaw, pitch, flags
         self.dirty = False
         self.ping = 0
-        self.limits = {'edit': Bucket(40, 80), 'chat': Bucket(0.7, 4), 'pos': Bucket(40, 60), 'ping': Bucket(2, 6)}
+        self.realm = 0                       # which realm the player is in (sent with each position)
+        self.realms_ok = False               # True for games that know about realms (older ones only ever see the meadow)
+        self.limits = {'edit': Bucket(40, 80), 'chat': Bucket(0.7, 4), 'pos': Bucket(40, 60), 'ping': Bucket(2, 6), 'hit': Bucket(3, 4)}
 
 
 class Room:
@@ -121,12 +126,17 @@ class Room:
         self.name = name
         self.seed = seed
         self.day_t0 = day_t0                 # epoch milliseconds at which this room's day clock was 0
-        self.blocks, self.water, self.plants = {}, {}, {}
+        self.blocks, self.water, self.plants = {}, {}, {}      # the meadow
+        self.extra = {r: {'blocks': {}, 'water': {}, 'plants': {}} for r in REALMS if r}   # the other realms
         self.clients = {}
         self.touched = time.time()
 
     def edit_count(self):
-        return len(self.blocks) + len(self.water) + len(self.plants)
+        return len(self.blocks) + len(self.water) + len(self.plants) + sum(len(st) for e in self.extra.values() for st in e.values())
+
+    def store(self, realm, attr):
+        """The edit dictionary for one realm ('blocks', 'water' or 'plants')."""
+        return getattr(self, attr) if not realm else self.extra[realm][attr]
 
     def broadcast(self, text, exclude=None):
         for c in list(self.clients.values()):
@@ -172,7 +182,7 @@ class Hub:
     def public(c):
         return {'id': c.id, 'name': c.name, 'color': c.color, 's': c.state}
 
-    def join(self, client, room_name, name, color):
+    def join(self, client, room_name, name, color, realms=False):
         """Adds `client` to a room and sends it the welcome sequence. Returns an error string or None."""
         room_name = (room_name or 'meadow')
         room_name = room_name.strip().lower() if isinstance(room_name, str) else ''
@@ -190,29 +200,40 @@ class Hub:
         client.color = color if isinstance(color, str) and COLOR_RE.match(color) else PALETTE[client.id % len(PALETTE)]
         client.room = room
         client.dirty = False
+        client.realm = 0
+        client.realms_ok = bool(realms)
         now_ms = int(time.time() * 1000)
         client.send(dumps({
             't': 'welcome', 'v': PROTOCOL, 'id': client.id, 'you': self.public(client), 'room': room.name, 'seed': room.seed,
+            'realms': True,                                         # edits are kept per realm, so portals work here
             'dayT0': room.day_t0, 'dayLength': DAY_LENGTH, 'now': now_ms, 'maxPlayers': self.max_players, 'motd': self.motd,
             'players': [self.public(o) for o in room.clients.values()],
             'counts': {'b': len(room.blocks), 'w': len(room.water), 'p': len(room.plants)},
         }))
-        for kind, store in (('b', room.blocks), ('w', room.water), ('p', room.plants)):
-            flat = []
-            for key, value in store.items():
-                x, y, z = unpack(key)
-                flat += (x, y, z, value)
-                if len(flat) >= EDIT_BATCH * 4:
-                    client.send(dumps({'t': 'edits', 'k': kind, 'a': flat}))
-                    flat = []
-            if flat:
-                client.send(dumps({'t': 'edits', 'k': kind, 'a': flat}))
+        for realm in (REALMS if client.realms_ok else (0,)):
+            for kind, attr in KINDS:
+                flat = []
+                for key, value in room.store(realm, attr).items():
+                    x, y, z = unpack(key)
+                    flat += (x, y, z, value)
+                    if len(flat) >= EDIT_BATCH * 4:
+                        client.send(dumps(self._edits_msg(kind, realm, flat)))
+                        flat = []
+                if flat:
+                    client.send(dumps(self._edits_msg(kind, realm, flat)))
         client.send(dumps({'t': 'ready'}))
         room.broadcast(dumps({'t': 'join', 'p': self.public(client)}))
         room.broadcast(dumps({'t': 'sys', 'text': '%s joined' % client.name}))
         room.clients[client.id] = client
         room.touched = time.time()
         return None
+
+    @staticmethod
+    def _edits_msg(kind, realm, flat):
+        m = {'t': 'edits', 'k': kind, 'a': flat}
+        if realm:
+            m['r'] = realm
+        return m
 
     def leave(self, client):
         room = client.room
@@ -240,15 +261,20 @@ class Hub:
             x, y, z = _num(msg.get('x'), -COORD_LIMIT, COORD_LIMIT), _num(msg.get('y'), -64, 320), _num(msg.get('z'), -COORD_LIMIT, COORD_LIMIT)
             yaw, pitch = _num(msg.get('yaw'), -1e4, 1e4), _num(msg.get('pitch'), -4, 4)
             flags = _int(msg.get('f', 0), 0, 255)
-            if None in (x, y, z, yaw, pitch, flags):
+            realm = _int(msg.get('r', 0), 0, REALMS[-1])
+            if None in (x, y, z, yaw, pitch, flags, realm):
                 return
-            client.state = [round(x, 2), round(y, 2), round(z, 2), round(yaw, 3), round(pitch, 3), flags]
+            client.realm = realm
+            client.state = [round(x, 2), round(y, 2), round(z, 2), round(yaw, 3), round(pitch, 3), flags, realm]
             client.pos = (x, y, z)
             client.dirty = True
         elif t in ('block', 'water', 'plant'):
             if not client.limits['edit'].take(now):
                 return
             self._edit(client, room, t, msg)
+        elif t == 'hit':
+            if client.limits['hit'].take(now):
+                self._hit(client, room, msg)
         elif t == 'chat':
             text = clean_text(msg.get('text'), 200)
             if not text:
@@ -263,23 +289,38 @@ class Hub:
                 client.ping = rtt if rtt is not None else 0
                 client.send(dumps({'t': 'pong', 'ts': msg.get('ts') if isinstance(msg.get('ts'), (int, float)) else 0}))
 
+    def _hit(self, client, room, msg):
+        """One player hits another: passed on to the one who was hit, if they are close enough and in the same realm."""
+        tid, d = _int(msg.get('id'), 1, 1 << 40), _int(msg.get('d'), 1, 20)
+        kx, kz = _num(msg.get('kx', 0), -1, 1), _num(msg.get('kz', 0), -1, 1)
+        if None in (tid, d, kx, kz) or tid == client.id:
+            return
+        target = room.clients.get(tid)
+        if target is None or target.realm != client.realm or client.pos is None or target.pos is None:
+            return
+        dx, dy, dz = target.pos[0] - client.pos[0], target.pos[1] - client.pos[1], target.pos[2] - client.pos[2]
+        if dx * dx + dy * dy + dz * dz > HIT_REACH * HIT_REACH:
+            return
+        target.send(dumps({'t': 'hit', 'id': client.id, 'name': client.name, 'd': d, 'kx': round(kx, 3), 'kz': round(kz, 3)}))
+
     def _edit(self, client, room, kind, msg):
         x, z = _int(msg.get('x'), -COORD_LIMIT, COORD_LIMIT), _int(msg.get('z'), -COORD_LIMIT, COORD_LIMIT)
         y, v = _int(msg.get('y'), Y_MIN, Y_MAX), _int(msg.get('v'), 0, 65535)
-        if None in (x, y, z, v):
+        realm = _int(msg.get('r', 0), 0, REALMS[-1])
+        if None in (x, y, z, v, realm) or realm != client.realm:
             return
         if kind == 'block':
             if v not in BLOCK_IDS or (v != 0 and v in UNPLACEABLE):
                 return
-            store = room.blocks
+            store = room.store(realm, 'blocks')
         elif kind == 'water':
             if v not in (0, WATER_SOURCE):
                 return
-            store = room.water
+            store = room.store(realm, 'water')
         else:
             if v != 0 and (v & 255) not in PLANT_TYPES:
                 return
-            store = room.plants
+            store = room.store(realm, 'plants')
         if client.pos is not None:   # reach check against the sender's last reported position
             dx, dy, dz = x + 0.5 - client.pos[0], y + 0.5 - (client.pos[1] + 1.0), z + 0.5 - client.pos[2]
             if dx * dx + dy * dy + dz * dz > REACH_LIMIT * REACH_LIMIT:
@@ -291,7 +332,13 @@ class Hub:
         store[k] = v
         room.touched = time.time()
         self.dirty = True
-        room.broadcast(dumps({'t': kind, 'x': x, 'y': y, 'z': z, 'v': v}))   # echoed to the sender too, so all clients converge
+        if not realm:
+            room.broadcast(dumps({'t': kind, 'x': x, 'y': y, 'z': z, 'v': v}))   # echoed to the sender too, so all clients converge
+        else:                                    # other realms: only games that keep realms apart hear about them
+            text = dumps({'t': kind, 'x': x, 'y': y, 'z': z, 'v': v, 'r': realm})
+            for c in list(room.clients.values()):
+                if c.realms_ok:
+                    c.send(text)
 
     def tick(self):
         """Called ~10 times per second: sends every moved player's state to the others in one batched message."""
@@ -317,7 +364,8 @@ class Hub:
                 out += (x, y, z, value)
             return out
         return {'version': 1, 'rooms': {
-            r.name: {'seed': r.seed, 'dayT0': r.day_t0, 'blocks': flat(r.blocks), 'water': flat(r.water), 'plants': flat(r.plants)}
+            r.name: {'seed': r.seed, 'dayT0': r.day_t0, 'blocks': flat(r.blocks), 'water': flat(r.water), 'plants': flat(r.plants),
+                     'realms': {str(k): {a: flat(st) for a, st in e.items()} for k, e in r.extra.items() if any(e.values())}}
             for r in self.rooms.values() if r.edit_count() or r.clients}}
 
     def save(self, snapshot=None):
@@ -355,14 +403,21 @@ class Hub:
                 if seed is None or day_t0 is None:
                     continue
                 room = Room(name, seed, day_t0)
-                for attr, key in (('blocks', 'blocks'), ('water', 'water'), ('plants', 'plants')):
-                    arr = r.get(key) or []
-                    for i in range(0, len(arr) - 3, 4):
-                        x, y, z, v = (_int(a, -(1 << 30), 1 << 30) for a in arr[i:i + 4])
-                        if None in (x, y, z, v) or abs(x) > COORD_LIMIT or abs(z) > COORD_LIMIT or not Y_MIN <= y <= Y_MAX:
-                            continue
-                        if room.edit_count() < self.max_edits:
-                            getattr(room, attr)[pack(x, y, z)] = v
+                sources = [(0, r)]
+                realms = r.get('realms') if isinstance(r.get('realms'), dict) else {}
+                for k, e in realms.items():
+                    rk = _int(int(k), 1, REALMS[-1]) if isinstance(k, str) and k.isdigit() else None
+                    if rk is not None and isinstance(e, dict):
+                        sources.append((rk, e))
+                for realm, src in sources:
+                    for attr in ('blocks', 'water', 'plants'):
+                        arr = src.get(attr) or []
+                        for i in range(0, len(arr) - 3, 4):
+                            x, y, z, v = (_int(a, -(1 << 30), 1 << 30) for a in arr[i:i + 4])
+                            if None in (x, y, z, v) or abs(x) > COORD_LIMIT or abs(z) > COORD_LIMIT or not Y_MIN <= y <= Y_MAX:
+                                continue
+                            if room.edit_count() < self.max_edits:
+                                room.store(realm, attr)[pack(x, y, z)] = v
                 self.rooms[name] = room
                 loaded += 1
             return loaded

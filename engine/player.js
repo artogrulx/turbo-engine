@@ -11,7 +11,7 @@
   const G = 32, JUMP_V = 8.9, EPS = 1e-4;
   const LAVA = OM.B.LAVA, PORTAL = OM.B.PORTAL, VOID_GATE = OM.B.VOID_GATE;
   const BL = OM.Blocks;
-  const ARMORED = { mob: 1, blast: 1, arrow: 1 };   // the kinds of harm armour softens
+  const ARMORED = { mob: 1, blast: 1, arrow: 1, player: 1 };   // the kinds of harm armour softens
 
   class Player {
     constructor(world) {

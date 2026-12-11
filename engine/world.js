@@ -158,6 +158,18 @@
       m.set((x & 15) + ((z & 15) << 4) + (y << 8), v);
       return k;
     }
+    /** The stored edits of a realm that is not loaded right now (they apply when it is). */
+    realmMaps(realm) {
+      return this.realmData[realm] || (this.realmData[realm] = { edits: new Map(), waterEdits: new Map(), plantEdits: new Map() });
+    }
+    /** An edit from another player in some realm: applied now if that realm is loaded, otherwise kept for when it is. */
+    applyRemoteIn(realm, kind, x, y, z, v) {
+      if (!realm || realm === this.realm) return kind === 'b' ? this.applyRemoteBlock(x, y, z, v) : kind === 'w' ? this.applyRemoteWater(x, y, z, v) : this.applyRemotePlant(x, y, z, v);
+      if (y < 1 || y >= CY) return false;
+      const d = this.realmMaps(realm);
+      this.remember(kind === 'b' ? d.edits : kind === 'w' ? d.waterEdits : d.plantEdits, x, y, z, v);
+      return true;
+    }
     applyRemoteBlock(x, y, z, id) {
       if (y < 1 || y >= CY) return false;
       const c = this.chunks.get(this.remember(this.edits, x, y, z, id));
@@ -180,10 +192,15 @@
       return code ? this.addPlant(x, y, z, code) : !!this.removePlant(x, y, z, 'remote');
     }
     /** Replaces every stored edit with the server's list: { b: [x,y,z,id,...], w: [...], p: [...] }. */
-    loadRemoteEdits(e) {
+    loadRemoteEdits(e, others) {
       this.edits.clear(); this.waterEdits.clear(); this.plantEdits.clear();
       const put = (map, a) => { if (a) for (let i = 0; i + 3 < a.length; i += 4) this.remember(map, a[i], a[i + 1], a[i + 2], a[i + 3]); };
       put(this.edits, e.b); put(this.waterEdits, e.w); put(this.plantEdits, e.p);
+      for (const realm of Object.keys(others || {})) {          // the Ashlands and the Void Isle of a shared world
+        const d = this.realmMaps(realm), o = others[realm];
+        d.edits.clear(); d.waterEdits.clear(); d.plantEdits.clear();
+        put(d.edits, o.b); put(d.waterEdits, o.w); put(d.plantEdits, o.p);
+      }
     }
 
     // ------------------------------------------------------------------ edits

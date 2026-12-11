@@ -1020,7 +1020,7 @@ body.pad.in-game { cursor: none; }
 (function () {
   'use strict';
   const OM = (window.OM = window.OM || {});
-  OM.VERSION = '8.1.15';
+  OM.VERSION = '8.1.16';
 })();
 
 </script>
@@ -1388,7 +1388,7 @@ body.pad.in-game { cursor: none; }
     'farmland', 'gold_ore', 'gold_block', 'iron_block', 'diamond_block', 'coal_block', 'sandstone_top', 'sandstone_side',
     'door', 'door_open', 'bed_top', 'bed_side', 'spruce_planks', 'jade_ore', 'jade_block', 'duskstone', 'dusk_bricks', 'gilded_dusk',
     'cinder_sand', 'searing_rock', 'ember_stem', 'ember_stem_top', 'ember_cap', 'ember_planks', 'mossy_stone_bricks', 'smooth_stone',
-    'torch'
+    'torch', 'ladder'
   ];
   const T = {};
   TILES.forEach((n, i) => { T[n] = i; });
@@ -1409,7 +1409,9 @@ body.pad.in-game { cursor: none; }
     JADE_ORE: 63, JADE_BLOCK: 64, DUSKSTONE: 65, DUSK_BRICKS: 66, GILDED_DUSK: 67, CINDER_SAND: 68, SEARING_ROCK: 69,
     EMBER_STEM: 70, EMBER_CAP: 71, EMBER_PLANKS: 72, MOSSY_STONE_BRICKS: 73, SMOOTH_STONE: 74,
     // torches: one standing on the floor, and four fixed to a wall (named after the side the wall is on)
-    TORCH: 75, TORCH_WALL_PX: 76, TORCH_WALL_NX: 77, TORCH_WALL_PZ: 78, TORCH_WALL_NZ: 79
+    TORCH: 75, TORCH_WALL_PX: 76, TORCH_WALL_NX: 77, TORCH_WALL_PZ: 78, TORCH_WALL_NZ: 79,
+    // ladders hang flat on a wall (named after the side the wall is on, like torches); LADDER is the item
+    LADDER: 80, LADDER_NX: 81, LADDER_PZ: 82, LADDER_NZ: 83
     // block ids below 100 are reserved for blocks (the multiplayer server accepts them all); items start at 100
   };
 
@@ -1514,13 +1516,18 @@ body.pad.in-game { cursor: none; }
   def(B.TORCH_WALL_NX, 'torch_wall_nx', 'Torch', Object.assign({}, TORCH_OPTS, { support: [-1, 0, 0], noItem: true }));
   def(B.TORCH_WALL_PZ, 'torch_wall_pz', 'Torch', Object.assign({}, TORCH_OPTS, { support: [0, 0, 1], noItem: true }));
   def(B.TORCH_WALL_NZ, 'torch_wall_nz', 'Torch', Object.assign({}, TORCH_OPTS, { support: [0, 0, -1], noItem: true }));
+  const LADDER_OPTS = { solid: false, opaque: false, cutout: true, climb: true, hardness: 0.3, tiles: all(T.ladder), sound: 'wood', color: [172, 128, 72], shape: 'ladder', drop: B.LADDER };
+  def(B.LADDER, 'ladder', 'Ladder', Object.assign({}, LADDER_OPTS, { support: [1, 0, 0] }));
+  def(B.LADDER_NX, 'ladder_nx', 'Ladder', Object.assign({}, LADDER_OPTS, { support: [-1, 0, 0], noItem: true }));
+  def(B.LADDER_PZ, 'ladder_pz', 'Ladder', Object.assign({}, LADDER_OPTS, { support: [0, 0, 1], noItem: true }));
+  def(B.LADDER_NZ, 'ladder_nz', 'Ladder', Object.assign({}, LADDER_OPTS, { support: [0, 0, -1], noItem: true }));
 
   // Fast lookup tables. Face order everywhere: 0:+X 1:-X 2:+Y 3:-Y 4:+Z 5:-Z
   const SOLID = new Uint8Array(256), OPAQUE = new Uint8Array(256), CUTOUT = new Uint8Array(256);
   const AO_OCC = new Uint8Array(256), TINT = new Uint8Array(256), SUPPORTS_PLANT = new Uint8Array(256);
   const HARD = new Float32Array(256), TILE = new Int16Array(256 * 6);
   const LIQUID = new Uint8Array(256), GLOW = new Uint8Array(256);
-  const SHAPE = new Uint8Array(256);   // 1 = torch (drawn and hit as a small stick, see torchBox)
+  const SHAPE = new Uint8Array(256);   // 1 = torch (drawn and hit as a small stick, see torchBox), 2 = ladder (a flat panel on a wall)
   const CLIMB = new Uint8Array(256), SLOW = new Uint8Array(256), HOT = new Uint8Array(256);   // scaffolding, cinder sand, searing rock   // liquids can be walked into; glowing faces ignore shade and stay lit at night
   const TOOL = new Uint8Array(256), LEVEL = new Uint8Array(256);   // preferred tool kind (1 pickaxe, 2 axe, 3 shovel) and the tool tier needed for a drop; filled in by crafting.js
   for (const d of defs) {
@@ -1531,7 +1538,7 @@ body.pad.in-game { cursor: none; }
     AO_OCC[d.id] = d.solid && !d.liquid && (d.opaque || d.tint === 2) ? 1 : 0; // leaves also shade
     LIQUID[d.id] = d.liquid ? 1 : 0;
     GLOW[d.id] = d.glow ? 1 : 0;
-    SHAPE[d.id] = d.shape === 'torch' ? 1 : 0;
+    SHAPE[d.id] = d.shape === 'torch' ? 1 : d.shape === 'ladder' ? 2 : 0;
     CLIMB[d.id] = d.climb ? 1 : 0; SLOW[d.id] = d.slow ? 1 : 0; HOT[d.id] = d.hot ? 1 : 0;
     TINT[d.id] = d.tint;
     HARD[d.id] = d.hardness;
@@ -1554,11 +1561,23 @@ body.pad.in-game { cursor: none; }
     if (nz === -1) return B.TORCH_WALL_PZ;
     return 0;
   }
+  /** Which ladder to place against the face of a block with outward normal (nx, ny, nz); 0 = not on a floor or ceiling. */
+  function ladderFor(nx, ny, nz) {
+    if (nx === 1) return B.LADDER_NX;
+    if (nx === -1) return B.LADDER;
+    if (nz === 1) return B.LADDER_NZ;
+    if (nz === -1) return B.LADDER_PZ;
+    return 0;
+  }
   /** A torch's shape inside its block: the stick from (x0..x1, y0..y1, z0..z1) and, for a wall torch, how far its top leans
    *  away from the wall (lean: [dx, dz] at the top, 0 at the bottom). Used for drawing and for aiming at it. */
   const TORCH_W = 2 / 16, TORCH_H = 10 / 16, LEAN = 0.27;
   function torchBox(id) {
     const s = torchSupport(id);
+    if (SHAPE[id] === 2) {                                 // a ladder: a thin panel flat against its wall
+      const t = 1.5 / 16, x0 = s[0] > 0 ? 1 - t : 0, x1 = s[0] < 0 ? t : 1, z0 = s[2] > 0 ? 1 - t : 0, z1 = s[2] < 0 ? t : 1;
+      return s[0] ? { x0, x1, y0: 0, y1: 1, z0: 0, z1: 1, lean: [0, 0] } : { x0: 0, x1: 1, y0: 0, y1: 1, z0, z1, lean: [0, 0] };
+    }
     if (!s || s[1] === -1) return { x0: 0.5 - TORCH_W / 2, x1: 0.5 + TORCH_W / 2, y0: 0, y1: TORCH_H, z0: 0.5 - TORCH_W / 2, z1: 0.5 + TORCH_W / 2, lean: [0, 0] };
     // the foot touches the wall a little above the middle; the top leans out into the room
     const cx = 0.5 + s[0] * (0.5 - TORCH_W / 2), cz = 0.5 + s[2] * (0.5 - TORCH_W / 2);
@@ -1571,7 +1590,7 @@ body.pad.in-game { cursor: none; }
   }
 
   OM.Blocks = { defs, SOLID, OPAQUE, CUTOUT, AO_OCC, TINT, HARD, TILE, SUPPORTS_PLANT, TOOL, LEVEL, LIQUID, GLOW, CLIMB, SLOW, HOT, SHAPE,
-    torchSupport, torchFor, torchBox, torchHitBox };
+    torchSupport, torchFor, ladderFor, torchBox, torchHitBox };
 
   // ---------------------------------------------------------------------------
   // Plants (decorations that live on top of soil blocks; no collision)
@@ -1885,6 +1904,7 @@ body.pad.in-game { cursor: none; }
   shaped(['GPG', 'GLG', 'GGG'], { G: B.GLASS, P: G.planks, L: B.GLOWLAMP }, I.GLIMMER_JAR, 1);
   shaped(['I', 'G', 'C'], { I: I.IRON_INGOT, G: B.GLASS, C: I.COAL }, I.LANTERN, 1);
   shaped(['C', 'S'], { C: I.COAL, S: I.STICK }, B.TORCH, 4);          // coal on a stick: four torches
+  shaped(['S S', 'SSS', 'S S'], { S: I.STICK }, B.LADDER, 3);          // seven sticks: three ladders
   shapeless([I.LANTERN, I.COAL], I.LANTERN, 1);                       // refill a lantern that has run down
   shaped(['F', 'S', 'E'], { F: I.FLINT, S: I.STICK, E: I.FEATHER }, I.ARROW, 4);
   shaped(['SS', 'SS'], { S: B.SAND }, B.SANDSTONE, 1);
@@ -2628,6 +2648,17 @@ body.pad.in-game { cursor: none; }
       t.set(x, y, c);
     }
   }
+  /** Ladder: two wooden rails and five rungs on a transparent tile. */
+  function pLadder(t) {
+    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+      const rail = (x >= 3 && x <= 6) || (x >= 25 && x <= 28);
+      const rung = x > 6 && x < 25 && (y % 7 === 3 || y % 7 === 4);
+      if (!rail && !rung) continue;
+      const shade = rail ? (x === 3 || x === 25 ? 0.78 : x === 6 || x === 28 ? 0.86 : 1) : (y % 7 === 4 ? 0.82 : 1);
+      const grain = ((x * 7 + y * 3) % 9 === 0) ? 0.86 : 1;
+      t.set(x, y, mul([168, 124, 70], shade * grain));
+    }
+  }
   function pScaffold(t) {
     for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
       const post = x < 3 || x > 28 || y < 3 || y > 28;
@@ -2808,7 +2839,7 @@ body.pad.in-game { cursor: none; }
     duskstone: pDuskstone, dusk_bricks: pDuskBricks, gilded_dusk: pGildedDusk, cinder_sand: pCinderSand, searing_rock: pSearing,
     ember_stem: (t) => pEmberStem(t, false), ember_stem_top: (t) => pEmberStem(t, true), ember_cap: pEmberCap,
     ember_planks: (t) => pPlanks(t, [132, 52, 64]),
-    torch: pTorch
+    torch: pTorch, ladder: pLadder
   };
 
   function buildBlockAtlas() {
@@ -3195,7 +3226,11 @@ body.pad.in-game { cursor: none; }
       c.width = S; c.height = S;
       const ctx = c.getContext('2d');
       ctx.imageSmoothingEnabled = false;
-      if (item.kind === 'block' && OM.Blocks.SHAPE[item.block]) {
+      if (item.kind === 'block' && OM.Blocks.SHAPE[item.block] === 2) {     // ladder: rails and rungs
+        ctx.fillStyle = '#7a5530'; ctx.fillRect(14, 4, 8, 56); ctx.fillRect(42, 4, 8, 56);
+        ctx.fillStyle = '#a87c46'; ctx.fillRect(16, 4, 5, 56); ctx.fillRect(44, 4, 5, 56);
+        for (let y = 10; y < 58; y += 12) { ctx.fillStyle = '#7a5530'; ctx.fillRect(20, y, 24, 6); ctx.fillStyle = '#b48a52'; ctx.fillRect(20, y, 24, 3); }
+      } else if (item.kind === 'block' && OM.Blocks.SHAPE[item.block]) {
         drawSprite(ctx, materialSprite('torch'));
       } else if (item.kind === 'block') {
         const d = B[item.block];
@@ -5052,6 +5087,21 @@ body.pad.in-game { cursor: none; }
       else { I[g.i++] = base; I[g.i++] = base + 2; I[g.i++] = base + 1; I[g.i++] = base; I[g.i++] = base + 3; I[g.i++] = base + 2; }
     }
   }
+  /** A ladder: one double-sided panel just off its wall, the whole tile. */
+  function emitLadder(g, id, lx, y, lz, p, uvTable) {
+    const tile = TILE[id * 6 + 2];
+    tq.u0 = uvTable[tile * 4]; tq.v0 = uvTable[tile * 4 + 1];
+    tq.du = uvTable[tile * 4 + 2] - tq.u0; tq.dv = uvTable[tile * 4 + 3] - tq.v0;
+    const s = BL.defs[id].support, light = Math.min(255, sky(p) * 255), lamp = anyLight ? Math.min(255, lampAt(p) * 255) : 0;
+    const t = 1 / 16, tex = [[0, 32], [32, 32], [32, 0], [0, 0]], n = [-s[0], 0, -s[2]];
+    if (s[0]) {
+      const x = lx + (s[0] > 0 ? 1 - t : t);
+      quad(g, [[x, y, lz + (s[0] > 0 ? 1 : 0)], [x, y, lz + (s[0] > 0 ? 0 : 1)], [x, y + 1, lz + (s[0] > 0 ? 0 : 1)], [x, y + 1, lz + (s[0] > 0 ? 1 : 0)]], tex, n, light, lamp, false, true);
+    } else {
+      const z = lz + (s[2] > 0 ? 1 - t : t);
+      quad(g, [[lx + (s[2] > 0 ? 0 : 1), y, z], [lx + (s[2] > 0 ? 1 : 0), y, z], [lx + (s[2] > 0 ? 1 : 0), y + 1, z], [lx + (s[2] > 0 ? 0 : 1), y + 1, z]], tex, n, light, lamp, false, true);
+    }
+  }
   function emitTorch(g, id, lx, y, lz, p, uvTable) {
     const tile = TILE[id * 6 + 2];
     tq.u0 = uvTable[tile * 4]; tq.v0 = uvTable[tile * 4 + 1];
@@ -5091,6 +5141,7 @@ body.pad.in-game { cursor: none; }
         const p = (lx + 1) + (lz + 1) * PW + (y + 1) * PA;
         const id = pad[p];
         if (!id) continue;
+        if (SHAPE[id] === 2) { emitLadder(gCutout, id, lx, y, lz, p, uvTable); continue; }
         if (SHAPE[id]) { emitTorch(gCutout, id, lx, y, lz, p, uvTable); continue; }
         const cut = CUTOUT[id];
         const g = cut ? gCutout : gOpaque;
@@ -5318,6 +5369,18 @@ body.pad.in-game { cursor: none; }
       m.set((x & 15) + ((z & 15) << 4) + (y << 8), v);
       return k;
     }
+    /** The stored edits of a realm that is not loaded right now (they apply when it is). */
+    realmMaps(realm) {
+      return this.realmData[realm] || (this.realmData[realm] = { edits: new Map(), waterEdits: new Map(), plantEdits: new Map() });
+    }
+    /** An edit from another player in some realm: applied now if that realm is loaded, otherwise kept for when it is. */
+    applyRemoteIn(realm, kind, x, y, z, v) {
+      if (!realm || realm === this.realm) return kind === 'b' ? this.applyRemoteBlock(x, y, z, v) : kind === 'w' ? this.applyRemoteWater(x, y, z, v) : this.applyRemotePlant(x, y, z, v);
+      if (y < 1 || y >= CY) return false;
+      const d = this.realmMaps(realm);
+      this.remember(kind === 'b' ? d.edits : kind === 'w' ? d.waterEdits : d.plantEdits, x, y, z, v);
+      return true;
+    }
     applyRemoteBlock(x, y, z, id) {
       if (y < 1 || y >= CY) return false;
       const c = this.chunks.get(this.remember(this.edits, x, y, z, id));
@@ -5340,10 +5403,15 @@ body.pad.in-game { cursor: none; }
       return code ? this.addPlant(x, y, z, code) : !!this.removePlant(x, y, z, 'remote');
     }
     /** Replaces every stored edit with the server's list: { b: [x,y,z,id,...], w: [...], p: [...] }. */
-    loadRemoteEdits(e) {
+    loadRemoteEdits(e, others) {
       this.edits.clear(); this.waterEdits.clear(); this.plantEdits.clear();
       const put = (map, a) => { if (a) for (let i = 0; i + 3 < a.length; i += 4) this.remember(map, a[i], a[i + 1], a[i + 2], a[i + 3]); };
       put(this.edits, e.b); put(this.waterEdits, e.w); put(this.plantEdits, e.p);
+      for (const realm of Object.keys(others || {})) {          // the Ashlands and the Void Isle of a shared world
+        const d = this.realmMaps(realm), o = others[realm];
+        d.edits.clear(); d.waterEdits.clear(); d.plantEdits.clear();
+        put(d.edits, o.b); put(d.waterEdits, o.w); put(d.plantEdits, o.p);
+      }
     }
 
     // ------------------------------------------------------------------ edits
@@ -5959,7 +6027,7 @@ body.pad.in-game { cursor: none; }
         // it spreads again on its next update, once its level is stable
         if (!(next & SOURCE) && strength(next) < strength(cur)) return;
       }
-      if (next > 0 && OM.Blocks.SHAPE[b]) W.setBlock(x, y, z, 0);   // flowing water puts a torch out and washes it away
+      if (next > 0 && OM.Blocks.SHAPE[b] === 1) W.setBlock(x, y, z, 0);   // flowing water puts a torch out and washes it away
       if (next > 0) { this.quench(x, y, z); this.spread(x, y, z, next); }
     }
     /** Lava that water touches cools into obsidian (a river reaching a lava lake, a poured bucket...). */
@@ -7184,7 +7252,7 @@ body.pad.in-game { cursor: none; }
   const G = 32, JUMP_V = 8.9, EPS = 1e-4;
   const LAVA = OM.B.LAVA, PORTAL = OM.B.PORTAL, VOID_GATE = OM.B.VOID_GATE;
   const BL = OM.Blocks;
-  const ARMORED = { mob: 1, blast: 1, arrow: 1 };   // the kinds of harm armour softens
+  const ARMORED = { mob: 1, blast: 1, arrow: 1, player: 1 };   // the kinds of harm armour softens
 
   class Player {
     constructor(world) {
@@ -9341,6 +9409,20 @@ body.pad.in-game { cursor: none; }
           return;
         }
       }
+      // another player nearer than anything else: a left click hits them (multiplayer)
+      if (active && this.remote && this.onHitPlayer && input.mouseLeft && this.remote.raycast) {
+        const ph = this.remote.raycast(cam.position, this.dir, 4.2);
+        if (ph && (!hit || ph.t < hit.t) && (!mobHit || ph.t < mobHit.t)) {
+          if (this.mobs) this.mobs.setTarget(null);
+          this.outline.visible = false;
+          this.resetMining();
+          this.cooldown -= dt;
+          if (this.cooldown <= 0) { this.cooldown = 0.5; this.attackPlayer(ph.avatar); }
+          this.updateParticles(dt);
+          this.updateHeld(dt);
+          return;
+        }
+      }
       if (this.mobs) this.mobs.setTarget(mobHit ? mobHit.mob : null);
 
       if (hit && hit.kind !== 'water' && !mobHit) {
@@ -9419,10 +9501,11 @@ body.pad.in-game { cursor: none; }
     placeTorch(hit, tx, ty, tz, item) {
       const W = this.world;
       if (hit.kind !== 'block') return;
-      const id = BL.torchFor(hit.nx, hit.ny, hit.nz);
-      if (!id) { this.toast('A torch can stand on a block or hang on its side, but not under a ceiling'); return; }
+      const ladder = BL.SHAPE[item.block] === 2;
+      const id = ladder ? BL.ladderFor(hit.nx, hit.ny, hit.nz) : BL.torchFor(hit.nx, hit.ny, hit.nz);
+      if (!id) { this.toast(ladder ? 'A ladder hangs on the side of a block' : 'A torch can stand on a block or hang on its side, but not under a ceiling'); return; }
       if (!BL.SOLID[hit.block] || BL.SHAPE[hit.block] || BL.LIQUID[hit.block]) return;
-      if (W.getWater(tx, ty, tz) > 0) { this.toast('A torch will not burn in water'); return; }
+      if (!ladder && W.getWater(tx, ty, tz) > 0) { this.toast('A torch will not burn in water'); return; }
       if (W.setBlock(tx, ty, tz, id)) {
         if (this.net) this.net.sendBlock(tx, ty, tz, id);
         this.use(1);
@@ -9439,7 +9522,7 @@ body.pad.in-game { cursor: none; }
         if (!s || s[0] !== -dx || s[1] !== -dy || s[2] !== -dz) continue;   // it hangs on something else
         if (!W.setBlock(x + dx, y + dy, z + dz, 0)) continue;
         if (this.net) this.net.sendBlock(x + dx, y + dy, z + dz, 0);
-        this.give(OM.B.TORCH, 1);
+        this.give(BL.defs[b].drop || OM.B.TORCH, 1);           // a torch, or a ladder
       }
     }
     breakBlock(hit, mine) {
@@ -9500,6 +9583,20 @@ body.pad.in-game { cursor: none; }
     }
 
     /** One blow at a creature with whatever is in hand. */
+    /** Hits another player: the damage of the held weapon, sent through the server, with a knock-back away from you. */
+    attackPlayer(a) {
+      const stack = this.inventory.selectedItem(), id = stack ? stack.id : 0;
+      const dmg = Math.max(1, Math.round(OM.Crafting.weaponDamage(id)));
+      const l = Math.hypot(this.dir.x, this.dir.z) || 1;
+      this.onHitPlayer(a.id, dmg, this.dir.x / l, this.dir.z / l);
+      this.swing(false);
+      a.flash = 0.3;
+      this.burst(a.px, a.py + 1.1, a.pz, [200, 40, 30], 7, 0.6);
+      if (this.audio) this.audio.play('hurt');
+      const item = stack ? OM.Items.get(stack.id) : null;
+      if (item && item.kind === 'tool' && this.wear(item.tool === 'sword' ? 1 : 2)) this.toast('Your ' + item.name + ' broke');
+    }
+
     attack(mob) {
       const stack = this.inventory.selectedItem(), id = stack ? stack.id : 0;
       const dmg = OM.Crafting.weaponDamage(id);
@@ -9829,7 +9926,15 @@ body.pad.in-game { cursor: none; }
       if (this.handMesh) { this.handPivot.remove(this.handMesh); this.handMesh.geometry.dispose(); this.handMesh = null; }
       const item = OM.Items.get(id);
       if (!item) return;
-      if (item.kind === 'block' && BL.SHAPE[item.block]) {          // a torch: a small 3D stick with its flame, drawn fully lit
+      if (item.kind === 'block' && BL.SHAPE[item.block] === 2) {    // a ladder: a flat panel in the hand
+        if (!this.torchHandMat) this.torchHandMat = new THREE.MeshBasicMaterial({ map: this.textures.block.texture, alphaTest: 0.5, side: THREE.DoubleSide });
+        const g = new THREE.PlaneGeometry(0.8, 0.8), T = this.textures.block.uv, tile = BL.TILE[item.block * 6 + 2];
+        const u0 = T[tile * 4], v0 = T[tile * 4 + 1], u1 = T[tile * 4 + 2], v1 = T[tile * 4 + 3], uv = g.attributes.uv;
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + (u1 - u0) * uv.getX(i), v1 + (v0 - v1) * uv.getY(i));
+        this.handMesh = new THREE.Mesh(g, this.torchHandMat);
+        this.handMesh.position.set(-0.05, 0.1, 0);
+        this.handMesh.rotation.set(0.1, -0.7, 0.1);
+      } else if (item.kind === 'block' && BL.SHAPE[item.block]) {          // a torch: a small 3D stick with its flame, drawn fully lit
         if (!this.torchHandMat) this.torchHandMat = new THREE.MeshBasicMaterial({ map: this.textures.block.texture, alphaTest: 0.5, side: THREE.DoubleSide });
         this.handMesh = new THREE.Mesh(this.torchGeometry(BL.TILE[item.block * 6 + 2]), this.torchHandMat);
         this.handMesh.scale.setScalar(0.55);
@@ -10099,11 +10204,11 @@ body.pad.in-game { cursor: none; }
 
   /** The game's home server on Render: the Multiplayer screen links to it and uses it when nothing else is set. */
   const HOME_SERVER = 'https://open-meadow.onrender.com';
-  /** The multiplayer server this copy of the game was made for: window.OPEN_MEADOW_CONFIG.server (see index.html),
-   *  else the home server. */
+  /** The multiplayer server this copy of the game was made for: window.OPEN_MEADOW_CONFIG.server (see index.html), or ''.
+   *  With none, the Multiplayer screen offers the server the page came from, else the home server (see mpui.js). */
   function defaultServer() {
     const c = window.OPEN_MEADOW_CONFIG;
-    return (c && typeof c.server === 'string' && c.server.trim()) || HOME_SERVER;
+    return c && typeof c.server === 'string' ? c.server.trim() : '';
   }
   /** A player name built into this copy of the game (window.OPEN_MEADOW_CONFIG.name), or ''. It fills the Multiplayer
    *  dialog every time; the player can still type another name before joining. */
@@ -10175,6 +10280,8 @@ body.pad.in-game { cursor: none; }
       this.players = new Map();            // id -> { id, name, color }
       this.dayT0 = 0; this.dayLength = 1440; this.clockOffset = 0;
       this.rtt = 0; this.pingTimer = 0; this.sendT = 0; this.last = null;
+      this.realm = 0; this.realms = false;   // the realm this player is in; whether the server keeps realms apart
+      this.onHit = null;
       // callbacks (assigned by main.js)
       this.onJoin = this.onLeave = this.onState = this.onBlock = this.onWater = this.onPlant = this.onChat = this.onSys = this.onClose = null;
     }
@@ -10190,7 +10297,7 @@ body.pad.in-game { cursor: none; }
         let ws;
         try { ws = new WebSocket(this.server.ws); } catch (e) { reject(permanent('Invalid server address.')); return; }
         this.ws = ws;
-        const edits = { b: [], w: [], p: [] };
+        const edits = { b: [], w: [], p: [], realms: {} };   // realms: { 1: { b, w, p }, 2: ... } for the Ashlands and the Void Isle
         let welcome = null, settled = false;
         const fail = (err) => {
           if (settled) return;
@@ -10199,7 +10306,7 @@ body.pad.in-game { cursor: none; }
           reject(err);
         };
         const timer = setTimeout(() => fail(new Error('The server did not answer in time. Servers on Render\'s free plan can take about a minute to wake up — try again shortly.')), timeoutMs || 20000);
-        ws.onopen = () => ws.send(JSON.stringify({ t: 'join', v: PROTOCOL, room: this.cfg.room, name: this.cfg.name, color: this.cfg.color }));
+        ws.onopen = () => ws.send(JSON.stringify({ t: 'join', v: PROTOCOL, realms: 1, room: this.cfg.room, name: this.cfg.name, color: this.cfg.color }));
         ws.onerror = () => fail(new Error('Could not reach ' + this.server.host + '. Check the address and that the server is running.'));
         ws.onclose = (e) => {
           if (!settled) fail(new Error('The server closed the connection' + (e && e.reason ? ': ' + e.reason : '.')));
@@ -10210,7 +10317,10 @@ body.pad.in-game { cursor: none; }
           try { m = JSON.parse(ev.data); } catch (e) { return; }
           if (settled) { this._message(m); return; }
           if (m.t === 'welcome') welcome = m;
-          else if (m.t === 'edits' && edits[m.k]) { for (let i = 0; i < m.a.length; i++) edits[m.k].push(m.a[i]); }
+          else if (m.t === 'edits' && edits[m.k]) {
+            const into = m.r ? ((edits.realms[m.r] || (edits.realms[m.r] = { b: [], w: [], p: [] }))[m.k]) : edits[m.k];   // other realms kept apart
+            for (let i = 0; i < m.a.length; i++) into.push(m.a[i]);
+          }
           else if (m.t === 'error') fail(permanent(m.msg || 'The server refused the connection.'));
           else if (m.t === 'ready' && welcome) {
             settled = true; clearTimeout(timer);
@@ -10225,6 +10335,7 @@ body.pad.in-game { cursor: none; }
       this.connected = true;
       this.id = w.id; this.room = w.room; this.seed = w.seed; this.maxPlayers = w.maxPlayers || 0; this.motd = w.motd || '';
       this.dayT0 = w.dayT0; this.dayLength = w.dayLength || 1440;
+      this.realms = !!w.realms;      // the server keeps each realm's edits apart, so portals can be used here
       this.clockOffset = (w.now || Date.now()) - Date.now();
       for (const p of w.players || []) this.players.set(p.id, p);
       this.pingTimer = setInterval(() => this.send({ t: 'ping', ts: Date.now(), rtt: this.rtt }), 3000);
@@ -10232,10 +10343,11 @@ body.pad.in-game { cursor: none; }
 
     _message(m) {
       switch (m.t) {
-        case 's': if (this.onState) for (const r of m.p) this.onState(r[0], r[1], r[2], r[3], r[4], r[5], r[6]); break;
-        case 'block': if (this.onBlock) this.onBlock(m.x, m.y, m.z, m.v); break;
-        case 'water': if (this.onWater) this.onWater(m.x, m.y, m.z, m.v); break;
-        case 'plant': if (this.onPlant) this.onPlant(m.x, m.y, m.z, m.v); break;
+        case 's': if (this.onState) for (const r of m.p) this.onState(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7] | 0); break;
+        case 'block': if (this.onBlock) this.onBlock(m.x, m.y, m.z, m.v, m.r | 0); break;
+        case 'water': if (this.onWater) this.onWater(m.x, m.y, m.z, m.v, m.r | 0); break;
+        case 'plant': if (this.onPlant) this.onPlant(m.x, m.y, m.z, m.v, m.r | 0); break;
+        case 'hit': if (this.onHit) this.onHit(m); break;
         case 'join': this.players.set(m.p.id, m.p); if (this.onJoin) this.onJoin(m.p); break;
         case 'leave': this.players.delete(m.id); if (this.onLeave) this.onLeave(m.id); break;
         case 'chat': if (this.onChat) this.onChat(m); break;
@@ -10257,9 +10369,13 @@ body.pad.in-game { cursor: none; }
       this.ws.send(JSON.stringify(obj));
       return true;
     }
-    sendBlock(x, y, z, v) { return this.send({ t: 'block', x, y, z, v }); }
-    sendWater(x, y, z, v) { return this.send({ t: 'water', x, y, z, v }); }
-    sendPlant(x, y, z, v) { return this.send({ t: 'plant', x, y, z, v }); }
+    sendBlock(x, y, z, v) { return this.send(this.realm ? { t: 'block', x, y, z, v, r: this.realm } : { t: 'block', x, y, z, v }); }
+    sendWater(x, y, z, v) { return this.send(this.realm ? { t: 'water', x, y, z, v, r: this.realm } : { t: 'water', x, y, z, v }); }
+    sendPlant(x, y, z, v) { return this.send(this.realm ? { t: 'plant', x, y, z, v, r: this.realm } : { t: 'plant', x, y, z, v }); }
+    /** Hits another player (the server checks the distance and passes it on). kx, kz: the knock-back direction. */
+    sendHit(id, d, kx, kz) { return this.send({ t: 'hit', id, d, kx: r3(kx), kz: r3(kz) }); }
+    /** Which realm this player is in (0 meadow, 1 Ashlands, 2 Void Isle); the next position update says so at once. */
+    setRealm(r) { this.realm = r | 0; this.last = null; this.sendT = 0; }
     sendChat(text) { return this.send({ t: 'chat', text }); }
 
     /** Shared time of day (0..1), identical for everyone in the room. */
@@ -10279,7 +10395,7 @@ body.pad.in-game { cursor: none; }
       if (L && L.x === s.x && L.y === s.y && L.z === s.z && L.yaw === s.yaw && L.pitch === s.pitch && L.f === s.f) { this.sendT = 0.25; return; }
       this.sendT = 0.1;
       this.last = s;
-      this.send({ t: 'pos', x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch, f });
+      this.send({ t: 'pos', x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch, f, r: this.realm | 0 });
     }
 
     close() {
@@ -10367,6 +10483,19 @@ body.pad.in-game { cursor: none; }
     return sprite;
   }
 
+  /** Distance along a ray (origin o, unit direction d) to an axis-aligned box, or null. */
+  function rayBox(o, d, x0, y0, z0, x1, y1, z1) {
+    let tmin = 0, tmax = Infinity;
+    for (const [oa, da, a0, a1] of [[o.x, d.x, x0, x1], [o.y, d.y, y0, y1], [o.z, d.z, z0, z1]]) {
+      if (Math.abs(da) < 1e-9) { if (oa < a0 || oa > a1) return null; continue; }
+      let t0 = (a0 - oa) / da, t1 = (a1 - oa) / da;
+      if (t0 > t1) { const t = t0; t0 = t1; t1 = t; }
+      tmin = Math.max(tmin, t0); tmax = Math.min(tmax, t1);
+      if (tmin > tmax) return null;
+    }
+    return tmin;
+  }
+
   const angleDiff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
 
   class Avatar {
@@ -10401,16 +10530,18 @@ body.pad.in-game { cursor: none; }
       this.root.add(this.tag);
       const s = p.s || [0, 0, 0, 0, 0, 0];
       this.px = this.tx = s[0]; this.py = this.ty = s[1]; this.pz = this.tz = s[2];
-      this.yaw = this.tyaw = s[3]; this.pitch = this.tpitch = s[4]; this.flags = s[5] | 0;
+      this.yaw = this.tyaw = s[3]; this.pitch = this.tpitch = s[4]; this.flags = s[5] | 0; this.realm = s[6] | 0;
+      this.flash = 0;
       this.ox = this.px; this.oz = this.pz; this.speed = 0; this.phase = Math.random() * 6; this.lean = 0; this.crouch = 0;
       this.hasState = !!p.s && (s[0] !== 0 || s[1] !== 0 || s[2] !== 0);
       this.root.visible = this.hasState;   // hidden until the first position arrives, so nobody appears at (0,0,0)
       this.apply();
     }
 
-    set(x, y, z, yaw, pitch, flags) {
+    set(x, y, z, yaw, pitch, flags, realm) {
       if (!this.hasState) { this.px = x; this.py = y; this.pz = z; this.yaw = yaw; this.hasState = true; this.root.visible = true; }
-      this.tx = x; this.ty = y; this.tz = z; this.tyaw = yaw; this.tpitch = pitch; this.flags = flags | 0;
+      if ((realm | 0) !== this.realm) { this.px = x; this.py = y; this.pz = z; }   // crossed a portal: no gliding across the map
+      this.tx = x; this.ty = y; this.tz = z; this.tyaw = yaw; this.tpitch = pitch; this.flags = flags | 0; this.realm = realm | 0;
     }
 
     apply() {
@@ -10445,6 +10576,11 @@ body.pad.in-game { cursor: none; }
       const d = camPos ? Math.hypot(camPos.x - this.px, camPos.y - this.py, camPos.z - this.pz) : 0;
       this.tag.material.opacity = Math.max(0, Math.min(1, (64 - d) / 20));
       this.tag.visible = this.tag.material.opacity > 0.02;
+      if (this.flash > 0) {                                  // just hit: a red flash
+        this.flash = Math.max(0, this.flash - dt);
+        const f = this.flash / 0.3;
+        for (const k of ['skin', 'shirt', 'pants', 'hair', 'face']) this.mats[k].emissive.setRGB(0.8 * f, 0, 0);
+      }
     }
 
     dispose() {
@@ -10457,7 +10593,10 @@ body.pad.in-game { cursor: none; }
     constructor(scene) {
       this.scene = scene;
       this.map = new Map();
+      this.realm = 0;          // only players in the same realm as you are shown (0 meadow, 1 Ashlands, 2 Void Isle)
     }
+    setRealm(r) { this.realm = r | 0; }
+    here(a) { return a.hasState && a.realm === this.realm; }
     add(p) {
       this.remove(p.id);
       const a = new Avatar(p);
@@ -10471,16 +10610,26 @@ body.pad.in-game { cursor: none; }
       a.dispose();
       this.map.delete(id);
     }
-    setState(id, x, y, z, yaw, pitch, flags) {
+    setState(id, x, y, z, yaw, pitch, flags, realm) {
       const a = this.map.get(id);
-      if (a) a.set(x, y, z, yaw, pitch, flags);
+      if (a) a.set(x, y, z, yaw, pitch, flags, realm);
     }
-    update(dt, camPos) { for (const a of this.map.values()) a.update(dt, camPos); }
+    update(dt, camPos) { for (const a of this.map.values()) { a.update(dt, camPos); a.root.visible = this.here(a); } }
+    /** The nearest player in this realm along a ray, within `max`: { avatar, t } or null. */
+    raycast(o, d, max) {
+      let best = null;
+      for (const a of this.map.values()) {
+        if (!this.here(a)) continue;
+        const t = rayBox(o, d, a.px - 0.4, a.py, a.pz - 0.4, a.px + 0.4, a.py + 1.85, a.pz + 0.4);
+        if (t !== null && t <= max && (!best || t < best.t)) best = { avatar: a, t };
+      }
+      return best;
+    }
     get size() { return this.map.size; }
     /** True if the unit block at (bx, by, bz) would overlap a remote player's body. */
     intersectsBlock(bx, by, bz) {
       for (const a of this.map.values()) {
-        if (!a.hasState) continue;
+        if (!this.here(a)) continue;
         if (bx < a.px + 0.32 && bx + 1 > a.px - 0.32 && by < a.py + 1.8 && by + 1 > a.py && bz < a.pz + 0.32 && bz + 1 > a.pz - 0.32) return true;
       }
       return false;
@@ -10648,11 +10797,16 @@ body.pad.in-game { cursor: none; }
       $('mp-connected').classList.toggle('hidden', !conn);
       if (conn) $('mp-connected-text').textContent = 'You are connected to ' + conn.host + ' — room "' + conn.room + '".';
       $('mp-join').textContent = conn ? 'Switch room / server' : 'Join';
-      if (!cfg.server && /^https?:$/.test(window.location.protocol)) {
-        // opened from a web server? if it is an Open Meadow server (e.g. on Render) offer it as the default
-        OM.Net.probe(window.location.origin, 2500).then((info) => {
-          if (info && !$('mp-server').value.trim()) { $('mp-server').value = window.location.origin; probe(); }
-        });
+      if (!cfg.server) {
+        // no server chosen or built in: offer the game's home server on Render, but if this page itself came from an
+        // Open Meadow server (a local one, or someone's own Render service) offer that one instead
+        $('mp-server').value = OM.Net.HOME_SERVER;
+        if (/^https?:$/.test(window.location.protocol) && window.location.origin !== OM.Net.HOME_SERVER) {
+          OM.Net.probe(window.location.origin, 2500).then((info) => {
+            const v = $('mp-server').value.trim();
+            if (info && (!v || v === OM.Net.HOME_SERVER)) { $('mp-server').value = window.location.origin; probe(); }
+          });
+        }
       }
       probe();
     },
@@ -13115,7 +13269,7 @@ body.pad.in-game { cursor: none; }
     };
     G.mobs = new OM.Mobs(G.world, G.scene, { player: G.player, audio: G.audio, toast, give: (id, n) => G.interaction.give(id, n) });
     G.mobs.creatures = G.mobsOn;
-    G.mobs.onBossDeath = () => { G.endState.bossDead = true; G.endState.bossHealth = null; G.endingTimer = 2.8; OM.Realms.openExit(G.world, null); };
+    G.mobs.onBossDeath = () => { G.endState.bossDead = true; G.endState.bossHealth = null; G.endingTimer = 2.8; OM.Realms.openExit(G.world, G.mp ? G.mp.net : null); };
     G.interaction.mobs = G.mobs;
     G.boats = new OM.Boats(G.world, G.scene);
     G.boats.onBreak = () => { if (!G.player.creative) G.interaction.give(OM.I.BOAT, 1); };
@@ -13195,8 +13349,10 @@ body.pad.in-game { cursor: none; }
       const msg = {
         fall: 'You fell from a great height.', drown: 'You ran out of air.', void: 'You fell out of the world.',
         lava: 'You tried to swim in lava.', fire: 'You burned to a crisp.', mob: 'A creature got you.', blast: 'You were blown up.',
-        arrow: 'You were shot by an arrow.', starve: 'You starved.', hollow: 'The Hollow Moth found you in the dark.'
+        arrow: 'You were shot by an arrow.', starve: 'You starved.', hollow: 'The Hollow Moth found you in the dark.',
+        player: 'You were defeated by ' + (G.lastHitBy || 'another player') + '.'
       }[cause] || 'You blacked out.';
+      if (cause === 'player' && G.mp && G.mp.net) G.mp.net.sendChat('☠ was defeated by ' + (G.lastHitBy || 'another player'));
       $('death-reason').textContent = msg;
       if (G.companion) G.companion.playerDied();
       if (cause === 'void') { respawn(); toast('You fell out of the world — back to the meadow.'); return; }
@@ -13220,6 +13376,14 @@ body.pad.in-game { cursor: none; }
   }
   function placePlayer(pos) {
     const P = G.player;
+    G.pendingPlace = null;
+    if (!G.world.isAreaReady(pos.x, pos.z)) {
+      // the ground there is not loaded yet (respawning far from where you died, or coming home from another realm):
+      // wait above the spot and settle on the real ground once it has loaded, instead of guessing a height inside it
+      G.pendingPlace = { x: pos.x, y: pos.y, z: pos.z, exact: !!pos.exact, t: 0 };
+      P.spawnAt(pos.x, Math.max(pos.y, OM.CONST.SEA + 2) + 1, pos.z);
+      return;
+    }
     if (pos.exact) {
       P.spawnAt(pos.x, pos.y, pos.z);
       if (!P.boxFree(pos.x, pos.y, pos.z, P.height)) P.spawnAt(pos.x, safeY(pos.x, pos.y, pos.z), pos.z);
@@ -13827,9 +13991,13 @@ body.pad.in-game { cursor: none; }
     P.prev.copy(P.pos);
   }
 
+  const REALM_NAMES = ['meadow', 'ember', 'end'];              // realm numbers on the wire
+  const realmNum = (name) => Math.max(0, REALM_NAMES.indexOf(name));
   function setupMultiplayer(welcome, net) {
     net.me = welcome.you || { id: welcome.id, name: net.cfg.name, color: net.cfg.color };
-    G.world.loadRemoteEdits(welcome.edits);
+    const others = {};
+    for (const k of Object.keys(welcome.edits.realms || {})) if (REALM_NAMES[k]) others[REALM_NAMES[k]] = welcome.edits.realms[k];
+    G.world.loadRemoteEdits(welcome.edits, others);
     G.remote = new OM.RemotePlayers(G.scene);
     G.interaction.net = net;
     G.mobs.net = net;     // explosions spare the blocks in shared worlds
@@ -13837,10 +14005,21 @@ body.pad.in-game { cursor: none; }
     for (const p of welcome.players) G.remote.add(p);
     net.onJoin = (p) => { G.remote.add(p); refreshPlayers(); };
     net.onLeave = (id) => { G.remote.remove(id); refreshPlayers(); };
-    net.onState = (id, x, y, z, yaw, pitch, f) => G.remote.setState(id, x, y, z, yaw, pitch, f);
-    net.onBlock = (x, y, z, v) => { G.world.applyRemoteBlock(x, y, z, v); if (v) pushOutOfBlock(x, y, z); };
-    net.onWater = (x, y, z, v) => G.world.applyRemoteWater(x, y, z, v);
-    net.onPlant = (x, y, z, v) => G.world.applyRemotePlant(x, y, z, v);
+    net.onState = (id, x, y, z, yaw, pitch, f, r) => G.remote.setState(id, x, y, z, yaw, pitch, f, r);
+    const here = (r) => REALM_NAMES[r] === G.realm;
+    net.onBlock = (x, y, z, v, r) => { G.world.applyRemoteIn(REALM_NAMES[r] || 'meadow', 'b', x, y, z, v); if (v && here(r)) pushOutOfBlock(x, y, z); };
+    net.onWater = (x, y, z, v, r) => G.world.applyRemoteIn(REALM_NAMES[r] || 'meadow', 'w', x, y, z, v);
+    net.onPlant = (x, y, z, v, r) => G.world.applyRemoteIn(REALM_NAMES[r] || 'meadow', 'p', x, y, z, v);
+    // players can hit each other: your hits go through the server, theirs arrive here
+    G.interaction.onHitPlayer = (id, d, kx, kz) => net.sendHit(id, d, kx, kz);
+    net.onHit = (m) => {
+      const P = G.player;
+      if (P.dead || G.travel || !G.started) return;
+      G.lastHitBy = String(m.name || 'Someone');
+      P.damage(m.d, 'player');
+      if (!P.creative) { P.vel.x += (m.kx || 0) * 6; P.vel.z += (m.kz || 0) * 6; P.vel.y = Math.max(P.vel.y, 4.5); }
+    };
+    net.setRealm(realmNum(G.realm)); G.remote.setRealm(realmNum(G.realm));
     net.onChat = (m) => { OM.MpUI.chatAdd(m); if (m.id !== net.id) G.audio.play('pop'); };
     net.onSys = (text) => OM.MpUI.chatAdd({ sys: true, text });
     net.onClose = mpLost;
@@ -14201,11 +14380,12 @@ body.pad.in-game { cursor: none; }
     G.mobs.realm = to; G.mobs.realmGen = G.gens[to];
     G.interaction.resetMining();
     applyFog();
+    if (G.mp && G.mp.net) { G.mp.net.setRealm(realmNum(to)); if (G.remote) G.remote.setRealm(realmNum(to)); }   // others see you leave / arrive
   }
   /** kind: 'portal' (meadow <-> the Ashlands, 8 blocks there are 1 here) or 'gate' (a vault gate <-> the Void Isle). */
   function startTravel(kind) {
     const P = G.player;
-    if (G.mp) { toast('Portals only work in single-player worlds for now'); G.portalCool = 6; return; }
+    if (G.mp && !(G.mp.net && G.mp.net.realms)) { toast('This server is too old for portals — it needs Open Meadow 8.1.16 or newer'); G.portalCool = 6; return; }
     let to, tx, tz;
     if (kind === 'portal') {
       to = G.realm === 'meadow' ? 'ember' : 'meadow';
@@ -14221,11 +14401,14 @@ body.pad.in-game { cursor: none; }
   }
   function finishTravel() {
     const T = G.travel, W = G.world, P = G.player;
+    // in a shared world the blocks built on arrival (a shrine, the landing platform) are sent once the server knows where you are
+    const queue = [], net = G.mp && G.mp.net, qnet = net ? { sendBlock: (x, y, z, v) => { queue.push([x, y, z, v]); return true; } } : null;
     let spot;
-    if (T.to === 'end') spot = OM.Realms.arriveEnd(W, null);
+    if (T.to === 'end') spot = OM.Realms.arriveEnd(W, qnet);
     else if (T.kind === 'gate') spot = G.gatePos ? { x: G.gatePos.x, y: G.gatePos.y, z: G.gatePos.z + 3, yaw: 0 } : (() => { const s = spawnPoint(); return { x: s.x, y: s.y, z: s.z, yaw: 0 }; })();   // beside the gate, not inside it
-    else spot = OM.Realms.arrive(W, T.to, T.tx, T.tz, null);
+    else spot = OM.Realms.arrive(W, T.to, T.tx, T.tz, qnet);
     P.spawnAt(spot.x, spot.y, spot.z);
+    if (net) { net.setRealm(realmNum(G.realm)); net.update(0, P); for (const q of queue) net.sendBlock(q[0], q[1], q[2], q[3]); }
     if (T.kind === 'gate' && T.to === 'meadow') placePlayer({ x: spot.x, y: spot.y, z: spot.z, exact: true });
     P.yaw = spot.yaw; P.pitch = -0.05; P.vel.set(0, 0, 0);
     G.travel = null; G.portalT = 0; G.portalCool = 3.5; G.fade = 1;
@@ -14536,6 +14719,20 @@ body.pad.in-game { cursor: none; }
       G.inventory.update();
       if (G.started && !G.travel) G.mobs.update(Math.min(dt, 0.1), { daylight: G.sky.daylight, realm: G.realm });
       updatePortals(dt);
+      if (G.pendingPlace) {                                  // waiting for the ground at the respawn point to load
+        const q = G.pendingPlace, P = G.player;
+        q.t += dt;
+        if (G.world.isAreaReady(q.x, q.z)) { G.pendingPlace = null; placePlayer(q); }
+        else { P.pos.set(q.x, Math.max(q.y, OM.CONST.SEA + 2) + 1, q.z); P.prev.copy(P.pos); P.vel.set(0, 0, 0); P.fallStart = null; }
+      }
+      // safety net: stuck inside solid blocks for half a second -> lifted UP to the surface above (in the Ashlands, which have a roof: to the nearest space above)
+      if (G.started && !G.travel && !G.pendingPlace && !G.player.dead && G.world.isAreaReady(G.player.pos.x, G.player.pos.z)) {
+        const P = G.player;
+        if (!P.boxFree(P.pos.x, P.pos.y, P.pos.z, P.height)) {
+          G.stuckT = (G.stuckT || 0) + dt;
+          if (G.stuckT > 0.5) { G.stuckT = 0; P.pos.y = safeY(P.pos.x, G.realm === 'meadow' ? G.world.topY(Math.floor(P.pos.x), Math.floor(P.pos.z)) + 1 : P.pos.y, P.pos.z); P.prev.copy(P.pos); P.vel.set(0, 0, 0); P.fallStart = null; }
+        } else G.stuckT = 0;
+      }
       if (G.endingTimer > 0 && (G.endingTimer -= dt) <= 0) { G.endingTimer = -1; if (document.pointerLockElement) document.exitPointerLock(); setState('ending'); }
     }
     if (G.messenger && st !== 'loading') G.messenger.update(Math.min(dt, 1));

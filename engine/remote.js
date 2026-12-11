@@ -59,6 +59,19 @@
     return sprite;
   }
 
+  /** Distance along a ray (origin o, unit direction d) to an axis-aligned box, or null. */
+  function rayBox(o, d, x0, y0, z0, x1, y1, z1) {
+    let tmin = 0, tmax = Infinity;
+    for (const [oa, da, a0, a1] of [[o.x, d.x, x0, x1], [o.y, d.y, y0, y1], [o.z, d.z, z0, z1]]) {
+      if (Math.abs(da) < 1e-9) { if (oa < a0 || oa > a1) return null; continue; }
+      let t0 = (a0 - oa) / da, t1 = (a1 - oa) / da;
+      if (t0 > t1) { const t = t0; t0 = t1; t1 = t; }
+      tmin = Math.max(tmin, t0); tmax = Math.min(tmax, t1);
+      if (tmin > tmax) return null;
+    }
+    return tmin;
+  }
+
   const angleDiff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
 
   class Avatar {
@@ -93,16 +106,18 @@
       this.root.add(this.tag);
       const s = p.s || [0, 0, 0, 0, 0, 0];
       this.px = this.tx = s[0]; this.py = this.ty = s[1]; this.pz = this.tz = s[2];
-      this.yaw = this.tyaw = s[3]; this.pitch = this.tpitch = s[4]; this.flags = s[5] | 0;
+      this.yaw = this.tyaw = s[3]; this.pitch = this.tpitch = s[4]; this.flags = s[5] | 0; this.realm = s[6] | 0;
+      this.flash = 0;
       this.ox = this.px; this.oz = this.pz; this.speed = 0; this.phase = Math.random() * 6; this.lean = 0; this.crouch = 0;
       this.hasState = !!p.s && (s[0] !== 0 || s[1] !== 0 || s[2] !== 0);
       this.root.visible = this.hasState;   // hidden until the first position arrives, so nobody appears at (0,0,0)
       this.apply();
     }
 
-    set(x, y, z, yaw, pitch, flags) {
+    set(x, y, z, yaw, pitch, flags, realm) {
       if (!this.hasState) { this.px = x; this.py = y; this.pz = z; this.yaw = yaw; this.hasState = true; this.root.visible = true; }
-      this.tx = x; this.ty = y; this.tz = z; this.tyaw = yaw; this.tpitch = pitch; this.flags = flags | 0;
+      if ((realm | 0) !== this.realm) { this.px = x; this.py = y; this.pz = z; }   // crossed a portal: no gliding across the map
+      this.tx = x; this.ty = y; this.tz = z; this.tyaw = yaw; this.tpitch = pitch; this.flags = flags | 0; this.realm = realm | 0;
     }
 
     apply() {
@@ -137,6 +152,11 @@
       const d = camPos ? Math.hypot(camPos.x - this.px, camPos.y - this.py, camPos.z - this.pz) : 0;
       this.tag.material.opacity = Math.max(0, Math.min(1, (64 - d) / 20));
       this.tag.visible = this.tag.material.opacity > 0.02;
+      if (this.flash > 0) {                                  // just hit: a red flash
+        this.flash = Math.max(0, this.flash - dt);
+        const f = this.flash / 0.3;
+        for (const k of ['skin', 'shirt', 'pants', 'hair', 'face']) this.mats[k].emissive.setRGB(0.8 * f, 0, 0);
+      }
     }
 
     dispose() {
@@ -149,7 +169,10 @@
     constructor(scene) {
       this.scene = scene;
       this.map = new Map();
+      this.realm = 0;          // only players in the same realm as you are shown (0 meadow, 1 Ashlands, 2 Void Isle)
     }
+    setRealm(r) { this.realm = r | 0; }
+    here(a) { return a.hasState && a.realm === this.realm; }
     add(p) {
       this.remove(p.id);
       const a = new Avatar(p);
@@ -163,16 +186,26 @@
       a.dispose();
       this.map.delete(id);
     }
-    setState(id, x, y, z, yaw, pitch, flags) {
+    setState(id, x, y, z, yaw, pitch, flags, realm) {
       const a = this.map.get(id);
-      if (a) a.set(x, y, z, yaw, pitch, flags);
+      if (a) a.set(x, y, z, yaw, pitch, flags, realm);
     }
-    update(dt, camPos) { for (const a of this.map.values()) a.update(dt, camPos); }
+    update(dt, camPos) { for (const a of this.map.values()) { a.update(dt, camPos); a.root.visible = this.here(a); } }
+    /** The nearest player in this realm along a ray, within `max`: { avatar, t } or null. */
+    raycast(o, d, max) {
+      let best = null;
+      for (const a of this.map.values()) {
+        if (!this.here(a)) continue;
+        const t = rayBox(o, d, a.px - 0.4, a.py, a.pz - 0.4, a.px + 0.4, a.py + 1.85, a.pz + 0.4);
+        if (t !== null && t <= max && (!best || t < best.t)) best = { avatar: a, t };
+      }
+      return best;
+    }
     get size() { return this.map.size; }
     /** True if the unit block at (bx, by, bz) would overlap a remote player's body. */
     intersectsBlock(bx, by, bz) {
       for (const a of this.map.values()) {
-        if (!a.hasState) continue;
+        if (!this.here(a)) continue;
         if (bx < a.px + 0.32 && bx + 1 > a.px - 0.32 && by < a.py + 1.8 && by + 1 > a.py && bz < a.pz + 0.32 && bz + 1 > a.pz - 0.32) return true;
       }
       return false;

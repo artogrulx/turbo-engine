@@ -214,6 +214,21 @@
       else { I[g.i++] = base; I[g.i++] = base + 2; I[g.i++] = base + 1; I[g.i++] = base; I[g.i++] = base + 3; I[g.i++] = base + 2; }
     }
   }
+  /** A ladder: one double-sided panel just off its wall, the whole tile. */
+  function emitLadder(g, id, lx, y, lz, p, uvTable) {
+    const tile = TILE[id * 6 + 2];
+    tq.u0 = uvTable[tile * 4]; tq.v0 = uvTable[tile * 4 + 1];
+    tq.du = uvTable[tile * 4 + 2] - tq.u0; tq.dv = uvTable[tile * 4 + 3] - tq.v0;
+    const s = BL.defs[id].support, light = Math.min(255, sky(p) * 255), lamp = anyLight ? Math.min(255, lampAt(p) * 255) : 0;
+    const t = 1 / 16, tex = [[0, 32], [32, 32], [32, 0], [0, 0]], n = [-s[0], 0, -s[2]];
+    if (s[0]) {
+      const x = lx + (s[0] > 0 ? 1 - t : t);
+      quad(g, [[x, y, lz + (s[0] > 0 ? 1 : 0)], [x, y, lz + (s[0] > 0 ? 0 : 1)], [x, y + 1, lz + (s[0] > 0 ? 0 : 1)], [x, y + 1, lz + (s[0] > 0 ? 1 : 0)]], tex, n, light, lamp, false, true);
+    } else {
+      const z = lz + (s[2] > 0 ? 1 - t : t);
+      quad(g, [[lx + (s[2] > 0 ? 0 : 1), y, z], [lx + (s[2] > 0 ? 1 : 0), y, z], [lx + (s[2] > 0 ? 1 : 0), y + 1, z], [lx + (s[2] > 0 ? 0 : 1), y + 1, z]], tex, n, light, lamp, false, true);
+    }
+  }
   function emitTorch(g, id, lx, y, lz, p, uvTable) {
     const tile = TILE[id * 6 + 2];
     tq.u0 = uvTable[tile * 4]; tq.v0 = uvTable[tile * 4 + 1];
@@ -253,6 +268,7 @@
         const p = (lx + 1) + (lz + 1) * PW + (y + 1) * PA;
         const id = pad[p];
         if (!id) continue;
+        if (SHAPE[id] === 2) { emitLadder(gCutout, id, lx, y, lz, p, uvTable); continue; }
         if (SHAPE[id]) { emitTorch(gCutout, id, lx, y, lz, p, uvTable); continue; }
         const cut = CUTOUT[id];
         const g = cut ? gCutout : gOpaque;

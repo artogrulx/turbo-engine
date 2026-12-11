@@ -76,10 +76,10 @@ class WebSocketFraming(unittest.IsolatedAsyncioTestCase):
 
 
 # ------------------------------------------------------------- room rules
-def make_client(hub, name='Ann', room='meadow', pos=(0, 60, 0)):
+def make_client(hub, name='Ann', room='meadow', pos=(0, 60, 0), realms=False):
     box = []
     c = rooms.Client(lambda s: box.append(json.loads(s)) or True)
-    err = hub.join(c, room, name, '#3d7be0')
+    err = hub.join(c, room, name, '#3d7be0', realms)
     assert err is None, err
     c.box = box
     if pos:
@@ -165,9 +165,66 @@ class RoomRules(unittest.TestCase):
         self.hub.tick()
         self.assertEqual(a.box, [])
         row = b.box[0]['p'][0]
-        self.assertEqual(row, [a.id, 5.12, 61.0, 7.0, 1.5, 0.2, 3])
+        self.assertEqual(row, [a.id, 5.12, 61.0, 7.0, 1.5, 0.2, 3, 0])   # the last number is the realm (0 = the meadow)
         b.box.clear(); self.hub.tick()
         self.assertEqual(b.box, [])           # nothing new -> nothing sent
+
+    def test_realm_edits_stay_in_their_realm(self):
+        # a player in the Ashlands (realm 1) builds; meadow-only (older) games never hear of it, newer ones get it tagged
+        a = make_client(self.hub, 'Ann', realms=True)
+        old = make_client(self.hub, 'Old')
+        new = make_client(self.hub, 'New', realms=True)
+        self.hub.handle(a, {'t': 'pos', 'x': 0, 'y': 50, 'z': 0, 'yaw': 0, 'pitch': 0, 'f': 0, 'r': 1})
+        old.box.clear(); new.box.clear()
+        self.hub.handle(a, {'t': 'block', 'x': 1, 'y': 50, 'z': 0, 'v': 49, 'r': 1})
+        self.assertEqual([m for m in old.box if m['t'] == 'block'], [])
+        self.assertIn({'t': 'block', 'x': 1, 'y': 50, 'z': 0, 'v': 49, 'r': 1}, new.box)
+        room = self.hub.rooms['meadow']
+        self.assertEqual(room.blocks, {})
+        self.assertEqual(list(room.extra[1]['blocks'].values()), [49])
+        # an edit claiming a realm the player is not in is refused
+        self.hub.handle(a, {'t': 'block', 'x': 2, 'y': 50, 'z': 0, 'v': 49, 'r': 0})
+        self.assertEqual(room.blocks, {})
+        # joining later: realm edits are replayed only to games that understand realms
+        self.hub.leave(new)
+        late_new = make_client(self.hub, 'Late', realms=True)
+        self.assertIn({'t': 'edits', 'k': 'b', 'a': [1, 50, 0, 49], 'r': 1}, late_new.box)
+        self.hub.leave(old)
+        late_old = make_client(self.hub, 'Old2')
+        self.assertFalse(any(m.get('r') for m in late_old.box if m['t'] == 'edits'))
+
+    def test_realm_edits_survive_a_restart(self):
+        import tempfile, os
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, 'worlds.json')
+            hub = rooms.Hub(f)
+            a = make_client(hub, 'Ann', realms=True)
+            hub.handle(a, {'t': 'pos', 'x': 0, 'y': 50, 'z': 0, 'yaw': 0, 'pitch': 0, 'f': 0, 'r': 2})
+            hub.handle(a, {'t': 'block', 'x': 1, 'y': 50, 'z': 0, 'v': 28, 'r': 2})
+            hub.handle(a, {'t': 'pos', 'x': 0, 'y': 50, 'z': 0, 'yaw': 0, 'pitch': 0, 'f': 0, 'r': 0})
+            hub.handle(a, {'t': 'block', 'x': 1, 'y': 50, 'z': 0, 'v': 5})
+            self.assertTrue(hub.save())
+            hub2 = rooms.Hub(f)
+            self.assertEqual(hub2.load(), 1)
+            room = hub2.rooms['meadow']
+            self.assertEqual(list(room.blocks.values()), [5])
+            self.assertEqual(list(room.extra[2]['blocks'].values()), [28])
+
+    def test_players_can_hit_each_other_when_close_and_in_the_same_realm(self):
+        a = make_client(self.hub, 'Ann', pos=(0, 60, 0), realms=True)
+        b = make_client(self.hub, 'Bob', pos=(2, 60, 0), realms=True)
+        b.box.clear()
+        self.hub.handle(a, {'t': 'hit', 'id': b.id, 'd': 7, 'kx': 1, 'kz': 0})
+        hits = [m for m in b.box if m['t'] == 'hit']
+        self.assertEqual(hits, [{'t': 'hit', 'id': a.id, 'name': 'Ann', 'd': 7, 'kx': 1, 'kz': 0}])
+        b.box.clear()
+        self.hub.handle(a, {'t': 'hit', 'id': a.id, 'd': 7})                      # not yourself
+        self.hub.handle(a, {'t': 'hit', 'id': b.id, 'd': 500})                    # damage out of range
+        self.hub.handle(b, {'t': 'pos', 'x': 30, 'y': 60, 'z': 0, 'yaw': 0, 'pitch': 0, 'f': 0})
+        self.hub.handle(a, {'t': 'hit', 'id': b.id, 'd': 3})                      # too far away
+        self.hub.handle(b, {'t': 'pos', 'x': 2, 'y': 60, 'z': 0, 'yaw': 0, 'pitch': 0, 'f': 0, 'r': 1})
+        self.hub.handle(a, {'t': 'hit', 'id': b.id, 'd': 3})                      # another realm
+        self.assertEqual([m for m in b.box if m['t'] == 'hit'], [])
 
     def test_chat_is_sanitised_and_rate_limited(self):
         a, b = make_client(self.hub, 'Ann'), make_client(self.hub, 'Bob')

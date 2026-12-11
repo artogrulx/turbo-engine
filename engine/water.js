@@ -177,7 +177,7 @@
         // it spreads again on its next update, once its level is stable
         if (!(next & SOURCE) && strength(next) < strength(cur)) return;
       }
-      if (next > 0 && OM.Blocks.SHAPE[b]) W.setBlock(x, y, z, 0);   // flowing water puts a torch out and washes it away
+      if (next > 0 && OM.Blocks.SHAPE[b] === 1) W.setBlock(x, y, z, 0);   // flowing water puts a torch out and washes it away
       if (next > 0) { this.quench(x, y, z); this.spread(x, y, z, next); }
     }
     /** Lava that water touches cools into obsidian (a river reaching a lava lake, a poured bucket...). */

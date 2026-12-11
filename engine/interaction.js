@@ -154,6 +154,20 @@
           return;
         }
       }
+      // another player nearer than anything else: a left click hits them (multiplayer)
+      if (active && this.remote && this.onHitPlayer && input.mouseLeft && this.remote.raycast) {
+        const ph = this.remote.raycast(cam.position, this.dir, 4.2);
+        if (ph && (!hit || ph.t < hit.t) && (!mobHit || ph.t < mobHit.t)) {
+          if (this.mobs) this.mobs.setTarget(null);
+          this.outline.visible = false;
+          this.resetMining();
+          this.cooldown -= dt;
+          if (this.cooldown <= 0) { this.cooldown = 0.5; this.attackPlayer(ph.avatar); }
+          this.updateParticles(dt);
+          this.updateHeld(dt);
+          return;
+        }
+      }
       if (this.mobs) this.mobs.setTarget(mobHit ? mobHit.mob : null);
 
       if (hit && hit.kind !== 'water' && !mobHit) {
@@ -232,10 +246,11 @@
     placeTorch(hit, tx, ty, tz, item) {
       const W = this.world;
       if (hit.kind !== 'block') return;
-      const id = BL.torchFor(hit.nx, hit.ny, hit.nz);
-      if (!id) { this.toast('A torch can stand on a block or hang on its side, but not under a ceiling'); return; }
+      const ladder = BL.SHAPE[item.block] === 2;
+      const id = ladder ? BL.ladderFor(hit.nx, hit.ny, hit.nz) : BL.torchFor(hit.nx, hit.ny, hit.nz);
+      if (!id) { this.toast(ladder ? 'A ladder hangs on the side of a block' : 'A torch can stand on a block or hang on its side, but not under a ceiling'); return; }
       if (!BL.SOLID[hit.block] || BL.SHAPE[hit.block] || BL.LIQUID[hit.block]) return;
-      if (W.getWater(tx, ty, tz) > 0) { this.toast('A torch will not burn in water'); return; }
+      if (!ladder && W.getWater(tx, ty, tz) > 0) { this.toast('A torch will not burn in water'); return; }
       if (W.setBlock(tx, ty, tz, id)) {
         if (this.net) this.net.sendBlock(tx, ty, tz, id);
         this.use(1);
@@ -252,7 +267,7 @@
         if (!s || s[0] !== -dx || s[1] !== -dy || s[2] !== -dz) continue;   // it hangs on something else
         if (!W.setBlock(x + dx, y + dy, z + dz, 0)) continue;
         if (this.net) this.net.sendBlock(x + dx, y + dy, z + dz, 0);
-        this.give(OM.B.TORCH, 1);
+        this.give(BL.defs[b].drop || OM.B.TORCH, 1);           // a torch, or a ladder
       }
     }
     breakBlock(hit, mine) {
@@ -313,6 +328,20 @@
     }
 
     /** One blow at a creature with whatever is in hand. */
+    /** Hits another player: the damage of the held weapon, sent through the server, with a knock-back away from you. */
+    attackPlayer(a) {
+      const stack = this.inventory.selectedItem(), id = stack ? stack.id : 0;
+      const dmg = Math.max(1, Math.round(OM.Crafting.weaponDamage(id)));
+      const l = Math.hypot(this.dir.x, this.dir.z) || 1;
+      this.onHitPlayer(a.id, dmg, this.dir.x / l, this.dir.z / l);
+      this.swing(false);
+      a.flash = 0.3;
+      this.burst(a.px, a.py + 1.1, a.pz, [200, 40, 30], 7, 0.6);
+      if (this.audio) this.audio.play('hurt');
+      const item = stack ? OM.Items.get(stack.id) : null;
+      if (item && item.kind === 'tool' && this.wear(item.tool === 'sword' ? 1 : 2)) this.toast('Your ' + item.name + ' broke');
+    }
+
     attack(mob) {
       const stack = this.inventory.selectedItem(), id = stack ? stack.id : 0;
       const dmg = OM.Crafting.weaponDamage(id);
@@ -642,7 +671,15 @@
       if (this.handMesh) { this.handPivot.remove(this.handMesh); this.handMesh.geometry.dispose(); this.handMesh = null; }
       const item = OM.Items.get(id);
       if (!item) return;
-      if (item.kind === 'block' && BL.SHAPE[item.block]) {          // a torch: a small 3D stick with its flame, drawn fully lit
+      if (item.kind === 'block' && BL.SHAPE[item.block] === 2) {    // a ladder: a flat panel in the hand
+        if (!this.torchHandMat) this.torchHandMat = new THREE.MeshBasicMaterial({ map: this.textures.block.texture, alphaTest: 0.5, side: THREE.DoubleSide });
+        const g = new THREE.PlaneGeometry(0.8, 0.8), T = this.textures.block.uv, tile = BL.TILE[item.block * 6 + 2];
+        const u0 = T[tile * 4], v0 = T[tile * 4 + 1], u1 = T[tile * 4 + 2], v1 = T[tile * 4 + 3], uv = g.attributes.uv;
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + (u1 - u0) * uv.getX(i), v1 + (v0 - v1) * uv.getY(i));
+        this.handMesh = new THREE.Mesh(g, this.torchHandMat);
+        this.handMesh.position.set(-0.05, 0.1, 0);
+        this.handMesh.rotation.set(0.1, -0.7, 0.1);
+      } else if (item.kind === 'block' && BL.SHAPE[item.block]) {          // a torch: a small 3D stick with its flame, drawn fully lit
         if (!this.torchHandMat) this.torchHandMat = new THREE.MeshBasicMaterial({ map: this.textures.block.texture, alphaTest: 0.5, side: THREE.DoubleSide });
         this.handMesh = new THREE.Mesh(this.torchGeometry(BL.TILE[item.block * 6 + 2]), this.torchHandMat);
         this.handMesh.scale.setScalar(0.55);
