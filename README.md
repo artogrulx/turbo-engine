@@ -148,6 +148,12 @@ The single-file game (`open-meadow.html`) works from a disk or USB stick. When i
 
 Every published version is also a [GitHub release](https://github.com/artogrulx/turbo-engine/releases) (tag `v<version>`), with the single-file game attached as `open-meadow-v<version>.html`.
 
+## The ideas box
+
+**💡 Ideas** on the title and pause screens opens a box where players write what they would like added or changed. The idea goes to the game's server (`POST /api/ideas`): the room you are in, else the server chosen in the Multiplayer screen, else [open-meadow.onrender.com](https://open-meadow.onrender.com). With no connection it is kept in the browser and sent by itself the next time the game starts. At most five ideas per ten minutes from one address; ideas are public.
+
+Reading them: `https://open-meadow.onrender.com/api/ideas` lists the ideas the server holds, newest first. A free Render service forgets its files when it restarts, so for ideas that last, give the server a GitHub token: create a fine-grained token on GitHub with access to only this repository and the permission **Issues: read and write**, then add it in the Render dashboard (the open-meadow service → Environment) as `GITHUB_TOKEN`. Every idea then also becomes a GitHub issue labelled **idea** (`GITHUB_REPO` picks another repository).
+
 ## Settings and saving
 
 Settings cover render distance (3–12 chunks), shadows, vegetation density, resolution scale, detailed leaves, touch controls (auto-detect / on / off), controller look speed and vibration, look sensitivity, invert Y, field of view, auto-jump, view bobbing, the day/night cycle and volume.

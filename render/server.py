@@ -36,6 +36,7 @@ if str(HERE) not in sys.path:      # also works under `python -I`, which leaves 
 
 import packager  # noqa: E402
 import rooms  # noqa: E402
+import ideas  # noqa: E402
 import ws  # noqa: E402
 
 VERSION = '1.0.0'
@@ -62,6 +63,8 @@ class Config:
         self.allowed_origins = [o.strip().rstrip('/') for o in e.get('ALLOWED_ORIGINS', '').split(',') if o.strip()]
         self.public_url = (e.get('PUBLIC_URL') or e.get('RENDER_EXTERNAL_URL') or '').rstrip('/')
         self.autosave = float(e.get('AUTOSAVE_SECONDS', '20'))
+        self.github_token = e.get('GITHUB_TOKEN', '')            # optional: ideas are also opened as GitHub issues
+        self.github_repo = e.get('GITHUB_REPO', 'artogrulx/turbo-engine')
 
 
 class Blob:
@@ -144,6 +147,7 @@ class Context:
         self.cfg = cfg
         self.root = packager.find_root()
         self.hub = rooms.Hub(str(cfg.data_dir / 'worlds.json'), cfg.max_players, cfg.max_rooms, cfg.max_edits, cfg.seed_salt, cfg.motd)
+        self.ideas = ideas.Ideas(str(cfg.data_dir / 'ideas.json'), cfg.github_token, cfg.github_repo)
         self.artifacts = Artifacts(self.root)
         self.sockets = set()
         self.started = time.time()
@@ -293,6 +297,27 @@ ul{margin:6px 0;padding-left:20px;color:rgba(236,244,228,.8)}
     return page
 
 
+async def post_idea(ctx, req, reader, writer):
+    """POST /api/ideas: one idea from the game's ideas box (a small JSON body, sent as text/plain)."""
+    try:
+        n = int(req.headers.get('content-length', '0'))
+    except ValueError:
+        n = -1
+    if n < 0 or n > 8192:
+        return await send(ctx, req, writer, 413, b'Too large', keep=False, cors=True)
+    try:
+        raw = await asyncio.wait_for(reader.readexactly(n), 15) if n else b''
+        payload = json.loads(raw.decode('utf-8')) if raw else None
+    except (asyncio.IncompleteReadError, asyncio.TimeoutError, ValueError, UnicodeDecodeError):
+        return await send(ctx, req, writer, 400, json_body({'ok': False, 'msg': 'That did not look like an idea'}), 'application/json; charset=utf-8', keep=False, cors=True)
+    fwd = req.headers.get('x-forwarded-for', '').split(',')[0].strip()
+    peer = writer.get_extra_info('peername')
+    address = fwd or (peer[0] if peer else '?')
+    status, msg, idea = ctx.ideas.add(payload, address)
+    body = json_body({'ok': status == 200, 'msg': msg, 'id': idea['id'] if idea else None})
+    return await send(ctx, req, writer, status, body, 'application/json; charset=utf-8', keep=False, cache='no-store', cors=True)
+
+
 async def dispatch(ctx, req, reader, writer):
     """Handles one HTTP request. Returns True to keep the connection open."""
     keep = req.version == 'HTTP/1.1' and req.headers.get('connection', '').lower() != 'close'
@@ -302,8 +327,10 @@ async def dispatch(ctx, req, reader, writer):
     if path in ('/ws', '/ws/') and 'upgrade' in req.headers.get('connection', '').lower():
         await websocket_session(ctx, req, reader, writer)
         return False
+    if path == '/api/ideas' and req.method == 'POST':
+        return await post_idea(ctx, req, reader, writer)
     if req.method == 'OPTIONS':
-        return await send(ctx, req, writer, 204, b'', extra={'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS', 'Access-Control-Allow-Headers': '*',
+        return await send(ctx, req, writer, 204, b'', extra={'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS', 'Access-Control-Allow-Headers': '*',
                                                              'Access-Control-Max-Age': '86400', 'Access-Control-Allow-Origin': '*'}, keep=keep)
     if req.method not in ('GET', 'HEAD'):
         return await send(ctx, req, writer, 405, b'Method not allowed', extra={'Allow': 'GET, HEAD, OPTIONS'}, keep=False)
@@ -320,6 +347,8 @@ async def dispatch(ctx, req, reader, writer):
             if not ctx.cfg.list_rooms:      # LIST_ROOMS=0: keep room names private, only the totals are public
                 info['rooms'] = []
             return await send(ctx, req, writer, 200, json_body(info), 'application/json; charset=utf-8', keep=keep, cache='no-store', cors=True)
+        if path == '/api/ideas':
+            return await send(ctx, req, writer, 200, json_body(ctx.ideas.listing()), 'application/json; charset=utf-8', keep=keep, cache='no-store', cors=True)
         if path in ('/download', '/download/'):
             body = await loop.run_in_executor(None, lambda: landing_page(ctx, req).encode('utf-8'))
             return await send(ctx, req, writer, 200, body, MIME['.html'], keep=keep)

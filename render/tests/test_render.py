@@ -489,6 +489,33 @@ class Peer:
         await self.sock.close()
 
 
+class IdeasBox(unittest.TestCase):
+    def test_ideas_are_cleaned_kept_rate_limited_and_saved(self):
+        import ideas
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, 'ideas.json')
+            sent = []
+            box = ideas.Ideas(f, token='t', post=sent.append)
+            st, msg, idea = box.add({'text': '  Add horses\x00 please \n\n\n\nand boats  ', 'name': 'Kai', 'version': '8.1.17'}, '1.2.3.4', now=100)
+            self.assertEqual(st, 200)
+            self.assertEqual(idea['text'], 'Add horses please \n\nand boats')
+            self.assertEqual((idea['name'], idea['v'], idea['id']), ('Kai', '8.1.17', 1))
+            self.assertEqual(box.add({'text': 'x'}, '1.2.3.4', now=101)[0], 400)            # too short
+            self.assertEqual(box.add('nonsense', '1.2.3.4', now=101)[0], 400)
+            self.assertEqual(box.add({'text': 'y' * 5000}, '5.5.5.5', now=101)[2]['text'], 'y' * ideas.MAX_TEXT)
+            for k in range(4):
+                box.add({'text': 'idea %d' % k}, '1.2.3.4', now=102 + k)
+            self.assertEqual(box.add({'text': 'one too many'}, '1.2.3.4', now=110)[0], 429)
+            self.assertEqual(box.add({'text': 'later is fine'}, '1.2.3.4', now=800)[0], 200)
+            self.assertEqual(box.listing()['ideas'][0]['text'], 'later is fine')                # newest first
+            self.assertTrue(box.listing()['github'])
+            again = ideas.Ideas(f)                                                              # survives a restart
+            self.assertEqual([i['text'] for i in again.listing()['ideas']], [i['text'] for i in box.listing()['ideas']])
+            self.assertFalse(again.listing()['github'])
+            time.sleep(0.3)
+            self.assertEqual(sent[0]['text'], 'Add horses please \n\nand boats')              # also opened on GitHub
+
+
 class ServerIntegration(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -509,6 +536,22 @@ class ServerIntegration(unittest.IsolatedAsyncioTestCase):
         Peer.live.clear()
         await server.shutdown(self.server, self.ctx)
         self.tmp.cleanup()
+
+    async def test_ideas_box_over_http(self):
+        body = json.dumps({'text': 'Please add a dragon', 'name': 'Ann', 'version': '8.1.17'}).encode()
+        r, w = await asyncio.open_connection('127.0.0.1', self.port)
+        w.write(b'POST /api/ideas HTTP/1.1\r\nHost: x\r\nContent-Type: text/plain\r\nContent-Length: %d\r\n\r\n' % len(body) + body)
+        raw = await asyncio.wait_for(r.read(), 10)
+        w.close()
+        head, _, resp = raw.partition(b'\r\n\r\n')
+        self.assertIn(b' 200 ', head.split(b'\r\n')[0])
+        self.assertIn(b'Access-Control-Allow-Origin: *', head)
+        self.assertTrue(json.loads(resp)['ok'])
+        st, h, out = await http_get(self.port, '/api/ideas')
+        got = json.loads(out)
+        self.assertEqual(st, 200)
+        self.assertEqual([(i['name'], i['text']) for i in got['ideas']], [('Ann', 'Please add a dragon')])
+        self.assertFalse(got['github'])
 
     async def test_http_endpoints(self):
         st, h, body = await http_get(self.port, '/health')

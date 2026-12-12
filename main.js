@@ -443,7 +443,7 @@
     show('death-screen', s === 'dead');
     show('hud', s === 'playing' || s === 'inventory' || s === 'chat');
     show('ending-screen', s === 'ending');
-    if (s !== 'menu' && s !== 'paused') { show('settings-screen', false); show('controls-screen', false); show('mp-screen', false); show('music-screen', false); show('newworld-screen', false); }
+    if (s !== 'menu' && s !== 'paused') { show('settings-screen', false); show('controls-screen', false); show('mp-screen', false); show('music-screen', false); show('newworld-screen', false); show('ideas-screen', false); }
     document.body.classList.toggle('in-game', s === 'playing');
     if (s !== 'playing') { clearInput(); setLockHint(false); }
     if (s !== 'inventory' && G.inventory && G.inventory.isOpen) G.inventory.close();
@@ -678,9 +678,9 @@
       closeChat: () => closeChat(false),
       music: () => openMusic(),
       back: () => {
-        const sub = visibleId(['music-screen', 'settings-screen', 'controls-screen', 'mp-screen', 'newworld-screen']);
+        const sub = visibleId(['music-screen', 'settings-screen', 'controls-screen', 'mp-screen', 'newworld-screen', 'ideas-screen']);
         if (sub) {
-          const btn = { 'music-screen': 'btn-music-back', 'settings-screen': 'btn-settings-back', 'controls-screen': 'btn-controls-back', 'mp-screen': 'mp-back', 'newworld-screen': 'nw-back' }[sub];
+          const btn = { 'music-screen': 'btn-music-back', 'settings-screen': 'btn-settings-back', 'controls-screen': 'btn-controls-back', 'mp-screen': 'mp-back', 'newworld-screen': 'nw-back', 'ideas-screen': 'idea-back' }[sub];
           if ($(btn) && !$(btn).classList.contains('hidden') && $(btn).offsetParent) $(btn).click(); else closeSub(sub);
         } else if (G.state === 'paused') resume();
       },
@@ -763,7 +763,7 @@
     window.addEventListener('contextmenu', (e) => { if (G.state === 'playing' || G.state === 'inventory') e.preventDefault(); });
 
     window.addEventListener('keydown', (e) => {
-      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA')) return;
       if (e.code === 'F3') { e.preventDefault(); G.debug = !G.debug; show('debug', G.debug); return; }
       const st = G.state;
       if (st === 'playing') {
@@ -853,9 +853,77 @@
     if (U.available) offer(U.available.version);
     for (const b of document.querySelectorAll('.btn-update')) b.addEventListener('click', (e) => { e.preventDefault(); U.updateNow(); });
   }
+  // ---------------------------------------------------------------- ideas box
+  // Players write what they would like added; it goes to the game's server (POST /api/ideas), where the owner reads
+  // it (GET /api/ideas, and as GitHub issues labelled "idea" when the server has a GitHub token). An idea that cannot
+  // be sent (offline, a sleeping server) waits in the browser and is sent the next time the game starts.
+  const IDEAS_WAITING = 'openmeadow.ideas.waiting';
+  function ideasServer() {
+    // the room you are in, else the server chosen in the Multiplayer screen (or built into this copy), else the home server
+    const own = G.mp && G.mp.net && G.mp.net.server ? G.mp.net.server : OM.Net.normalizeServer(OM.Net.loadConfig().server || OM.Net.HOME_SERVER);
+    return own ? own.http : OM.Net.HOME_SERVER;
+  }
+  async function sendIdea(idea, server) {
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), 75000) : 0;      // a sleeping free server takes up to a minute to wake
+    try {
+      const res = await fetch(server + '/api/ideas', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(idea), signal: ctl ? ctl.signal : undefined });
+      const out = await res.json().catch(() => ({}));
+      return { ok: res.ok && out.ok, msg: out.msg || ('The server answered ' + res.status), keep: res.status >= 500 };
+    } catch (e) {
+      return { ok: false, msg: 'Could not reach the server', keep: true };
+    } finally { clearTimeout(timer); }
+  }
+  function waitingIdeas() { try { return JSON.parse(store.get(IDEAS_WAITING) || '[]') || []; } catch (e) { return []; } }
+  async function sendWaitingIdeas() {
+    const list = waitingIdeas();
+    if (!list.length || !navigator.onLine) return;
+    const left = [];
+    for (const it of list) { const r = await sendIdea(it.idea, it.server); if (!r.ok && r.keep) left.push(it); }
+    if (left.length) store.set(IDEAS_WAITING, JSON.stringify(left)); else store.remove(IDEAS_WAITING);
+    if (left.length < list.length) toast((list.length - left.length) + ' saved idea' + (list.length - left.length > 1 ? 's were' : ' was') + ' sent — thank you!', 3200);
+  }
+  function setupIdeas() {
+    const status = (text, kind) => { $('idea-status').textContent = text; $('idea-status').className = kind || 'muted'; };
+    const count = () => { $('idea-count').textContent = $('idea-text').value.length + ' / 600'; };
+    const open = (from) => {
+      if (!$('idea-name').value) $('idea-name').value = (OM.Net.loadConfig().name || '').slice(0, 16);
+      const n = waitingIdeas().length;
+      status(n ? n + ' idea' + (n > 1 ? 's are' : ' is') + ' waiting to be sent' : '');
+      count();
+      openSub('ideas-screen', from);
+      setTimeout(() => $('idea-text').focus(), 50);
+    };
+    bindClick('btn-ideas', () => open('menu-screen'));
+    bindClick('btn-pause-ideas', () => open('pause-screen'));
+    bindClick('idea-back', () => closeSub('ideas-screen'));
+    $('idea-text').addEventListener('input', count);
+    $('idea-text').addEventListener('keydown', (e) => { if (e.code === 'Escape') { e.preventDefault(); closeSub('ideas-screen'); } });
+    bindClick('idea-send', async () => {
+      const text = $('idea-text').value.trim();
+      if (text.length < 3) { status('Write your idea first', 'bad'); $('idea-text').focus(); return; }
+      const idea = { text, name: $('idea-name').value.trim(), version: OM.VERSION || '' }, server = ideasServer();
+      $('idea-send').disabled = true;
+      status(OM.Net.isSlowStartHost(server.replace(/^https?:\/\//, '')) ? 'Sending… (a sleeping server can take up to a minute to wake)' : 'Sending…');
+      const r = await sendIdea(idea, server);
+      $('idea-send').disabled = false;
+      if (r.ok) { $('idea-text').value = ''; count(); status(r.msg || 'Thank you! Your idea was sent.', 'good'); toast('Idea sent — thank you!'); return; }
+      if (r.keep) {                                         // offline or the server is down: keep it and send it later
+        const list = waitingIdeas(); list.push({ idea, server }); store.set(IDEAS_WAITING, JSON.stringify(list.slice(-20)));
+        $('idea-text').value = ''; count();
+        status('No connection right now — your idea is saved and will be sent automatically next time.', 'good');
+        return;
+      }
+      status(r.msg, 'bad');
+    });
+    setTimeout(sendWaitingIdeas, 8000);
+    window.addEventListener('online', () => setTimeout(sendWaitingIdeas, 3000));
+  }
+
   function setupUI() {
     for (const el of document.querySelectorAll('.om-version')) el.textContent = 'v' + (OM.VERSION || '?');   // this publish's version
     setupUpdates();
+    setupIdeas();
     if (OM.VERSION) document.title = 'Open Meadow v' + OM.VERSION;
     bindClick('btn-start', startOrContinue);
     bindClick('btn-new', () => {                         // New World: choose Mobs on / off, then make it

@@ -15,6 +15,10 @@ services:
         value: "16"
       - key: MOTD
         value: Welcome to Open Meadow!
+      # optional: every idea from the in-game ideas box also becomes a GitHub issue labelled "idea" (ideas then survive restarts).
+      # A fine-grained token with "Issues: read and write" on this repository only; set its value in the Render dashboard.
+      - key: GITHUB_TOKEN
+        sync: false
     # Free instances have no persistent disk, so saved worlds are lost when the instance restarts.
     # To keep them: use a paid plan, add a disk and set DATA_DIR to its mount path, for example
     #   disk:

@@ -6,7 +6,7 @@
   <title>Open Meadow</title>
   <meta name="description" content="Open Meadow — a living voxel meadow you can explore, dig and build in, right in the browser.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2379553a'/%3E%3Crect width='16' height='6' rx='2' fill='%2367b43e'/%3E%3Crect y='5' width='16' height='2' fill='%234f8a30'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=c62a1731b6">
+  <link rel="stylesheet" href="style.css?v=814ea48c76">
 </head>
 <body>
   <noscript><div class="noscript">Open Meadow needs JavaScript enabled.</div></noscript>
@@ -159,11 +159,33 @@
           <button id="btn-settings" class="btn" type="button">Settings</button>
           <button id="btn-controls" class="btn" type="button">Controls</button>
         </div>
-        <button id="btn-music" class="btn" type="button">♪ Music</button>
+        <div class="btn-row">
+          <button id="btn-music" class="btn" type="button">♪ Music</button>
+          <button id="btn-ideas" class="btn" type="button" title="Tell us what to add to the game">💡 Ideas</button>
+        </div>
       </div>
       <p id="menu-status" class="muted"></p>
       <p class="version-tag">Version <span class="om-version"></span></p>
       <button class="btn small btn-update hidden" type="button">Update</button>
+    </div>
+  </div>
+
+  <!-- Ideas box -->
+  <div id="ideas-screen" class="screen hidden">
+    <div class="panel">
+      <div class="panel-head"><h2>💡 Ideas for the game</h2></div>
+      <p class="muted">What should be added or changed next? Write it here and it goes to the game's server, where the people
+        making Open Meadow read every idea. Ideas are public, so leave out anything private.</p>
+      <div class="settings-grid">
+        <label for="idea-name">Your name</label>
+        <div class="control"><input id="idea-name" type="text" maxlength="16" autocomplete="off" spellcheck="false" placeholder="optional"></div>
+      </div>
+      <textarea id="idea-text" class="idea-text" maxlength="600" rows="6" placeholder="For example: add horses you can ride, or a desert with pyramids"></textarea>
+      <p class="idea-meta"><span id="idea-count">0 / 600</span> <span id="idea-status" class="muted"></span></p>
+      <div class="menu-buttons">
+        <button id="idea-send" class="btn primary" type="button">Send idea</button>
+        <button id="idea-back" class="btn" type="button">Back</button>
+      </div>
     </div>
   </div>
 
@@ -197,7 +219,10 @@
           <button id="btn-pause-settings" class="btn" type="button">Settings</button>
           <button id="btn-pause-controls" class="btn" type="button">Controls</button>
         </div>
-        <button id="btn-pause-music" class="btn" type="button">♪ Music</button>
+        <div class="btn-row">
+          <button id="btn-pause-music" class="btn" type="button">♪ Music</button>
+          <button id="btn-pause-ideas" class="btn" type="button" title="Tell us what to add to the game">💡 Ideas</button>
+        </div>
         <button id="btn-mode" class="btn" type="button" title="Switch between survival and creative">Game Mode: Survival</button>
         <button id="btn-save" class="btn" type="button">Save World</button>
         <div class="btn-row" id="pause-backup-row">
@@ -426,36 +451,36 @@
     window.OPEN_MEADOW_CONFIG = { "server": "" };
   </script>
 
-  <script src="engine/version.js?v=c62a1731b6"></script>
-  <script src="engine/updater.js?v=c62a1731b6"></script>
-  <script src="engine/noise.js?v=c62a1731b6"></script>
-  <script src="engine/blocks.js?v=c62a1731b6"></script>
-  <script src="engine/crafting.js?v=c62a1731b6"></script>
-  <script src="engine/survival.js?v=c62a1731b6"></script>
-  <script src="engine/textures.js?v=c62a1731b6"></script>
-  <script src="engine/terrain.js?v=c62a1731b6"></script>
-  <script src="engine/realms.js?v=c62a1731b6"></script>
-  <script src="engine/mesher.js?v=c62a1731b6"></script>
-  <script src="engine/world.js?v=c62a1731b6"></script>
-  <script src="engine/water.js?v=c62a1731b6"></script>
-  <script src="engine/sky.js?v=c62a1731b6"></script>
-  <script src="engine/nature.js?v=c62a1731b6"></script>
-  <script src="engine/wildlife.js?v=c62a1731b6"></script>
-  <script src="engine/player.js?v=c62a1731b6"></script>
-  <script src="engine/mobs.js?v=c62a1731b6"></script>
-  <script src="engine/boats.js?v=c62a1731b6"></script>
-  <script src="engine/companion.js?v=c62a1731b6"></script>
-  <script src="engine/interaction.js?v=c62a1731b6"></script>
-  <script src="engine/audio.js?v=c62a1731b6"></script>
-  <script src="engine/net.js?v=c62a1731b6"></script>
-  <script src="engine/remote.js?v=c62a1731b6"></script>
-  <script src="engine/mpui.js?v=c62a1731b6"></script>
-  <script src="engine/messenger.js?v=c62a1731b6"></script>
-  <script src="engine/music.js?v=c62a1731b6"></script>
-  <script src="engine/touch.js?v=c62a1731b6"></script>
-  <script src="engine/hidpad.js?v=c62a1731b6"></script>
-  <script src="engine/gamepad.js?v=c62a1731b6"></script>
-  <script src="inventory.js?v=c62a1731b6"></script>
-  <script src="main.js?v=c62a1731b6"></script>
+  <script src="engine/version.js?v=814ea48c76"></script>
+  <script src="engine/updater.js?v=814ea48c76"></script>
+  <script src="engine/noise.js?v=814ea48c76"></script>
+  <script src="engine/blocks.js?v=814ea48c76"></script>
+  <script src="engine/crafting.js?v=814ea48c76"></script>
+  <script src="engine/survival.js?v=814ea48c76"></script>
+  <script src="engine/textures.js?v=814ea48c76"></script>
+  <script src="engine/terrain.js?v=814ea48c76"></script>
+  <script src="engine/realms.js?v=814ea48c76"></script>
+  <script src="engine/mesher.js?v=814ea48c76"></script>
+  <script src="engine/world.js?v=814ea48c76"></script>
+  <script src="engine/water.js?v=814ea48c76"></script>
+  <script src="engine/sky.js?v=814ea48c76"></script>
+  <script src="engine/nature.js?v=814ea48c76"></script>
+  <script src="engine/wildlife.js?v=814ea48c76"></script>
+  <script src="engine/player.js?v=814ea48c76"></script>
+  <script src="engine/mobs.js?v=814ea48c76"></script>
+  <script src="engine/boats.js?v=814ea48c76"></script>
+  <script src="engine/companion.js?v=814ea48c76"></script>
+  <script src="engine/interaction.js?v=814ea48c76"></script>
+  <script src="engine/audio.js?v=814ea48c76"></script>
+  <script src="engine/net.js?v=814ea48c76"></script>
+  <script src="engine/remote.js?v=814ea48c76"></script>
+  <script src="engine/mpui.js?v=814ea48c76"></script>
+  <script src="engine/messenger.js?v=814ea48c76"></script>
+  <script src="engine/music.js?v=814ea48c76"></script>
+  <script src="engine/touch.js?v=814ea48c76"></script>
+  <script src="engine/hidpad.js?v=814ea48c76"></script>
+  <script src="engine/gamepad.js?v=814ea48c76"></script>
+  <script src="inventory.js?v=814ea48c76"></script>
+  <script src="main.js?v=814ea48c76"></script>
 </body>
 </html>
