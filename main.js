@@ -30,7 +30,8 @@
     invertY: false, autoJump: true, viewBob: true, dayCycle: true, volume: 0.6, resolution: 1, fancyLeaves: true,
     touch: 'auto',  // on-screen touch controls: 'auto' (detect a touch screen), 'on' or 'off'
     padSensitivity: 1, padVibration: true,  // game controllers (engine/gamepad.js): look speed and rumble
-    padEffects: true                        // PlayStation light bar and adaptive triggers (engine/hidpad.js)
+    padEffects: true,                       // PlayStation light bar and adaptive triggers (engine/hidpad.js)
+    padSpeaker: true, padSpeakerVolume: 0.8 // close-up sounds from the PS5 controller's speaker when it is plugged in (engine/audio.js)
   };
   const NO_INPUT = { forward: false, back: false, left: false, right: false, jump: false, sneak: false, sprint: false };
   const GAME_KEYS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'KeyW', 'KeyA', 'KeyS', 'KeyD',
@@ -1014,7 +1015,36 @@
     bindRange('set-pad-sens', 'padSensitivity', (v) => `${Number(v).toFixed(2)}×`);
     bindCheck('set-pad-vibration', 'padVibration');
     bindCheck('set-pad-effects', 'padEffects');
+    bindCheck('set-pad-speaker', 'padSpeaker');
+    bindRange('set-pad-speaker-vol', 'padSpeakerVolume', (v) => `${Math.round(v * 100)}%`);
+    setupPadSpeaker();
     $('seed-label').textContent = String(G.seed);
+  }
+
+  /** The PS5 controller speaker (engine/audio.js): a status line, and "Find speaker", which may show the browser's
+   *  microphone question once (that is how browsers reveal sound device names) and then plays a chime from it. */
+  function setupPadSpeaker() {
+    const A = G.audio, el = $('pad-speaker-status'), btn = $('btn-pad-speaker');
+    const say = (st) => {
+      const text = {
+        on: '🔊 Playing close-up sounds from ' + (A.pad.label || 'the controller') + '.',
+        none: 'No controller speaker found — plug the PS5 controller in with a USB cable (Bluetooth has no speaker the browser can use).',
+        blocked: 'Press "Find speaker" and allow the browser to see your sound devices (the game records nothing).',
+        off: ''
+      }[st] || '';
+      el.textContent = OM.AudioFX.padSupported() ? text : (G.settings.padSpeaker ? 'This browser cannot choose a sound device — use Chrome, Edge or Opera.' : '');
+      btn.disabled = !G.settings.padSpeaker || !OM.AudioFX.padSupported();
+    };
+    A.onPadChange = say;
+    bindClick('btn-pad-speaker', async () => {
+      G.audio.unlock();
+      el.textContent = 'Looking…';
+      const st = await A.findPadSpeaker(true);
+      if (st === 'on') { A.testPad(); toast('Controller speaker on — you should hear a chime from it'); }
+      say(st);
+    });
+    $('set-pad-speaker').addEventListener('change', () => say(A.pad.state));
+    say(A.pad.state);
   }
 
   function applySettings(initial) {
@@ -1040,6 +1070,7 @@
     G.player.autoJump = s.autoJump;
     G.sky.cycle = G.mp ? false : s.dayCycle; // in multiplayer the room's shared clock drives the sky
     G.audio.setVolume(s.volume);
+    G.audio.setPadSpeaker(!!s.padSpeaker, s.padSpeakerVolume);
     if (!initial) applyResolution();
   }
   function applyResolution() {

@@ -6,7 +6,7 @@
   <title>Open Meadow</title>
   <meta name="description" content="Open Meadow — a living voxel meadow you can explore, dig and build in, right in the browser.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2379553a'/%3E%3Crect width='16' height='6' rx='2' fill='%2367b43e'/%3E%3Crect y='5' width='16' height='2' fill='%234f8a30'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=814ea48c76">
+  <link rel="stylesheet" href="style.css?v=dbdf59b2a9">
 </head>
 <body>
   <noscript><div class="noscript">Open Meadow needs JavaScript enabled.</div></noscript>
@@ -272,6 +272,11 @@
         <div class="control"><input id="set-pad-vibration" type="checkbox"></div>
         <label for="set-pad-effects">PS light bar &amp; adaptive triggers</label>
         <div class="control"><input id="set-pad-effects" type="checkbox"><button id="btn-hid-connect" class="btn small" type="button">Connect PS controller</button></div>
+        <label for="set-pad-speaker">PS5 controller speaker <small class="muted">(USB cable)</small></label>
+        <div class="control"><input id="set-pad-speaker" type="checkbox"><button id="btn-pad-speaker" class="btn small" type="button">Find speaker</button></div>
+        <label for="set-pad-speaker-vol">Controller speaker volume</label>
+        <div class="control"><input id="set-pad-speaker-vol" type="range" min="0" max="1" step="0.05"><output id="set-pad-speaker-vol-val"></output></div>
+        <p id="pad-speaker-status" class="muted pad-speaker-status"></p>
         <label for="set-sensitivity">Look sensitivity</label>
         <div class="control"><input id="set-sensitivity" type="range" min="0.2" max="3" step="0.05"><output id="set-sensitivity-val"></output></div>
         <label for="set-invert">Invert mouse Y</label>
@@ -451,36 +456,36 @@
     window.OPEN_MEADOW_CONFIG = { "server": "" };
   </script>
 
-  <script src="engine/version.js?v=814ea48c76"></script>
-  <script src="engine/updater.js?v=814ea48c76"></script>
-  <script src="engine/noise.js?v=814ea48c76"></script>
-  <script src="engine/blocks.js?v=814ea48c76"></script>
-  <script src="engine/crafting.js?v=814ea48c76"></script>
-  <script src="engine/survival.js?v=814ea48c76"></script>
-  <script src="engine/textures.js?v=814ea48c76"></script>
-  <script src="engine/terrain.js?v=814ea48c76"></script>
-  <script src="engine/realms.js?v=814ea48c76"></script>
-  <script src="engine/mesher.js?v=814ea48c76"></script>
-  <script src="engine/world.js?v=814ea48c76"></script>
-  <script src="engine/water.js?v=814ea48c76"></script>
-  <script src="engine/sky.js?v=814ea48c76"></script>
-  <script src="engine/nature.js?v=814ea48c76"></script>
-  <script src="engine/wildlife.js?v=814ea48c76"></script>
-  <script src="engine/player.js?v=814ea48c76"></script>
-  <script src="engine/mobs.js?v=814ea48c76"></script>
-  <script src="engine/boats.js?v=814ea48c76"></script>
-  <script src="engine/companion.js?v=814ea48c76"></script>
-  <script src="engine/interaction.js?v=814ea48c76"></script>
-  <script src="engine/audio.js?v=814ea48c76"></script>
-  <script src="engine/net.js?v=814ea48c76"></script>
-  <script src="engine/remote.js?v=814ea48c76"></script>
-  <script src="engine/mpui.js?v=814ea48c76"></script>
-  <script src="engine/messenger.js?v=814ea48c76"></script>
-  <script src="engine/music.js?v=814ea48c76"></script>
-  <script src="engine/touch.js?v=814ea48c76"></script>
-  <script src="engine/hidpad.js?v=814ea48c76"></script>
-  <script src="engine/gamepad.js?v=814ea48c76"></script>
-  <script src="inventory.js?v=814ea48c76"></script>
-  <script src="main.js?v=814ea48c76"></script>
+  <script src="engine/version.js?v=dbdf59b2a9"></script>
+  <script src="engine/updater.js?v=dbdf59b2a9"></script>
+  <script src="engine/noise.js?v=dbdf59b2a9"></script>
+  <script src="engine/blocks.js?v=dbdf59b2a9"></script>
+  <script src="engine/crafting.js?v=dbdf59b2a9"></script>
+  <script src="engine/survival.js?v=dbdf59b2a9"></script>
+  <script src="engine/textures.js?v=dbdf59b2a9"></script>
+  <script src="engine/terrain.js?v=dbdf59b2a9"></script>
+  <script src="engine/realms.js?v=dbdf59b2a9"></script>
+  <script src="engine/mesher.js?v=dbdf59b2a9"></script>
+  <script src="engine/world.js?v=dbdf59b2a9"></script>
+  <script src="engine/water.js?v=dbdf59b2a9"></script>
+  <script src="engine/sky.js?v=dbdf59b2a9"></script>
+  <script src="engine/nature.js?v=dbdf59b2a9"></script>
+  <script src="engine/wildlife.js?v=dbdf59b2a9"></script>
+  <script src="engine/player.js?v=dbdf59b2a9"></script>
+  <script src="engine/mobs.js?v=dbdf59b2a9"></script>
+  <script src="engine/boats.js?v=dbdf59b2a9"></script>
+  <script src="engine/companion.js?v=dbdf59b2a9"></script>
+  <script src="engine/interaction.js?v=dbdf59b2a9"></script>
+  <script src="engine/audio.js?v=dbdf59b2a9"></script>
+  <script src="engine/net.js?v=dbdf59b2a9"></script>
+  <script src="engine/remote.js?v=dbdf59b2a9"></script>
+  <script src="engine/mpui.js?v=dbdf59b2a9"></script>
+  <script src="engine/messenger.js?v=dbdf59b2a9"></script>
+  <script src="engine/music.js?v=dbdf59b2a9"></script>
+  <script src="engine/touch.js?v=dbdf59b2a9"></script>
+  <script src="engine/hidpad.js?v=dbdf59b2a9"></script>
+  <script src="engine/gamepad.js?v=dbdf59b2a9"></script>
+  <script src="inventory.js?v=dbdf59b2a9"></script>
+  <script src="main.js?v=dbdf59b2a9"></script>
 </body>
 </html>

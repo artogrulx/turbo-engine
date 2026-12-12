@@ -599,6 +599,9 @@ body.pad.in-game { cursor: none; }
 .idea-meta { display: flex; justify-content: space-between; gap: 10px; margin: 6px 2px 10px; font-size: 13px; opacity: 0.85; }
 #idea-status.good { color: #b7ec8a; } #idea-status.bad { color: #ffb4a0; }
 
+.pad-speaker-status { grid-column: 1 / -1; margin: -4px 0 4px; font-size: 13px; }
+.pad-speaker-status:empty { display: none; }
+
 </style>
 </head>
 <body>
@@ -865,6 +868,11 @@ body.pad.in-game { cursor: none; }
         <div class="control"><input id="set-pad-vibration" type="checkbox"></div>
         <label for="set-pad-effects">PS light bar &amp; adaptive triggers</label>
         <div class="control"><input id="set-pad-effects" type="checkbox"><button id="btn-hid-connect" class="btn small" type="button">Connect PS controller</button></div>
+        <label for="set-pad-speaker">PS5 controller speaker <small class="muted">(USB cable)</small></label>
+        <div class="control"><input id="set-pad-speaker" type="checkbox"><button id="btn-pad-speaker" class="btn small" type="button">Find speaker</button></div>
+        <label for="set-pad-speaker-vol">Controller speaker volume</label>
+        <div class="control"><input id="set-pad-speaker-vol" type="range" min="0" max="1" step="0.05"><output id="set-pad-speaker-vol-val"></output></div>
+        <p id="pad-speaker-status" class="muted pad-speaker-status"></p>
         <label for="set-sensitivity">Look sensitivity</label>
         <div class="control"><input id="set-sensitivity" type="range" min="0.2" max="3" step="0.05"><output id="set-sensitivity-val"></output></div>
         <label for="set-invert">Invert mouse Y</label>
@@ -1051,7 +1059,7 @@ body.pad.in-game { cursor: none; }
 (function () {
   'use strict';
   const OM = (window.OM = window.OM || {});
-  OM.VERSION = '8.1.17';
+  OM.VERSION = '8.1.18';
 })();
 
 </script>
@@ -10055,7 +10063,14 @@ body.pad.in-game { cursor: none; }
  * Small synthesised sound layer (Web Audio, no sound files): footsteps and
  * block sounds per material, splashes, a breeze bed, birdsong by day and a
  * bee buzz that swells when bees fly near you. Started from a user gesture,
- * as browsers require. Every call is a safe no-op if audio is unavailable. */
+ * as browsers require. Every call is a safe no-op if audio is unavailable.
+ *
+ * The PS5 controller's own speaker: plugged in with a USB cable, a DualSense is an ordinary sound device, so the
+ * close-up sounds (breaking, placing, hits, getting hurt, picking up) can play from it while the world and the music
+ * stay on the normal speakers. A second AudioContext is pointed at it with setSinkId (Chrome, Edge, Opera). Browsers
+ * only show sound devices' names after the microphone permission was given once, so findPadSpeaker(true) asks for
+ * it; the microphone is closed again at once and never recorded. Over Bluetooth the controller has no sound device
+ * a browser can use, so the sounds simply stay on the normal speakers. */
 (function () {
   'use strict';
   const OM = window.OM;
@@ -10072,11 +10087,95 @@ body.pad.in-game { cursor: none; }
     small: { type: 'lowpass', f: 1200, q: 0.6, dur: 0.35, gain: 0.35 }
   };
 
+  const PAD_NAME = /dualsense|wireless controller|dualshock|054c:/i;
+  const PAD_KINDS = new Set(['hit', 'break', 'place', 'hurt', 'pop']);   // the close-up sounds the controller plays
+  const noiseBuffer = (c) => {
+    const len = c.sampleRate * 2, b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return b;
+  };
+
   class AudioFX {
     constructor() {
       this.ctx = null; this.master = null; this.noise = null;
       this.volume = 0.6; this.started = false; this.birdTimer = 3; this.muffle = null;
+      // the controller speaker: wanted (the setting), state 'off' | 'none' (not found) | 'blocked' | 'on'
+      this.pad = { want: false, volume: 0.8, state: 'off', ctx: null, gain: null, noise: null, id: '', label: '', busy: null };
+      this.main = { c: null, out: null, noise: null };
     }
+    /** Can this browser send sound to a chosen device at all? */
+    static padSupported() {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      return !!(AC && AC.prototype && typeof AC.prototype.setSinkId === 'function' && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices);
+    }
+    /** Looks for the controller's speaker; ask = may show the browser's microphone question (needs a click).
+     *  Resolves to the new state. */
+    findPadSpeaker(ask) {
+      if (this.pad.busy) return this.pad.busy;
+      this.pad.busy = this._findPad(ask).finally(() => { this.pad.busy = null; });
+      return this.pad.busy;
+    }
+    async _findPad(ask) {
+      const P = this.pad;
+      if (!AudioFX.padSupported()) return this._padState('none');
+      const outputs = async () => (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput');
+      let list = await outputs().catch(() => []);
+      if (ask && !list.some((d) => d.label)) {
+        try {
+          const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+          s.getTracks().forEach((t) => t.stop());            // only needed so the device names show; nothing is recorded
+        } catch (e) { return this._padState('blocked'); }
+        list = await outputs().catch(() => []);
+      }
+      const dev = (window.OM_TEST_PAD_SINK ? list.find((d) => d.deviceId === window.OM_TEST_PAD_SINK.id) : null) ||
+                  list.find((d) => d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications' && PAD_NAME.test(d.label));
+      if (!dev) { this._closePad(); return this._padState(list.some((d) => d.label) ? 'none' : 'blocked'); }
+      if (P.ctx && P.id === dev.deviceId) return this._padState('on');
+      this._closePad();
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        const c = new AC();
+        await c.setSinkId(dev.deviceId);
+        P.gain = c.createGain(); P.gain.gain.value = P.volume; P.gain.connect(c.destination);
+        P.noise = noiseBuffer(c);
+        P.ctx = c; P.id = dev.deviceId; P.label = (window.OM_TEST_PAD_SINK && window.OM_TEST_PAD_SINK.label) || dev.label;
+        if (c.state === 'suspended') c.resume().catch(() => {});
+        return this._padState('on');
+      } catch (e) {
+        console.warn('[OpenMeadow] controller speaker:', e);
+        this._closePad();
+        return this._padState('none');
+      }
+    }
+    _padState(s) { this.pad.state = s; if (this.onPadChange) this.onPadChange(s); return s; }
+    _closePad() {
+      const P = this.pad;
+      if (P.ctx) { try { P.ctx.close(); } catch (e) { /* ignore */ } }
+      P.ctx = P.gain = P.noise = null; P.id = ''; P.label = '';
+    }
+    /** The setting: on = use the controller speaker when one is plugged in (looks without asking), off = never. */
+    setPadSpeaker(on, volume) {
+      const P = this.pad;
+      if (typeof volume === 'number') { P.volume = volume; if (P.gain) P.gain.gain.setTargetAtTime(volume, P.ctx.currentTime, 0.05); }
+      if (on === P.want) return;
+      P.want = on;
+      if (!on) { this._closePad(); this._padState('off'); return; }
+      if (!this._watching && navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+        this._watching = true;      // plugging the controller in or out: look again
+        navigator.mediaDevices.addEventListener('devicechange', () => { if (this.pad.want) this.findPadSpeaker(false); });
+      }
+      this.findPadSpeaker(false);
+    }
+    padOn() { return !!(this.pad.ctx && this.pad.state === 'on' && this.pad.ctx.state === 'running'); }
+    /** A short chime from the controller speaker, so the player can hear where it is. */
+    testPad() {
+      if (!this.pad.ctx) return false;
+      if (this.pad.ctx.state === 'suspended') this.pad.ctx.resume().catch(() => {});
+      const bus = this.padBus();
+      [660, 880, 1320].forEach((f, i) => setTimeout(() => { try { this.tone(f, 0.16, 'sine', 0.3, null, bus); } catch (e) { /* ignore */ } }, i * 120));
+      return true;
+    }
+    padBus() { const P = this.pad; return { c: P.ctx, out: P.gain, noise: P.noise }; }
     unlock() {
       try {
         if (!this.ctx) {
@@ -10089,12 +10188,11 @@ body.pad.in-game { cursor: none; }
           this.master.gain.value = this.volume;
           this.muffle.connect(this.master);
           this.master.connect(this.ctx.destination);
-          const len = this.ctx.sampleRate * 2;
-          this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-          const d = this.noise.getChannelData(0);
-          for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+          this.noise = noiseBuffer(this.ctx);
         }
+        this.main = { c: this.ctx, out: this.muffle, noise: this.noise };
         if (this.ctx.state === 'suspended') this.ctx.resume();
+        if (this.pad.ctx && this.pad.ctx.state === 'suspended') this.pad.ctx.resume().catch(() => {});
         if (!this.started) this.startAmbient();
       } catch (e) { console.warn('[OpenMeadow] audio unavailable:', e); this.ctx = null; }
     }
@@ -10103,10 +10201,10 @@ body.pad.in-game { cursor: none; }
       if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05);
     }
     out() { return this.muffle; }
-    burst(m, scale) {
-      const c = this.ctx, t = c.currentTime;
+    burst(m, scale, bus) {
+      const B = bus || this.main, c = B.c, t = c.currentTime;
       const src = c.createBufferSource();
-      src.buffer = this.noise;
+      src.buffer = B.noise;
       src.playbackRate.value = rnd(0.85, 1.15);
       const f = c.createBiquadFilter();
       f.type = m.type; f.frequency.value = m.f * rnd(0.85, 1.15); f.Q.value = m.q;
@@ -10115,12 +10213,12 @@ body.pad.in-game { cursor: none; }
       g.gain.setValueAtTime(0.0001, t);
       g.gain.exponentialRampToValueAtTime(peak, t + 0.008);
       g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      src.connect(f); f.connect(g); g.connect(this.out());
+      src.connect(f); f.connect(g); g.connect(B.out);
       src.start(t, Math.random() * 1.5, dur + 0.05);
-      if (m.tone) this.tone(m.tone * rnd(0.9, 1.1), dur * 0.8, 'triangle', m.gain * 0.35);
+      if (m.tone) this.tone(m.tone * rnd(0.9, 1.1), dur * 0.8, 'triangle', m.gain * 0.35, null, B);
     }
-    tone(freq, dur, type, gain, slide) {
-      const c = this.ctx, t = c.currentTime;
+    tone(freq, dur, type, gain, slide, bus) {
+      const B = bus || this.main, c = B.c, t = c.currentTime;
       const o = c.createOscillator(), g = c.createGain();
       o.type = type || 'sine';
       o.frequency.setValueAtTime(freq, t);
@@ -10128,20 +10226,23 @@ body.pad.in-game { cursor: none; }
       g.gain.setValueAtTime(0.0001, t);
       g.gain.exponentialRampToValueAtTime(gain, t + 0.01);
       g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g); g.connect(this.out());
+      o.connect(g); g.connect(B.out);
       o.start(t); o.stop(t + dur + 0.05);
     }
     play(kind, material) {
       if (!this.ctx || this.ctx.state !== 'running') return;
       const m = MATERIAL[material] || MATERIAL.stone;
+      // close-up sounds come out of the controller when its speaker is in use (louder there: it is a tiny speaker)
+      const pad = PAD_KINDS.has(kind) && this.padOn(), B = pad ? this.padBus() : this.main, k = pad ? 1.6 : 1;
+      if (pad) this.padPlayed = (this.padPlayed || 0) + 1;
       try {
-        if (kind === 'step') this.burst(m, 1);
-        else if (kind === 'hit') this.burst(m, 0.6);
-        else if (kind === 'break') { this.burst(m, 2.2); this.burst(m, 1.2); }
-        else if (kind === 'place') { this.burst(MATERIAL.gravel, 0.8); this.burst(m, 1); }
-        else if (kind === 'splash') { this.burst(MATERIAL.small, material === 'big' ? 2 : 1); this.burst({ type: 'highpass', f: 2500, q: 0.4, dur: 0.25, gain: 0.15 }, 1); }
-        else if (kind === 'hurt') this.tone(240, 0.18, 'square', 0.12, 150);
-        else if (kind === 'pop') this.tone(rnd(700, 900), 0.07, 'sine', 0.12, 1400);
+        if (kind === 'step') this.burst(m, 1, B);
+        else if (kind === 'hit') this.burst(m, 0.6, B);
+        else if (kind === 'break') { this.burst(m, 2.2, B); this.burst(m, 1.2, B); }
+        else if (kind === 'place') { this.burst(MATERIAL.gravel, 0.8, B); this.burst(m, 1, B); }
+        else if (kind === 'splash') { this.burst(MATERIAL.small, material === 'big' ? 2 : 1, B); this.burst({ type: 'highpass', f: 2500, q: 0.4, dur: 0.25, gain: 0.15 }, 1, B); }
+        else if (kind === 'hurt') this.tone(240, 0.18, 'square', 0.12 * k, 150, B);
+        else if (kind === 'pop') this.tone(rnd(700, 900), 0.07, 'sine', 0.12 * k, 1400, B);
       } catch (e) { /* ignore audio glitches */ }
     }
     startAmbient() {
@@ -13037,7 +13138,8 @@ body.pad.in-game { cursor: none; }
     invertY: false, autoJump: true, viewBob: true, dayCycle: true, volume: 0.6, resolution: 1, fancyLeaves: true,
     touch: 'auto',  // on-screen touch controls: 'auto' (detect a touch screen), 'on' or 'off'
     padSensitivity: 1, padVibration: true,  // game controllers (engine/gamepad.js): look speed and rumble
-    padEffects: true                        // PlayStation light bar and adaptive triggers (engine/hidpad.js)
+    padEffects: true,                       // PlayStation light bar and adaptive triggers (engine/hidpad.js)
+    padSpeaker: true, padSpeakerVolume: 0.8 // close-up sounds from the PS5 controller's speaker when it is plugged in (engine/audio.js)
   };
   const NO_INPUT = { forward: false, back: false, left: false, right: false, jump: false, sneak: false, sprint: false };
   const GAME_KEYS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'KeyW', 'KeyA', 'KeyS', 'KeyD',
@@ -14021,7 +14123,36 @@ body.pad.in-game { cursor: none; }
     bindRange('set-pad-sens', 'padSensitivity', (v) => `${Number(v).toFixed(2)}×`);
     bindCheck('set-pad-vibration', 'padVibration');
     bindCheck('set-pad-effects', 'padEffects');
+    bindCheck('set-pad-speaker', 'padSpeaker');
+    bindRange('set-pad-speaker-vol', 'padSpeakerVolume', (v) => `${Math.round(v * 100)}%`);
+    setupPadSpeaker();
     $('seed-label').textContent = String(G.seed);
+  }
+
+  /** The PS5 controller speaker (engine/audio.js): a status line, and "Find speaker", which may show the browser's
+   *  microphone question once (that is how browsers reveal sound device names) and then plays a chime from it. */
+  function setupPadSpeaker() {
+    const A = G.audio, el = $('pad-speaker-status'), btn = $('btn-pad-speaker');
+    const say = (st) => {
+      const text = {
+        on: '🔊 Playing close-up sounds from ' + (A.pad.label || 'the controller') + '.',
+        none: 'No controller speaker found — plug the PS5 controller in with a USB cable (Bluetooth has no speaker the browser can use).',
+        blocked: 'Press "Find speaker" and allow the browser to see your sound devices (the game records nothing).',
+        off: ''
+      }[st] || '';
+      el.textContent = OM.AudioFX.padSupported() ? text : (G.settings.padSpeaker ? 'This browser cannot choose a sound device — use Chrome, Edge or Opera.' : '');
+      btn.disabled = !G.settings.padSpeaker || !OM.AudioFX.padSupported();
+    };
+    A.onPadChange = say;
+    bindClick('btn-pad-speaker', async () => {
+      G.audio.unlock();
+      el.textContent = 'Looking…';
+      const st = await A.findPadSpeaker(true);
+      if (st === 'on') { A.testPad(); toast('Controller speaker on — you should hear a chime from it'); }
+      say(st);
+    });
+    $('set-pad-speaker').addEventListener('change', () => say(A.pad.state));
+    say(A.pad.state);
   }
 
   function applySettings(initial) {
@@ -14047,6 +14178,7 @@ body.pad.in-game { cursor: none; }
     G.player.autoJump = s.autoJump;
     G.sky.cycle = G.mp ? false : s.dayCycle; // in multiplayer the room's shared clock drives the sky
     G.audio.setVolume(s.volume);
+    G.audio.setPadSpeaker(!!s.padSpeaker, s.padSpeakerVolume);
     if (!initial) applyResolution();
   }
   function applyResolution() {
