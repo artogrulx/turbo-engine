@@ -42,8 +42,9 @@ import ws  # noqa: E402
 VERSION = '1.0.0'
 STATIC = {'/index.html': 'index.html', '/style.css': 'style.css', '/main.js': 'main.js', '/inventory.js': 'inventory.js'}
 ENGINE_RE = re.compile(r'^/engine/([A-Za-z0-9_]+\.js)$')
+MUSIC_RE = re.compile(r'^/music/([A-Za-z0-9_\-]+\.mp3)$')         # songs that come with the game (engine/songs.js)
 MIME = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-        '.zip': 'application/zip', '.json': 'application/json; charset=utf-8'}
+        '.zip': 'application/zip', '.json': 'application/json; charset=utf-8', '.mp3': 'audio/mpeg'}
 HOST_RE = re.compile(r'^[A-Za-z0-9.\-]+(:\d{1,5})?$')
 
 
@@ -370,6 +371,9 @@ async def dispatch(ctx, req, reader, writer):
         m = ENGINE_RE.match(path)
         if m:
             rel = 'engine/' + m.group(1)
+        mm = MUSIC_RE.match(path)
+        if mm:
+            rel = 'music/' + mm.group(1)
         if rel:
             p = (ctx.root / rel)
             if p.is_file():

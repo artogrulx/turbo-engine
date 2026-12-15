@@ -141,6 +141,9 @@
         this.db = null; this.persistent = false;
         console.warn('[OpenMeadow] music storage unavailable, songs last until the page closes:', e && e.message);
       }
+      // the songs that come with the game go first; they live in the page (or next to it), not in storage
+      const built = (OM.BUILTIN_SONGS || []).map((s) => Object.assign({ builtin: true, size: 0, added: 0, fileName: '' }, s));
+      this.tracks = built.concat(this.tracks.filter((t) => !built.some((b) => b.id === t.id)));
       if (this.lastId && this.tracks.some((t) => t.id === this.lastId)) this.current = this.lastId;
       this.setupMediaKeys();
       this.changed();
@@ -205,7 +208,7 @@
     async remove(id) {
       await this.ready;
       const i = this.tracks.findIndex((t) => t.id === id);
-      if (i < 0) return false;
+      if (i < 0 || this.tracks[i].builtin) return false;      // songs that come with the game stay
       let resume = null;
       if (this.current === id) {
         const next = this.tracks[i + 1] || this.tracks[i - 1] || null;
@@ -241,14 +244,16 @@
       if (id !== this.current || !this.audio.src) {
         const meta = this.tracks.find((t) => t.id === id);
         if (!meta) return;
-        let blob;
-        try { blob = await this.blobOf(id); } catch (e) { blob = null; }
-        if (!blob) { this.fail('"' + meta.name + '" is missing from storage — remove it and add it again.'); return; }
+        let blob = null;
+        if (!meta.builtin) {
+          try { blob = await this.blobOf(id); } catch (e) { blob = null; }
+          if (!blob) { this.fail('"' + meta.name + '" is missing from storage — remove it and add it again.'); return; }
+        }
         if (this.url) URL.revokeObjectURL(this.url);
-        this.url = URL.createObjectURL(blob);
+        this.url = blob ? URL.createObjectURL(blob) : null;
         if (this.current && this.current !== id && !goingBack) { this.history.push(this.current); if (this.history.length > 50) this.history.shift(); }
         this.current = id;
-        this.audio.src = this.url;
+        this.audio.src = this.url || meta.src;
         this.savePrefs();
         this.mediaMeta(meta);
         if (this.onTrack) this.onTrack(meta);

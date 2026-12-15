@@ -1328,8 +1328,9 @@
           const info = document.createElement('span'); info.className = 'music-info';
           const name = document.createElement('b'); name.textContent = t.name;
           const sub = document.createElement('span'); sub.className = 'muted';
-          sub.textContent = [t.artist, OM.Music.fmtTime(t.duration), OM.Music.fmtSize(t.size)].filter(Boolean).join(' · ');
+          sub.textContent = [t.artist, OM.Music.fmtTime(t.duration), t.builtin ? 'comes with the game' : OM.Music.fmtSize(t.size)].filter(Boolean).join(' · ');
           info.append(name, sub);
+          if (t.builtin) { li.classList.add('builtin'); li.append(play, info); list.appendChild(li); continue; }
           const rm = document.createElement('button');
           rm.type = 'button'; rm.className = 'btn small' + (armed === t.id ? ' danger' : ' icon'); rm.dataset.id = t.id; rm.dataset.act = 'remove';
           rm.textContent = armed === t.id ? 'Remove?' : '✕';
@@ -1337,9 +1338,9 @@
           li.append(play, info, rm);
           list.appendChild(li);
         }
-        const total = Mu.tracks.reduce((a, t) => a + (t.size || 0), 0);
+        const own = Mu.tracks.filter((t) => !t.builtin), total = own.reduce((a, t) => a + (t.size || 0), 0);
         $('music-store').textContent = Mu.persistent
-          ? (n ? 'Saved in this browser: ' + OM.Music.fmtSize(total) + '. ' : '') + 'Songs stay until you remove them or clear this site\'s data.'
+          ? (own.length ? 'Saved in this browser: ' + OM.Music.fmtSize(total) + '. ' : 'Add your own songs too. ') + 'Songs stay until you remove them or clear this site\'s data.'
           : 'This browser will not let the game keep files (a private window?), so songs last only until you close the page.';
       } else {
         for (const li of $('music-list').querySelectorAll('.music-item')) {

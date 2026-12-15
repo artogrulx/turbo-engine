@@ -21,6 +21,7 @@ them, so a new deploy always asks browsers for new files instead of mixing a new
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import io
 import os
@@ -133,6 +134,18 @@ def stamps_current(root=None):
     return stamp_html(html, asset_version(root, html)) == html
 
 
+SONG_SRC_RE = re.compile(r"src: '(music/[A-Za-z0-9_.\-]+\.mp3)'")
+
+
+def song_data_uri(root, rel):
+    """A built-in song as a data: URI (engine/songs.js `src: 'music/....mp3'`)."""
+    p = Path(root) / rel
+    if not p.is_file():          # a copy without the music folder still builds; that song just will not play offline
+        print('warning: %s is missing - the standalone page will look for it next to itself' % rel, file=sys.stderr)
+        return rel
+    return 'data:audio/mpeg;base64,' + base64.b64encode(p.read_bytes()).decode('ascii')
+
+
 def build_standalone(root=None, server=None):
     """Returns the single-file standalone game as a string. `server` bakes in the default multiplayer server (see with_server)."""
     root = Path(root) if root else find_root()
@@ -144,7 +157,10 @@ def build_standalone(root=None, server=None):
         return '<style>\n' + _read(root, m.group(1)).replace('</style', '<\\/style') + '\n</style>'
 
     def inline_script(m):
-        return '<script>\n' + _js(_read(root, m.group(1))) + '\n</script>\n'
+        text = _read(root, m.group(1))
+        if m.group(1) == 'engine/songs.js':      # the songs themselves go inside the page, so it plays them offline
+            text = SONG_SRC_RE.sub(lambda s: "src: '%s'" % song_data_uri(root, s.group(1)), text)
+        return '<script>\n' + _js(text) + '\n</script>\n'
 
     html = STYLE_RE.sub(inline_css, html)
     html = SCRIPT_RE.sub(inline_script, html)
@@ -178,6 +194,8 @@ def zip_members(root):
             members.append((name, root / name))
     for p in sorted((root / 'engine').glob('*.js')):
         members.append(('engine/' + p.name, p))
+    for p in sorted((root / 'music').glob('*.mp3')):
+        members.append(('music/' + p.name, p))
     members.append(('vendor/three.min.js', HERE / 'vendor' / 'three.min.js'))
     for p in sorted(HERE.rglob('*')):
         rel = p.relative_to(HERE)

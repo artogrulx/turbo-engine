@@ -585,7 +585,7 @@ class ServerIntegration(unittest.IsolatedAsyncioTestCase):
         # compressed transfer + conditional request
         st, h2, gz = await http_get(self.port, '/download/open-meadow.html', {'Accept-Encoding': 'gzip'})
         self.assertEqual(h2['content-encoding'], 'gzip')
-        self.assertLess(len(gz), len(body) / 2)
+        self.assertLess(len(gz), len(body) * 0.75)   # the built-in song (base64 MP3) hardly compresses; the code does
         self.assertEqual(gzip.decompress(gz), body)
         st, _, empty = await http_get(self.port, '/download/open-meadow.html', {'If-None-Match': h['etag']})
         self.assertEqual((st, empty), (304, b''))
