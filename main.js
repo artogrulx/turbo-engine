@@ -765,6 +765,8 @@
 
     window.addEventListener('keydown', (e) => {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA')) return;
+      // fullscreen with the Escape key captured (setupFullscreen): the browser no longer frees the mouse itself
+      if (e.code === 'Escape' && isLocked()) { e.preventDefault(); document.exitPointerLock(); return; }
       if (e.code === 'F3') { e.preventDefault(); G.debug = !G.debug; show('debug', G.debug); return; }
       const st = G.state;
       if (st === 'playing') {
@@ -854,6 +856,34 @@
     if (U.available) offer(U.available.version);
     for (const b of document.querySelectorAll('.btn-update')) b.addEventListener('click', (e) => { e.preventDefault(); U.updateNow(); });
   }
+  // ---------------------------------------------------------------- fullscreen
+  /** The Fullscreen buttons of the title and pause screens. The whole page goes fullscreen, so every menu stays usable.
+   *  Browsers leave fullscreen on Escape, which is also the pause key: where the Keyboard Lock API exists (Chrome, Edge,
+   *  Opera) Escape is captured so it only pauses, and holding it leaves fullscreen. */
+  function setupFullscreen() {
+    const root = document.documentElement, btns = [$('btn-fullscreen'), $('btn-pause-fullscreen')].filter(Boolean);
+    const request = root.requestFullscreen || root.webkitRequestFullscreen, exit = document.exitFullscreen || document.webkitExitFullscreen;
+    const active = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+    if (!request || !exit || !(document.fullscreenEnabled || document.webkitFullscreenEnabled)) { btns.forEach((b) => b.remove()); return; }   // iPhones, some embedded pages
+    const kb = navigator.keyboard;
+    const label = () => {
+      const on = active();
+      for (const b of btns) { b.textContent = on ? 'Exit Fullscreen' : '⛶ Fullscreen'; b.setAttribute('aria-pressed', String(on)); }
+      if (!on && kb && kb.unlock) kb.unlock();
+    };
+    const toggle = async () => {
+      try {
+        if (active()) { await exit.call(document); return; }
+        await request.call(root);
+        if (kb && kb.lock) await kb.lock(['Escape']).catch(() => {});
+      } catch (e) { toast('The browser did not allow fullscreen — click the button with the mouse, or press F11', 3600); }
+    };
+    for (const b of btns) bindClick(b.id, toggle);
+    document.addEventListener('fullscreenchange', label);
+    document.addEventListener('webkitfullscreenchange', label);
+    label();
+  }
+
   // ---------------------------------------------------------------- ideas box
   // Players write what they would like added; it goes to the game's server (POST /api/ideas), where the owner reads
   // it (GET /api/ideas, and as GitHub issues labelled "idea" when the server has a GitHub token). An idea that cannot
@@ -925,6 +955,7 @@
     for (const el of document.querySelectorAll('.om-version')) el.textContent = 'v' + (OM.VERSION || '?');   // this publish's version
     setupUpdates();
     setupIdeas();
+    setupFullscreen();
     if (OM.VERSION) document.title = 'Open Meadow v' + OM.VERSION;
     bindClick('btn-start', startOrContinue);
     bindClick('btn-new', () => {                         // New World: choose Mobs on / off, then make it

@@ -6,7 +6,7 @@
   <title>Open Meadow</title>
   <meta name="description" content="Open Meadow — a living voxel meadow you can explore, dig and build in, right in the browser.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2379553a'/%3E%3Crect width='16' height='6' rx='2' fill='%2367b43e'/%3E%3Crect y='5' width='16' height='2' fill='%234f8a30'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=82a586375b">
+  <link rel="stylesheet" href="style.css?v=0e984c0431">
 </head>
 <body>
   <noscript><div class="noscript">Open Meadow needs JavaScript enabled.</div></noscript>
@@ -149,7 +149,10 @@
         <button id="btn-start" class="btn primary" type="button">Start Game</button>
         <button id="btn-new" class="btn" type="button">New World</button>
         <button id="btn-menu-mode" class="btn" type="button" title="Switch between survival and creative">Game Mode: Survival</button>
-        <button id="btn-multiplayer" class="btn" type="button">Multiplayer</button>
+        <div class="btn-row">
+          <button id="btn-multiplayer" class="btn" type="button">Multiplayer</button>
+          <button id="btn-fullscreen" class="btn" type="button">⛶ Fullscreen</button>
+        </div>
         <button id="btn-leave-mp" class="btn hidden" type="button">Leave Multiplayer</button>
         <div class="btn-row" id="menu-backup-row">
           <button id="btn-menu-export" class="btn" type="button" title="Download your world as a backup file">Export World</button>
@@ -224,7 +227,10 @@
           <button id="btn-pause-ideas" class="btn" type="button" title="Tell us what to add to the game">💡 Ideas</button>
         </div>
         <button id="btn-mode" class="btn" type="button" title="Switch between survival and creative">Game Mode: Survival</button>
-        <button id="btn-save" class="btn" type="button">Save World</button>
+        <div class="btn-row">
+          <button id="btn-save" class="btn" type="button">Save World</button>
+          <button id="btn-pause-fullscreen" class="btn" type="button">⛶ Fullscreen</button>
+        </div>
         <div class="btn-row" id="pause-backup-row">
           <button id="btn-export" class="btn" type="button" title="Download your world as a backup file">Export World</button>
           <button id="btn-import" class="btn" type="button" title="Replace your world with a backup file">Import World</button>
@@ -456,37 +462,37 @@
     window.OPEN_MEADOW_CONFIG = { "server": "" };
   </script>
 
-  <script src="engine/version.js?v=82a586375b"></script>
-  <script src="engine/updater.js?v=82a586375b"></script>
-  <script src="engine/noise.js?v=82a586375b"></script>
-  <script src="engine/blocks.js?v=82a586375b"></script>
-  <script src="engine/crafting.js?v=82a586375b"></script>
-  <script src="engine/survival.js?v=82a586375b"></script>
-  <script src="engine/textures.js?v=82a586375b"></script>
-  <script src="engine/terrain.js?v=82a586375b"></script>
-  <script src="engine/realms.js?v=82a586375b"></script>
-  <script src="engine/mesher.js?v=82a586375b"></script>
-  <script src="engine/world.js?v=82a586375b"></script>
-  <script src="engine/water.js?v=82a586375b"></script>
-  <script src="engine/sky.js?v=82a586375b"></script>
-  <script src="engine/nature.js?v=82a586375b"></script>
-  <script src="engine/wildlife.js?v=82a586375b"></script>
-  <script src="engine/player.js?v=82a586375b"></script>
-  <script src="engine/mobs.js?v=82a586375b"></script>
-  <script src="engine/boats.js?v=82a586375b"></script>
-  <script src="engine/companion.js?v=82a586375b"></script>
-  <script src="engine/interaction.js?v=82a586375b"></script>
-  <script src="engine/audio.js?v=82a586375b"></script>
-  <script src="engine/net.js?v=82a586375b"></script>
-  <script src="engine/remote.js?v=82a586375b"></script>
-  <script src="engine/mpui.js?v=82a586375b"></script>
-  <script src="engine/messenger.js?v=82a586375b"></script>
-  <script src="engine/songs.js?v=82a586375b"></script>
-  <script src="engine/music.js?v=82a586375b"></script>
-  <script src="engine/touch.js?v=82a586375b"></script>
-  <script src="engine/hidpad.js?v=82a586375b"></script>
-  <script src="engine/gamepad.js?v=82a586375b"></script>
-  <script src="inventory.js?v=82a586375b"></script>
-  <script src="main.js?v=82a586375b"></script>
+  <script src="engine/version.js?v=0e984c0431"></script>
+  <script src="engine/updater.js?v=0e984c0431"></script>
+  <script src="engine/noise.js?v=0e984c0431"></script>
+  <script src="engine/blocks.js?v=0e984c0431"></script>
+  <script src="engine/crafting.js?v=0e984c0431"></script>
+  <script src="engine/survival.js?v=0e984c0431"></script>
+  <script src="engine/textures.js?v=0e984c0431"></script>
+  <script src="engine/terrain.js?v=0e984c0431"></script>
+  <script src="engine/realms.js?v=0e984c0431"></script>
+  <script src="engine/mesher.js?v=0e984c0431"></script>
+  <script src="engine/world.js?v=0e984c0431"></script>
+  <script src="engine/water.js?v=0e984c0431"></script>
+  <script src="engine/sky.js?v=0e984c0431"></script>
+  <script src="engine/nature.js?v=0e984c0431"></script>
+  <script src="engine/wildlife.js?v=0e984c0431"></script>
+  <script src="engine/player.js?v=0e984c0431"></script>
+  <script src="engine/mobs.js?v=0e984c0431"></script>
+  <script src="engine/boats.js?v=0e984c0431"></script>
+  <script src="engine/companion.js?v=0e984c0431"></script>
+  <script src="engine/interaction.js?v=0e984c0431"></script>
+  <script src="engine/audio.js?v=0e984c0431"></script>
+  <script src="engine/net.js?v=0e984c0431"></script>
+  <script src="engine/remote.js?v=0e984c0431"></script>
+  <script src="engine/mpui.js?v=0e984c0431"></script>
+  <script src="engine/messenger.js?v=0e984c0431"></script>
+  <script src="engine/songs.js?v=0e984c0431"></script>
+  <script src="engine/music.js?v=0e984c0431"></script>
+  <script src="engine/touch.js?v=0e984c0431"></script>
+  <script src="engine/hidpad.js?v=0e984c0431"></script>
+  <script src="engine/gamepad.js?v=0e984c0431"></script>
+  <script src="inventory.js?v=0e984c0431"></script>
+  <script src="main.js?v=0e984c0431"></script>
 </body>
 </html>

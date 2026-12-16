@@ -33,6 +33,7 @@ You need a recent desktop browser with WebGL2 and an internet connection on firs
 | `1`–`9` · mouse wheel | Choose hotbar slot |
 | `E` | Open / close the inventory (with a 2×2 crafting grid and a recipe book) |
 | `Esc` | Pause and release the mouse |
+| **⛶ Fullscreen** (title and pause screens) | Fill the whole screen. In Chrome, Edge and Opera `Esc` still only pauses, and holding `Esc` leaves fullscreen; in other browsers `Esc` does both |
 | `T` · `/` | Chat. In a multiplayer room it talks to everyone; anywhere, type `/help` for commands |
 | `F3` | Debug information |
 

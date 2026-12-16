@@ -591,3 +591,5 @@ body.pad.in-game { cursor: none; }
 
 .pad-speaker-status { grid-column: 1 / -1; margin: -4px 0 4px; font-size: 13px; }
 .pad-speaker-status:empty { display: none; }
+
+.btn-row > :only-child { grid-column: 1 / -1; }   /* e.g. no Fullscreen button where the browser has no fullscreen */
