@@ -94,6 +94,24 @@
       if (left > 0) this.toast('Inventory full — item lost');
     }
 
+    /** Glimmer back into its jar: fills the empty jar you carry, else hands you a new one (moths let out before there were
+     *  empty jars, or whose jar was lost). Right-click with a jar, crouch + right-click the moth, or ask it in the chat. */
+    jarGlimmer() {
+      const C = this.companion, inv = this.inventory, I = OM.I;
+      if (!C || !C.out) return false;
+      if (C.realm() !== 'meadow') { this.toast('Glimmer is waiting for you in the meadow'); return false; }
+      const inHand = inv.selectedItem(), empty = inv.count(I.EMPTY_JAR) > 0, spare = this.player.creative && inv.count(I.GLIMMER_JAR) > 0;
+      if (!empty && !spare && !inv.roomFor(I.GLIMMER_JAR)) { this.toast('Your bag is full — make room for the jar first'); return false; }
+      if (!C.recall()) return false;
+      if (inHand && inHand.id === I.EMPTY_JAR) inv.setSelected(I.GLIMMER_JAR, 1);
+      else if (empty) { inv.removeItems(I.EMPTY_JAR, 1); this.give(I.GLIMMER_JAR, 1); }
+      else if (!spare) this.give(I.GLIMMER_JAR, 1);
+      this.swing(false);
+      if (this.audio) this.audio.play('pop');
+      this.toast('Glimmer is back in the jar');
+      return true;
+    }
+
     /** In creative mode the hand never runs out and tools never wear. */
     use(n) { if (!this.player.creative) this.inventory.consumeSelected(n); else this.inventory.render(); }
     wear(n) { return this.player.creative ? false : this.inventory.damageSelected(n); }
@@ -126,9 +144,8 @@
           this.cooldown -= dt;
           if (input.mouseLeft && this.cooldown <= 0) { this.cooldown = 0.6; this.swing(false); this.companion.hitBy(); }
           else if (input.rightPressed) {
-            const r = this.companion.use(stack, this.player.sneaking);
-            if (r === 'fed') this.use(1);
-            else if (r === 'jar') this.give(OM.I.GLIMMER_JAR, 1);
+            if (this.player.sneaking || (item && item.kind === 'companion')) this.jarGlimmer();
+            else if (this.companion.use(stack) === 'fed') this.use(1);
           }
           this.updateParticles(dt);
           this.updateHeld(dt);
@@ -232,7 +249,9 @@
         this.textures.cracks.offset.x = Math.min(9, Math.floor(this.progress * 10)) / 10;
       } else this.crack.visible = false;
 
-      if (active && !friendly && (input.rightPressed || (input.mouseRight && this.placeRepeat <= 0))) {
+      // holding the button repeats, except with the jar: Glimmer would go in and out of it
+      const again = input.mouseRight && this.placeRepeat <= 0 && !(item && item.kind === 'companion');
+      if (active && !friendly && (input.rightPressed || again)) {
         this.place(hit, item, stack);
         this.placeRepeat = input.rightPressed ? 0.3 : 0.2;
       }
@@ -389,8 +408,13 @@
       if (item.kind === 'seeker') { this.useSeeker(hit); return; }
       if (item.kind === 'lantern') return;                 // it just lights the way while held (main.js)
       if (item.kind === 'companion') {
-        if (this.onRelease && this.onRelease()) { this.use(1); this.swing(false); if (this.audio) this.audio.play('pop'); }
-        else this.toast('Glimmer is already out — crouch and right-click it to put it back in the jar');
+        if (this.companion && this.companion.out) { this.jarGlimmer(); return; }
+        if (item.id === OM.I.EMPTY_JAR) { this.toast('The jar is empty'); return; }
+        if (this.onRelease && this.onRelease()) {
+          if (this.player.creative) this.use(1); else this.inventory.setSelected(OM.I.EMPTY_JAR, 1);      // the jar stays in your hand
+          this.swing(false); if (this.audio) this.audio.play('pop');
+          this.toast('Right-click with the jar again to put Glimmer back', 3200);
+        }
         return;
       }
       if (item.kind === 'bow') return;                    // drawn in update()

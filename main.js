@@ -306,6 +306,7 @@
       lit: () => playerLit(), realm: () => G.realm, spawn: () => G.spawn, bed: () => G.bedSpawn
     });
     G.interaction.companion = G.companion;
+    G.companion.onJar = () => G.interaction.jarGlimmer();
     G.interaction.onRelease = () => G.companion.release(G.player.pos.x, G.player.pos.y, G.player.pos.z);
     G.handLight = new THREE.PointLight(0xffc878, 0, 13, 1.5);     // a glowlamp or lit lantern in your hand lights the way
     G.scene.add(G.handLight);

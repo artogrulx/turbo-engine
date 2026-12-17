@@ -1067,7 +1067,7 @@ body.pad.in-game { cursor: none; }
 (function () {
   'use strict';
   const OM = (window.OM = window.OM || {});
-  OM.VERSION = '8.1.20';
+  OM.VERSION = '8.1.21';
 })();
 
 </script>
@@ -1733,7 +1733,7 @@ body.pad.in-game { cursor: none; }
  * world hooks in interaction.js, which makes everything here easy to test on its own.
  *
  * Item ids: blocks 1-99 (the block id), plants 101-120, buckets 200-202, materials 210-237, food 240-246,
- *           bow 250, boat 251, glimmer jar 252, hand lantern 253, tools 300-319 (tier * 4 + kind), hoes 350-354, armour 400-419 (tier * 4 + piece).          */
+ *           bow 250, boat 251, glimmer jar 252, hand lantern 253, empty jar 254, tools 300-319 (tier * 4 + kind), hoes 350-354, armour 400-419 (tier * 4 + piece).          */
 (function () {
   'use strict';
   const OM = window.OM;
@@ -1771,6 +1771,9 @@ body.pad.in-game { cursor: none; }
   // Glimmer, the moth in the jar: right-click to let it out and it keeps you company (see companion.js)
   I.GLIMMER_JAR = 252;
   Items.defs[252] = { id: 252, name: 'Glimmer Jar', kind: 'companion', material: 'glimmer_jar', max: 1, icon: null };
+  // what is left in your hand while Glimmer is out: right-click with it and Glimmer goes back in
+  I.EMPTY_JAR = 254;
+  Items.defs[254] = { id: 254, name: 'Empty Jar', kind: 'companion', material: 'empty_jar', max: 1, icon: null };
   // a hand lantern lights your way while you hold it; its charge (shown as wear) runs down and coal refills it
   I.LANTERN = 253;
   Items.defs[253] = { id: 253, name: 'Hand Lantern', kind: 'lantern', material: 'lantern', dur: 600, max: 1, icon: null };
@@ -3493,6 +3496,11 @@ body.pad.in-game { cursor: none; }
     } else if (key === 'bow') {
       for (let a = -60; a <= 60; a += 6) { const r = a * Math.PI / 180; s.p(4 + Math.cos(r) * 8.5 - 1, 8 + Math.sin(r) * 8.5, [150, 104, 56]); s.p(4 + Math.cos(r) * 7.6 - 1, 8 + Math.sin(r) * 7.6, [118, 80, 42]); }
       s.line(7, 1, 7, 15, [230, 230, 236]);
+    } else if (key === 'empty_jar') {
+      s.poly([[4, 4], [12, 4], [12.5, 14], [3.5, 14]], [150, 196, 210]);           // glass
+      s.poly([[5, 5], [11, 5], [11.4, 13], [4.6, 13]], [196, 224, 232]);           // nobody home
+      s.poly([[6, 0.6], [13.6, 1.6], [13.2, 3.4], [5.6, 2.4]], [150, 104, 56]);    // the lid, ajar
+      s.p(5, 6, [240, 252, 255]); s.line(4, 6, 4, 12, [220, 244, 250]); s.line(6, 7, 6, 10, [240, 252, 255]);
     } else if (key === 'glimmer_jar') {
       s.poly([[4, 4], [12, 4], [12.5, 14], [3.5, 14]], [150, 196, 210]);           // glass
       s.poly([[5, 5], [11, 5], [11.4, 13], [4.6, 13]], [40, 58, 78]);              // the dark inside
@@ -8839,6 +8847,7 @@ body.pad.in-game { cursor: none; }
  *            (a glowlamp or a lit hand lantern in your hand, or a glowing block close by) keeps it at bay.
  * Kindness slows the change (thank it, feed it a glowlamp), cruelty speeds it up (insults, a blow), and a moth that
  * trusts you enough never turns. Surviving the night breaks the spell for a while: it wakes as a moth again.
+ * Back in the jar it rests, and comes out friendly again; only the Hollow Moth is too big for it.
  * Single player and per player in a shared room (other players do not see your Glimmer). */
 (function () {
   'use strict';
@@ -8880,6 +8889,7 @@ body.pad.in-game { cursor: none; }
     hurt: ['Ow! Why would you do that?', 'That hurt.', 'I will not forget that.'],
     feed: ['Mmm, warm light! Thank you!', 'Oh, that tastes like summer.', 'Light! I feel brighter already.'],
     jar: ['Back in the jar? All right. Let me out again soon!', 'Cosy. Goodnight!'],
+    jar_odd: ['The jar. I remember the jar. ...Goodnight.', 'Fine. It is quiet in there.'],
     refuse_jar: ['No. I do not want to go back in there.', 'The jar is too small now.'],
     unknown: [['Hmm? I did not quite follow. Ask me "help" to hear what I can do.', 'I like the sound of your voice anyway!'],
       ['...', 'I heard you. I am thinking.', 'Say it differently.'],
@@ -8988,12 +8998,16 @@ body.pad.in-game { cursor: none; }
       this.speak(pick(LINES.release), 0.2);
       return true;
     }
-    /** Back into the jar (only while it still wants to be your friend). */
+    /** Back into the jar, however strange it has become — except while the Hollow Moth is hunting. */
     recall() {
-      if (!this.out) return false;
-      if (this.stage() >= 2 || this.hunting) { this.speak(pick(LINES.refuse_jar)); return false; }
-      this.speak(pick(LINES.jar));
-      this.out = false; this.moth.visible = false;
+      if (!this.out || this.realm() !== 'meadow') return false;
+      if (this.hunting) {
+        this.speak(pick(LINES.refuse_jar));
+        this.toast('The Hollow Moth is too big for the jar — keep a light in your hand until dawn, then put it back', 3600);
+        return false;
+      }
+      this.speak(pick(this.stage() >= 2 ? LINES.jar_odd : LINES.jar));
+      this.out = false; this.linger = 0; this.moth.visible = false;
       return true;
     }
 
@@ -9024,6 +9038,8 @@ body.pad.in-game { cursor: none; }
       const named = /glimmer|\bmoth\b/.test(t);
       if (!near && !named) return false;
       this.talkedToday = true;
+      // "go back in the jar": the bag and the jar are interaction.js's business
+      if (this.onJar && /\b(in|into|to|inside) (the |your |a |my )?(glimmer )?jar\b|\bget in\b|^(glimmer[ ,]*)?jar[.!]?$/.test(t) && !/\b(how|make|craft|recipe)\b/.test(t)) { this.onJar(); return true; }
       if (this.hunting) { this.speak(pick(LINES.hunt_kept)); return true; }
       if (!near && this.stage() >= 2) this.speak(pick(LINES.far), 0.4);
       let r = null;
@@ -9150,10 +9166,9 @@ body.pad.in-game { cursor: none; }
       this.blink = 1;
       this.x += (Math.random() - 0.5) * 4; this.z += (Math.random() - 0.5) * 4; this.y += 1;
     }
-    /** Right-click: feed it a glowlamp (it loves light), crouch to put it back in the jar, otherwise it says hello. */
-    use(item, sneaking) {
+    /** Right-click: feed it a glowlamp (it loves light), otherwise it says hello. (The jar: interaction.js, jarGlimmer.) */
+    use(item) {
       if (this.hunting) return 'none';
-      if (sneaking) return this.recall() ? 'jar' : 'none';
       if (item && item.id === B.GLOWLAMP) { this.addTrust(2); this.speak(pick(LINES.feed), 0.2); return 'fed'; }
       this.talkedToday = true;
       this.speak(this.line('greet') + (this.stage() === 0 ? ' (Talk to me with T — try "help".)' : ''), 0.2);
@@ -9396,6 +9411,24 @@ body.pad.in-game { cursor: none; }
       if (left > 0) this.toast('Inventory full — item lost');
     }
 
+    /** Glimmer back into its jar: fills the empty jar you carry, else hands you a new one (moths let out before there were
+     *  empty jars, or whose jar was lost). Right-click with a jar, crouch + right-click the moth, or ask it in the chat. */
+    jarGlimmer() {
+      const C = this.companion, inv = this.inventory, I = OM.I;
+      if (!C || !C.out) return false;
+      if (C.realm() !== 'meadow') { this.toast('Glimmer is waiting for you in the meadow'); return false; }
+      const inHand = inv.selectedItem(), empty = inv.count(I.EMPTY_JAR) > 0, spare = this.player.creative && inv.count(I.GLIMMER_JAR) > 0;
+      if (!empty && !spare && !inv.roomFor(I.GLIMMER_JAR)) { this.toast('Your bag is full — make room for the jar first'); return false; }
+      if (!C.recall()) return false;
+      if (inHand && inHand.id === I.EMPTY_JAR) inv.setSelected(I.GLIMMER_JAR, 1);
+      else if (empty) { inv.removeItems(I.EMPTY_JAR, 1); this.give(I.GLIMMER_JAR, 1); }
+      else if (!spare) this.give(I.GLIMMER_JAR, 1);
+      this.swing(false);
+      if (this.audio) this.audio.play('pop');
+      this.toast('Glimmer is back in the jar');
+      return true;
+    }
+
     /** In creative mode the hand never runs out and tools never wear. */
     use(n) { if (!this.player.creative) this.inventory.consumeSelected(n); else this.inventory.render(); }
     wear(n) { return this.player.creative ? false : this.inventory.damageSelected(n); }
@@ -9428,9 +9461,8 @@ body.pad.in-game { cursor: none; }
           this.cooldown -= dt;
           if (input.mouseLeft && this.cooldown <= 0) { this.cooldown = 0.6; this.swing(false); this.companion.hitBy(); }
           else if (input.rightPressed) {
-            const r = this.companion.use(stack, this.player.sneaking);
-            if (r === 'fed') this.use(1);
-            else if (r === 'jar') this.give(OM.I.GLIMMER_JAR, 1);
+            if (this.player.sneaking || (item && item.kind === 'companion')) this.jarGlimmer();
+            else if (this.companion.use(stack) === 'fed') this.use(1);
           }
           this.updateParticles(dt);
           this.updateHeld(dt);
@@ -9534,7 +9566,9 @@ body.pad.in-game { cursor: none; }
         this.textures.cracks.offset.x = Math.min(9, Math.floor(this.progress * 10)) / 10;
       } else this.crack.visible = false;
 
-      if (active && !friendly && (input.rightPressed || (input.mouseRight && this.placeRepeat <= 0))) {
+      // holding the button repeats, except with the jar: Glimmer would go in and out of it
+      const again = input.mouseRight && this.placeRepeat <= 0 && !(item && item.kind === 'companion');
+      if (active && !friendly && (input.rightPressed || again)) {
         this.place(hit, item, stack);
         this.placeRepeat = input.rightPressed ? 0.3 : 0.2;
       }
@@ -9691,8 +9725,13 @@ body.pad.in-game { cursor: none; }
       if (item.kind === 'seeker') { this.useSeeker(hit); return; }
       if (item.kind === 'lantern') return;                 // it just lights the way while held (main.js)
       if (item.kind === 'companion') {
-        if (this.onRelease && this.onRelease()) { this.use(1); this.swing(false); if (this.audio) this.audio.play('pop'); }
-        else this.toast('Glimmer is already out — crouch and right-click it to put it back in the jar');
+        if (this.companion && this.companion.out) { this.jarGlimmer(); return; }
+        if (item.id === OM.I.EMPTY_JAR) { this.toast('The jar is empty'); return; }
+        if (this.onRelease && this.onRelease()) {
+          if (this.player.creative) this.use(1); else this.inventory.setSelected(OM.I.EMPTY_JAR, 1);      // the jar stays in your hand
+          this.swing(false); if (this.audio) this.audio.play('pop');
+          this.toast('Right-click with the jar again to put Glimmer back', 3200);
+        }
         return;
       }
       if (item.kind === 'bow') return;                    // drawn in update()
@@ -13440,6 +13479,7 @@ body.pad.in-game { cursor: none; }
       lit: () => playerLit(), realm: () => G.realm, spawn: () => G.spawn, bed: () => G.bedSpawn
     });
     G.interaction.companion = G.companion;
+    G.companion.onJar = () => G.interaction.jarGlimmer();
     G.interaction.onRelease = () => G.companion.release(G.player.pos.x, G.player.pos.y, G.player.pos.z);
     G.handLight = new THREE.PointLight(0xffc878, 0, 13, 1.5);     // a glowlamp or lit lantern in your hand lights the way
     G.scene.add(G.handLight);

@@ -11,6 +11,7 @@
  *            (a glowlamp or a lit hand lantern in your hand, or a glowing block close by) keeps it at bay.
  * Kindness slows the change (thank it, feed it a glowlamp), cruelty speeds it up (insults, a blow), and a moth that
  * trusts you enough never turns. Surviving the night breaks the spell for a while: it wakes as a moth again.
+ * Back in the jar it rests, and comes out friendly again; only the Hollow Moth is too big for it.
  * Single player and per player in a shared room (other players do not see your Glimmer). */
 (function () {
   'use strict';
@@ -52,6 +53,7 @@
     hurt: ['Ow! Why would you do that?', 'That hurt.', 'I will not forget that.'],
     feed: ['Mmm, warm light! Thank you!', 'Oh, that tastes like summer.', 'Light! I feel brighter already.'],
     jar: ['Back in the jar? All right. Let me out again soon!', 'Cosy. Goodnight!'],
+    jar_odd: ['The jar. I remember the jar. ...Goodnight.', 'Fine. It is quiet in there.'],
     refuse_jar: ['No. I do not want to go back in there.', 'The jar is too small now.'],
     unknown: [['Hmm? I did not quite follow. Ask me "help" to hear what I can do.', 'I like the sound of your voice anyway!'],
       ['...', 'I heard you. I am thinking.', 'Say it differently.'],
@@ -160,12 +162,16 @@
       this.speak(pick(LINES.release), 0.2);
       return true;
     }
-    /** Back into the jar (only while it still wants to be your friend). */
+    /** Back into the jar, however strange it has become — except while the Hollow Moth is hunting. */
     recall() {
-      if (!this.out) return false;
-      if (this.stage() >= 2 || this.hunting) { this.speak(pick(LINES.refuse_jar)); return false; }
-      this.speak(pick(LINES.jar));
-      this.out = false; this.moth.visible = false;
+      if (!this.out || this.realm() !== 'meadow') return false;
+      if (this.hunting) {
+        this.speak(pick(LINES.refuse_jar));
+        this.toast('The Hollow Moth is too big for the jar — keep a light in your hand until dawn, then put it back', 3600);
+        return false;
+      }
+      this.speak(pick(this.stage() >= 2 ? LINES.jar_odd : LINES.jar));
+      this.out = false; this.linger = 0; this.moth.visible = false;
       return true;
     }
 
@@ -196,6 +202,8 @@
       const named = /glimmer|\bmoth\b/.test(t);
       if (!near && !named) return false;
       this.talkedToday = true;
+      // "go back in the jar": the bag and the jar are interaction.js's business
+      if (this.onJar && /\b(in|into|to|inside) (the |your |a |my )?(glimmer )?jar\b|\bget in\b|^(glimmer[ ,]*)?jar[.!]?$/.test(t) && !/\b(how|make|craft|recipe)\b/.test(t)) { this.onJar(); return true; }
       if (this.hunting) { this.speak(pick(LINES.hunt_kept)); return true; }
       if (!near && this.stage() >= 2) this.speak(pick(LINES.far), 0.4);
       let r = null;
@@ -322,10 +330,9 @@
       this.blink = 1;
       this.x += (Math.random() - 0.5) * 4; this.z += (Math.random() - 0.5) * 4; this.y += 1;
     }
-    /** Right-click: feed it a glowlamp (it loves light), crouch to put it back in the jar, otherwise it says hello. */
-    use(item, sneaking) {
+    /** Right-click: feed it a glowlamp (it loves light), otherwise it says hello. (The jar: interaction.js, jarGlimmer.) */
+    use(item) {
       if (this.hunting) return 'none';
-      if (sneaking) return this.recall() ? 'jar' : 'none';
       if (item && item.id === B.GLOWLAMP) { this.addTrust(2); this.speak(pick(LINES.feed), 0.2); return 'fed'; }
       this.talkedToday = true;
       this.speak(this.line('greet') + (this.stage() === 0 ? ' (Talk to me with T — try "help".)' : ''), 0.2);

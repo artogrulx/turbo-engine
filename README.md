@@ -42,13 +42,14 @@ You need a recent desktop browser with WebGL2 and an internet connection on firs
 **Boats:** craft one from five planks in a U shape, right-click water (or the ground) to set it down and right-click it to climb in. `W` / `S` row, `A` / `D` steer and `C` steps out. Boats are fast on water and crawl on land. Hit one twice to pick it up again.
 
 **Glimmer:** craft a **Glimmer Jar** (glass around a glowlamp, with a plank lid), find one in a village chest or buy one from a librarian.
-- **Letting it out:** right-click with the jar. A small glowing moth flies just ahead of you.
+- **Letting it out:** right-click with the jar. A small glowing moth flies just ahead of you, and the empty jar stays in your hand.
+- **Putting it back:** right-click with the empty jar (no need to aim at it). Lost the jar? Crouch (`C`) and right-click Glimmer, or tell it "go back in the jar" in the chat, and you get one. A rest in the jar makes it friendly again.
 - **Talking:** talk to it in the chat (say "Glimmer" if it is far away). It finds ore (`where is iron?`), says how long until night, warns about creatures, points home or to the nearest village, and explains any recipe (`how do I make a boat?`).
-- **Caring for it:** right-click it to say hello, right-click it with a glowlamp to feed it, and crouch and right-click it to put it back in the jar.
+- **Caring for it:** right-click it to say hello, and right-click it with a glowlamp to feed it.
 - **How it changes:** each day it spends out of the jar it changes:
   - **Stage 1:** quieter and cryptic.
   - **Stage 2:** it knows things it shouldn't, like where you have been, what you carry and how often you died.
-  - **Stage 3, at night:** it becomes the **Hollow Moth** and hunts you until dawn. It can't be hurt, but a light in your hand (a glowlamp or a lit **hand lantern**) or a glowing block close by keeps it away.
+  - **Stage 3, at night:** it becomes the **Hollow Moth** and hunts you until dawn. It can't be hurt, but a light in your hand (a glowlamp or a lit **hand lantern**) or a glowing block close by keeps it away. It is too big for the jar until dawn.
 - **Trust:** kindness slows the change (thank it, feed it light) and cruelty speeds it up (insults, hitting it). A moth that trusts you enough never turns. Survive the night and it wakes as a moth again.
 - **Hand lantern:** iron ingot over glass over coal. It lights your way while held, burns down in 10 minutes, and crafting it with coal refills it.
 

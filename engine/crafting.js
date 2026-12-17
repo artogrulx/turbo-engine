@@ -4,7 +4,7 @@
  * world hooks in interaction.js, which makes everything here easy to test on its own.
  *
  * Item ids: blocks 1-99 (the block id), plants 101-120, buckets 200-202, materials 210-237, food 240-246,
- *           bow 250, boat 251, glimmer jar 252, hand lantern 253, tools 300-319 (tier * 4 + kind), hoes 350-354, armour 400-419 (tier * 4 + piece).          */
+ *           bow 250, boat 251, glimmer jar 252, hand lantern 253, empty jar 254, tools 300-319 (tier * 4 + kind), hoes 350-354, armour 400-419 (tier * 4 + piece).          */
 (function () {
   'use strict';
   const OM = window.OM;
@@ -42,6 +42,9 @@
   // Glimmer, the moth in the jar: right-click to let it out and it keeps you company (see companion.js)
   I.GLIMMER_JAR = 252;
   Items.defs[252] = { id: 252, name: 'Glimmer Jar', kind: 'companion', material: 'glimmer_jar', max: 1, icon: null };
+  // what is left in your hand while Glimmer is out: right-click with it and Glimmer goes back in
+  I.EMPTY_JAR = 254;
+  Items.defs[254] = { id: 254, name: 'Empty Jar', kind: 'companion', material: 'empty_jar', max: 1, icon: null };
   // a hand lantern lights your way while you hold it; its charge (shown as wear) runs down and coal refills it
   I.LANTERN = 253;
   Items.defs[253] = { id: 253, name: 'Hand Lantern', kind: 'lantern', material: 'lantern', dur: 600, max: 1, icon: null };
