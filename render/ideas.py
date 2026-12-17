@@ -5,7 +5,11 @@ reads them later.
   GET  /api/ideas   {"ideas": [{"id", "t", "name", "text", "v"}, ...newest first], "github": true|false}
 
 Ideas are kept in DATA_DIR/ideas.json. Free Render instances have no lasting disk (the file is gone after a restart),
-so when the environment variable GITHUB_TOKEN is set each idea is ALSO opened as an issue labelled "idea" in
+so each idea is also passed on to the owner's messaging server (the "archive": IDEAS_ARCHIVE, on by default on Render
+only), which keeps it in a database; GET /api/ideas shows that list together with anything not passed on yet. The
+archive may be asleep too, so sending retries for a while. No key is involved: ideas are public.
+
+Optionally, when the environment variable GITHUB_TOKEN is set each idea is ALSO opened as an issue labelled "idea" in
 GITHUB_REPO (default artogrulx/turbo-engine), where it stays for good. The token needs only the "Issues: read and
 write" permission on that one repository. Only the standard library is used.
 """
@@ -16,11 +20,15 @@ import os
 import re
 import threading
 import time
+import urllib.error
 import urllib.request
 
 MAX_TEXT = 600
 MAX_NAME = 16
 MAX_KEPT = 500                    # the oldest ideas are dropped beyond this
+ARCHIVE = 'https://messaging-app-cby7.onrender.com'
+RETRY = (0, 15, 45, 120, 240)     # seconds to wait before each try at passing an idea on
+CACHE = 15                        # seconds the archive's list is reused
 RATE = (5, 600)                   # at most 5 ideas per 10 minutes from one address
 _CTRL = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')
 
@@ -34,11 +42,16 @@ def clean(text, limit):
 
 
 class Ideas:
-    def __init__(self, path=None, token=None, repo=None, post=None):
+    def __init__(self, path=None, token=None, repo=None, post=None, archive=''):
         self.path = path
         self.token = (token or '').strip()
         self.repo = (repo or 'artogrulx/turbo-engine').strip()
         self.post = post or self._post_github         # replaced in tests
+        self.archive = (archive or '').strip().rstrip('/')
+        self.queue = []                                # ideas not passed on to the archive yet
+        self.sending = False
+        self.cached = (0.0, None)                      # (when, the archive's list or None)
+        self.fetch_lock = threading.Lock()
         self.items = []
         self.next_id = 1
         self.recent = {}                               # address -> [times]
@@ -55,6 +68,9 @@ class Ideas:
             items = [i for i in data.get('ideas', []) if isinstance(i, dict) and isinstance(i.get('text'), str)]
             self.items = items[-MAX_KEPT:]
             self.next_id = max([int(i.get('id', 0)) for i in self.items] + [0]) + 1
+            if self.archive and self.items:            # a restart before they were passed on: the archive skips repeats
+                self.queue = list(self.items)
+                self._start_sending()
         except (OSError, ValueError, TypeError) as e:
             print('[ideas] ignoring unreadable ideas file: %s' % e, flush=True)
 
@@ -94,13 +110,76 @@ class Ideas:
             self.items.append(idea)
             del self.items[:-MAX_KEPT]
             self.save()
+            if self.archive:
+                self.queue.append(idea)
+                self._start_sending()
         if self.token:
             threading.Thread(target=self._safe_post, args=(idea,), daemon=True).start()
         return 200, 'Thank you! Your idea was sent.', idea
 
     def listing(self):
+        """Every idea, newest first. May wait for a sleeping archive, so the server calls it off the event loop."""
+        kept = self._archived() if self.archive else None
         with self.lock:
-            return {'ideas': list(reversed(self.items)), 'github': bool(self.token)}
+            mine = list(reversed(self.items))
+        if kept is not None:
+            have = {(i['name'], i['text']) for i in kept}
+            mine = [i for i in mine if (i['name'], i['text']) not in have] + kept
+            mine.sort(key=lambda i: -i['t'])
+        # archive: 'ok' = the lasting list is included, 'offline' = it could not be reached just now, 'off' = none is used
+        return {'ideas': mine, 'github': bool(self.token), 'archive': 'off' if not self.archive else 'offline' if kept is None else 'ok'}
+
+    # ------------------------------------------------------------ the archive (the messaging server's database)
+    def _call(self, route, data, timeout):
+        req = urllib.request.Request(self.archive + route, data=json.dumps(data).encode('utf-8'),
+                                     headers={'Content-Type': 'application/json', 'User-Agent': 'open-meadow-server'}, method='POST')
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read(2000000).decode('utf-8'))
+
+    def _archived(self):
+        with self.fetch_lock:                          # one request at a time, however many people ask
+            when, ideas = self.cached
+            if when and time.monotonic() - when < CACHE:
+                return ideas
+            try:
+                out = self._call('/api/game_ideas', {}, 70)
+                ideas = [{'id': int(i['id']), 't': int(i['t']), 'name': str(i['name']), 'text': str(i['text']), 'v': str(i.get('v', ''))} for i in out['ideas']]
+            except Exception as e:
+                print('[ideas] could not read the archive: %r' % e, flush=True)
+                ideas = None
+            self.cached = (time.monotonic(), ideas)
+            return ideas
+
+    def _start_sending(self):                          # called with the lock held (or from __init__)
+        if not self.sending:
+            self.sending = True
+            threading.Thread(target=self._send_all, daemon=True).start()
+
+    def _send_all(self):
+        while True:
+            with self.lock:
+                if not self.queue:
+                    self.sending = False
+                    return
+                idea = self.queue[0]
+            for wait in RETRY:
+                time.sleep(wait)
+                try:
+                    self._call('/api/game_idea', {'text': idea['text'], 'name': idea['name'], 'version': idea.get('v', '')}, 70)
+                    self.cached = (0.0, None)
+                    break
+                except urllib.error.HTTPError as e:
+                    if e.code in (400, 413):           # it will never be taken; trying again would hold up the others
+                        print('[ideas] the archive refused idea %s: %s' % (idea['id'], e.code), flush=True)
+                        break
+                    err = e
+                except Exception as e:
+                    err = e
+                print('[ideas] archive not reached yet: %r' % err, flush=True)
+            else:
+                print('[ideas] gave up passing on idea %s' % idea['id'], flush=True)
+            with self.lock:
+                self.queue.pop(0)
 
     # ------------------------------------------------------------ GitHub
     def _safe_post(self, idea):

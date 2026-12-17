@@ -66,6 +66,8 @@ class Config:
         self.autosave = float(e.get('AUTOSAVE_SECONDS', '20'))
         self.github_token = e.get('GITHUB_TOKEN', '')            # optional: ideas are also opened as GitHub issues
         self.github_repo = e.get('GITHUB_REPO', 'artogrulx/turbo-engine')
+        # where ideas are kept for good; only on Render by default, so a copy run at home never sends its test ideas there
+        self.ideas_archive = e.get('IDEAS_ARCHIVE', ideas.ARCHIVE if e.get('RENDER') else '')
 
 
 class Blob:
@@ -148,7 +150,7 @@ class Context:
         self.cfg = cfg
         self.root = packager.find_root()
         self.hub = rooms.Hub(str(cfg.data_dir / 'worlds.json'), cfg.max_players, cfg.max_rooms, cfg.max_edits, cfg.seed_salt, cfg.motd)
-        self.ideas = ideas.Ideas(str(cfg.data_dir / 'ideas.json'), cfg.github_token, cfg.github_repo)
+        self.ideas = ideas.Ideas(str(cfg.data_dir / 'ideas.json'), cfg.github_token, cfg.github_repo, archive=cfg.ideas_archive)
         self.artifacts = Artifacts(self.root)
         self.sockets = set()
         self.started = time.time()
@@ -349,7 +351,8 @@ async def dispatch(ctx, req, reader, writer):
                 info['rooms'] = []
             return await send(ctx, req, writer, 200, json_body(info), 'application/json; charset=utf-8', keep=keep, cache='no-store', cors=True)
         if path == '/api/ideas':
-            return await send(ctx, req, writer, 200, json_body(ctx.ideas.listing()), 'application/json; charset=utf-8', keep=keep, cache='no-store', cors=True)
+            listing = await loop.run_in_executor(None, ctx.ideas.listing)      # may wait for a sleeping archive
+            return await send(ctx, req, writer, 200, json_body(listing), 'application/json; charset=utf-8', keep=keep, cache='no-store', cors=True)
         if path in ('/download', '/download/'):
             body = await loop.run_in_executor(None, lambda: landing_page(ctx, req).encode('utf-8'))
             return await send(ctx, req, writer, 200, body, MIME['.html'], keep=keep)

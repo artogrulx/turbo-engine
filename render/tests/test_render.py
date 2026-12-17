@@ -516,6 +516,51 @@ class IdeasBox(unittest.TestCase):
             self.assertEqual(sent[0]['text'], 'Add horses please \n\nand boats')              # also opened on GitHub
 
 
+class IdeasArchive(unittest.TestCase):
+    """Ideas are passed on to the messaging server, which keeps them when this server's files are wiped."""
+    def test_ideas_survive_a_wiped_server(self):
+        import ideas
+        kept, tries = [], []
+
+        class Box(ideas.Ideas):
+            def _call(self, route, data, timeout):
+                tries.append(route)
+                if len(tries) == 1:
+                    raise OSError('asleep')
+                if route == '/api/game_idea':
+                    if not any((k['text'], k['name']) == (data['text'], data['name']) for k in kept):
+                        kept.insert(0, {'id': len(kept) + 1, 't': 100 + len(kept), 'name': data['name'], 'text': data['text'], 'v': data['version']})
+                    return {'saved': True}
+                return {'ideas': kept}
+
+        with mock.patch.object(ideas, 'RETRY', (0, 0.01, 0.01)), mock.patch.object(ideas, 'CACHE', 0):
+            box = Box(archive='https://archive.test/')
+            box.add({'text': 'Add horses', 'name': 'Kai', 'version': '8.1.21'}, now=100)
+            box.add({'text': 'Add boats', 'name': 'Kai'}, now=101)
+            for _ in range(200):
+                if not box.sending:
+                    break
+                time.sleep(0.01)
+            self.assertEqual([k['text'] for k in kept], ['Add boats', 'Add horses'])            # the first try failed, it tried again
+            got = box.listing()
+            self.assertEqual((got['archive'], [i['text'] for i in got['ideas']]), ('ok', ['Add boats', 'Add horses']))     # nothing twice
+            fresh = Box(archive='https://archive.test')                                         # a restart with empty files
+            self.assertEqual([i['text'] for i in fresh.listing()['ideas']], ['Add boats', 'Add horses'])
+
+            class Down(ideas.Ideas):
+                def _call(self, *a):
+                    raise OSError('down')
+            down = Down(archive='https://archive.test')
+            down.add({'text': 'Still shown'})
+            self.assertEqual((down.listing()['archive'], down.listing()['ideas'][0]['text']), ('offline', 'Still shown'))
+
+    def test_only_render_uses_the_archive_by_itself(self):
+        import ideas
+        self.assertEqual(server.Config({}).ideas_archive, '')
+        self.assertEqual(server.Config({'RENDER': 'true'}).ideas_archive, ideas.ARCHIVE)
+        self.assertEqual(server.Config({'RENDER': 'true', 'IDEAS_ARCHIVE': ''}).ideas_archive, '')
+
+
 class ServerIntegration(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.tmp = tempfile.TemporaryDirectory()
