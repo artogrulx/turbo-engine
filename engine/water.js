@@ -414,6 +414,7 @@
           uFogNear: { value: 50 },
           uFogFar: { value: 100 },
           uDaylight: { value: 1 },
+          uRain: { value: 0 }, uWind: { value: 1 },     // engine/weather.js: rain rings and rougher water in the wind
           uNormalMap: { value: textures.waterNormals }
         },
         vertexShader: WATER_VS,
@@ -425,9 +426,11 @@
       });
       return this.material;
     }
-    updateUniforms(time, sky, fogNear, fogFar, fogColor) {
+    updateUniforms(time, sky, fogNear, fogFar, fogColor, weather) {
       if (!this.material) return;
       const u = this.material.uniforms;
+      u.uRain.value = weather ? weather.rain : 0;
+      u.uWind.value = weather ? weather.wind : 1;
       u.uTime.value = time;
       u.uSunDir.value.copy(sky.sunDir);
       u.uSunColor.value.copy(sky.sunColor);
@@ -443,13 +446,14 @@
   const WATER_VS = /* glsl */`
     attribute vec4 aInfo;
     uniform float uTime;
+    uniform float uWind;
     varying vec3 vWorld;
     varying vec4 vInfo;
     varying float vViewDepth;
     void main() {
       vec4 wp = modelMatrix * vec4(position, 1.0);
       if (aInfo.w < 0.5) {
-        float amp = 0.05 * clamp(aInfo.x * 0.6, 0.0, 1.0);
+        float amp = 0.05 * clamp(aInfo.x * 0.6, 0.0, 1.0) * (0.6 + 0.4 * uWind);   // bigger waves in a storm
         float w = sin(wp.x * 0.55 + uTime * 1.25) * cos(wp.z * 0.47 + uTime * 0.95)
                 + 0.55 * sin((wp.x - wp.z) * 0.9 + uTime * 1.9)
                 + 0.3 * sin((wp.x * 0.3 + wp.z) * 1.7 - uTime * 2.6);
@@ -472,7 +476,25 @@
     uniform float uFogNear;
     uniform float uFogFar;
     uniform float uDaylight;
+    uniform float uRain;
+    uniform float uWind;
     uniform sampler2D uNormalMap;
+    float h21(vec2 p) { p = fract(p * vec2(233.34, 851.73)); p += dot(p, p + 23.45); return fract(p.x * p.y); }
+    /** Rain rings: each little cell gets a drop at its own moment, and a ring spreads out and fades. */
+    vec2 rainRings(vec2 p) {
+      vec2 g = vec2(0.0);
+      for (int k = 0; k < 2; k++) {
+        vec2 q = p * (k == 0 ? 2.3 : 3.7) + float(k) * 17.0;
+        vec2 cell = floor(q), f = fract(q) - 0.5;
+        float r = h21(cell + float(k) * 3.1);
+        vec2 c = f - (vec2(h21(cell + 7.0), h21(cell + 13.0)) - 0.5) * 0.5;
+        float t = fract(uTime * (0.9 + r * 0.6) + r * 9.0);
+        float d = length(c);
+        float ring = sin((d - t * 0.42) * 60.0) * smoothstep(0.06, 0.0, abs(d - t * 0.42)) * (1.0 - t);
+        g += c / max(d, 0.001) * ring * step(r, 0.25 + 0.6 * uRain);
+      }
+      return g;
+    }
     varying vec3 vWorld;
     varying vec4 vInfo;
     varying float vViewDepth;
@@ -502,6 +524,8 @@
         vec3 nf = fA * wA + fB * (1.0 - wA);
         float flowAmt = clamp(length(flow), 0.0, 1.0);
         vec2 nxy = (n1.xy + n2.xy) * 0.5 * (1.0 - flowAmt * 0.6) + nf.xy * (0.25 + flowAmt);
+        nxy *= 0.75 + 0.25 * uWind;
+        if (uRain > 0.01) nxy += rainRings(p) * uRain * 0.9 * (1.0 - flowAmt);
         vec3 N = normalize(vec3(nxy.x * 0.32, 1.0, nxy.y * 0.32));
         if (!gl_FrontFacing) N = -N;
         float NdV = clamp(dot(N, V), 0.0, 1.0);

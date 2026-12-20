@@ -326,6 +326,7 @@
     get alive() { return this.deadT < 0; }
   }
   Mob.glowMat = null;
+  const HEAD_PARTS = ['head', 'eyes', 'horns', 'nose'];          // parts that share the head's pivot and turn with it
 
   // ------------------------------------------------------------------ the manager
   class Mobs {
@@ -398,11 +399,25 @@
     }
     setTarget(m) { this.target = m && m.alive ? m : null; }
 
+    /** The closest other creature of the same kind (the herd), as { m, d }, or null. */
+    nearestKind(m, range) {
+      let best = null, bd = range;
+      for (const o of this.list) {
+        if (o === m || o.key !== m.key || !o.alive) continue;
+        const d = Math.hypot(o.x - m.x, o.z - m.z);
+        if (d < bd) { bd = d; best = o; }
+      }
+      return best ? { m: best, d: bd } : null;
+    }
     hurt(m, amount, kx, kz) {
       if (!m.alive || m.hurtT > 0.12) return false;
       m.health -= amount;
       m.hurtT = 0.28;
       m.flee = m.type.hostile ? 0 : 4;
+      m.graze = 0;
+      if (!m.type.hostile && !m.type.talk) {                      // the rest of the herd takes fright too
+        for (const o of this.list) if (o !== m && o.key === m.key && o.alive && Math.hypot(o.x - m.x, o.z - m.z) < 10) { o.flee = Math.max(o.flee, rnd(2.5, 4)); o.graze = 0; }
+      }
       const len = Math.hypot(kx, kz) || 1;
       m.vx += (kx / len) * (m.type.big ? 2 : 6); m.vz += (kz / len) * (m.type.big ? 2 : 6); if (!m.type.flies) m.vy = Math.max(m.vy, 5);
       if (this.audio) this.audio.play('hurt');
@@ -640,7 +655,17 @@
       if (T.ai === 'guard') { this.thinkGuard(m, dt); return; }
       if (T.ai === 'wander' || !seen) {
         m.t -= dt;
-        if (m.t <= 0) { m.t = rnd(2, 6); m.moving = Math.random() < (T.hostile ? 0.35 : 0.6); m.dir = Math.random() * Math.PI * 2; }
+        if (m.t <= 0) {
+          m.t = rnd(2, 6); m.moving = Math.random() < (T.hostile ? 0.35 : 0.6); m.dir = Math.random() * Math.PI * 2;
+          if (!T.hostile && !T.talk) {
+            // animals keep together: a stray wanders back toward the nearest of its kind
+            const mate = this.nearestKind(m, 16);
+            if (mate && mate.d > 5 && Math.random() < 0.65) { m.dir = Math.atan2(mate.m.z - m.z, mate.m.x - m.x); m.moving = true; }
+            // and when it stops it often puts its head down to graze
+            m.graze = !m.moving && !T.flies && Math.random() < 0.6 ? rnd(2, m.t) : 0;
+          }
+        }
+        if (m.graze > 0) { m.graze -= dt; if (m.moving || m.flee > 0 || !m.onGround) m.graze = 0; }
         if (m.flee > 0) { m.dir = Math.atan2(-dz, -dx); m.moving = true; speed *= 1.7; }
         else if (T.leash && m.home && Math.hypot(m.x - m.home.x, m.z - m.home.z) > 15) { m.dir = Math.atan2(m.home.z - m.z, m.home.x - m.x); m.moving = true; }
         if (T.talk && dist < 3.2 && !T.hostile) { m.moving = false; m.heading = Math.atan2(dx, dz); }                                  // stops to look at you
@@ -837,7 +862,24 @@
       g.scale.setScalar(1);
       const sp = Math.hypot(m.vx, m.vz);
       m.limb += dt * (3 + sp * 3.2);
-      const sw = Math.sin(m.limb) * Math.min(1, sp / 1.6) * 0.9;
+      const stride = Math.min(1, sp / 1.6);
+      const sw = Math.sin(m.limb) * stride * 0.9;
+      // a little bounce in each step, and slow breathing when standing
+      if (m.onGround && !T.flies && T.ai !== 'hopper') g.position.y += Math.abs(Math.sin(m.limb)) * 0.045 * stride;
+      if (m.parts.body && T.ai !== 'hopper') { const br = 1 + Math.sin(m.age * 2.1 + m.id) * 0.018 * (1 - stride); for (const b of m.parts.body) b.scale.set(1, br, 1); }
+      // the head: grazing (down and chewing), else it turns to look at you when you are close
+      const P = this.player, ldx = P.pos.x - m.x, ldz = P.pos.z - m.z, ld = Math.hypot(ldx, ldz);
+      let hx = 0, hy = 0;
+      if (m.graze > 0) { hx = 0.8 + Math.sin(m.age * 10) * 0.07; hy = Math.sin(m.age * 0.7 + m.id) * 0.15; }
+      else if (ld < 7 && !P.dead && !T.boss && T.ai !== 'hopper') {
+        let a = Math.atan2(ldx, ldz) - m.yaw;
+        while (a > Math.PI) a -= Math.PI * 2;
+        while (a < -Math.PI) a += Math.PI * 2;
+        if (Math.abs(a) < 2.0) { hy = clamp(a, -0.9, 0.9); hx = clamp(-Math.atan2(P.pos.y + 1.6 - (m.y + T.h * 0.85), ld), -0.5, 0.5); }
+      } else hy = Math.sin(m.age * 0.4 + m.id * 1.7) * 0.25 * (1 - stride);   // idly glancing about
+      m.hx = (m.hx || 0) + (hx - (m.hx || 0)) * Math.min(1, dt * 5);
+      m.hy = (m.hy || 0) + (hy - (m.hy || 0)) * Math.min(1, dt * 5);
+      for (const n of HEAD_PARTS) { const a = m.parts[n]; if (a) for (const mesh of a) { mesh.rotation.order = 'YXZ'; mesh.rotation.y = m.hy; mesh.rotation.x = m.hx; } }
       const set = (name, rx) => { const a = m.parts[name]; if (a) for (const mesh of a) mesh.rotation.x = rx; };
       set('legA', sw); set('legB', -sw); set('legC', -sw); set('legD', sw);
       if (T.armsOut) { set('armA', -1.35 + sw * 0.15); set('armB', -1.35 - sw * 0.15); }

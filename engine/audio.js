@@ -207,6 +207,47 @@
       bf.connect(this.buzzGain); this.buzzGain.connect(this.out());
       this.started = true;
     }
+    /** Rain on the leaves (a hiss), heavier in a storm, softer under a roof. Built the first time it rains. */
+    setRain(level, storm, indoor) {
+      if (!this.ctx || !this.started || this.ctx.state !== 'running') return;
+      const c = this.ctx, t = c.currentTime;
+      if (!this.rainGain) {
+        if (level <= 0.001) return;
+        const src = c.createBufferSource(); src.buffer = this.noise; src.loop = true;
+        const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 900;
+        this.rainFilter = c.createBiquadFilter(); this.rainFilter.type = 'lowpass'; this.rainFilter.frequency.value = 7000;
+        this.rainGain = c.createGain(); this.rainGain.gain.value = 0;
+        src.connect(hp); hp.connect(this.rainFilter); this.rainFilter.connect(this.rainGain); this.rainGain.connect(this.out());
+        const low = c.createBufferSource(); low.buffer = this.noise; low.loop = true; low.playbackRate.value = 0.5;
+        const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260;
+        this.rumbleGain = c.createGain(); this.rumbleGain.gain.value = 0;
+        low.connect(lp); lp.connect(this.rumbleGain); this.rumbleGain.connect(this.out());
+        src.start(); low.start();
+      }
+      this.rainLevel = level;
+      this.rainGain.gain.setTargetAtTime(level * (0.07 + 0.05 * storm) * (1 - indoor * 0.55), t, 0.4);
+      this.rainFilter.frequency.setTargetAtTime(indoor > 0.5 ? 1500 : 7000, t, 0.4);   // muffled under a roof
+      this.rumbleGain.gain.setTargetAtTime(storm * 0.05, t, 0.6);
+    }
+    /** A thunderclap: a crack when it is close, then a long low rumble. */
+    thunder(near) {
+      if (!this.ctx || this.ctx.state !== 'running') return;
+      const c = this.ctx, t = c.currentTime;
+      const roll = (f, peak, dur, delay, rate) => {
+        const src = c.createBufferSource(); src.buffer = this.noise; src.playbackRate.value = rate;
+        const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = f;
+        const g = c.createGain();
+        g.gain.setValueAtTime(0.0001, t + delay);
+        g.gain.exponentialRampToValueAtTime(peak, t + delay + 0.06);
+        g.gain.exponentialRampToValueAtTime(peak * 0.5, t + delay + dur * 0.3);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + delay + dur);
+        src.connect(lp); lp.connect(g); g.connect(this.out());
+        src.start(t + delay, Math.random(), dur + 0.1);
+      };
+      if (near) roll(2600, 0.5, 0.5, 0, 1);
+      roll(340, near ? 0.75 : 0.45, rnd(2.6, 4.2), near ? 0.05 : 0, 0.45);
+      roll(150, 0.4, rnd(3, 5), 0.3, 0.3);
+    }
     chirp() {
       const base = rnd(2300, 4200), notes = 2 + Math.floor(Math.random() * 4);
       const c = this.ctx;
@@ -233,7 +274,7 @@
       const bd = env.beeDist;
       const buzz = bd < 6 ? Math.pow(1 - bd / 6, 2) * 0.05 : 0;
       this.buzzGain.gain.setTargetAtTime(env.paused ? 0 : buzz, t, 0.1);
-      if (!env.paused && env.daylight > 0.3 && env.underwater < 0.5) {
+      if (!env.paused && env.daylight > 0.3 && env.underwater < 0.5 && !(this.rainLevel > 0.2)) {   // birds keep quiet in the rain
         this.birdTimer -= dt;
         if (this.birdTimer <= 0) { this.birdTimer = rnd(2.5, 8); this.chirp(); }
       }

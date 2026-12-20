@@ -13,6 +13,7 @@
   const NIGHT_Z = C(0.012, 0.02, 0.06), NIGHT_H = C(0.05, 0.08, 0.15);
   const SUN_LOW = C(1.0, 0.6, 0.32), SUN_HIGH = C(1.0, 0.98, 0.92), MOON = C(0.55, 0.65, 0.9);
   const WATER_TINT = C(0.16, 0.42, 0.5);
+  const GREY = C(0.5, 0.5, 0.5), FLASH = C(0.85, 0.9, 1.0);
 
   class Sky {
     constructor(scene, opts) {
@@ -29,6 +30,8 @@
       this.daylight = 1; this.golden = 0;
       this.realm = 'meadow';
       this.cloudOffset = new THREE.Vector2(Math.random() * 100, Math.random() * 100);
+      this.weather = null;          // OM.Weather (main.js): greys the sky, dims the sun, lightning
+      this.flash = 0;
 
       this.material = new THREE.ShaderMaterial({
         uniforms: {
@@ -37,7 +40,8 @@
           uDusk: { value: DUSK_H.clone() },
           uSunDir: { value: new THREE.Vector3() }, uMoonDir: { value: new THREE.Vector3() },
           uTime: { value: 0 }, uStars: { value: 0 }, uDay: { value: 1 }, uGolden: { value: 0 },
-          uUnderwater: { value: 0 }, uCloudCover: { value: 0.5 }, uCloudOffset: { value: new THREE.Vector2() }
+          uUnderwater: { value: 0 }, uCloudCover: { value: 0.5 }, uCloudOffset: { value: new THREE.Vector2() },
+          uOvercast: { value: 0 }, uRain: { value: 0 }, uFlash: { value: 0 }
         },
         vertexShader: SKY_VS, fragmentShader: SKY_FS,
         side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false
@@ -119,6 +123,14 @@
       this.horizon.copy(NIGHT_H).lerp(DAY_H, day).lerp(DUSK_H, golden * 0.55);
       this.fogColor.copy(this.horizon).lerp(this.zenith, 0.14);
       this.sunColor.copy(SUN_LOW).lerp(SUN_HIGH, N.smoothstep(0.0, 0.35, e));
+      // bad weather: a grey sky, a dimmer sun, and lightning
+      const W = this.weather, oc = W ? W.cloud : 0, wr = W ? W.rain : 0, fl = W ? W.flashLevel() : 0;
+      this.flash = fl;
+      if (oc > 0) {
+        const grey = (c, k) => { const l = (c.r * 0.3 + c.g * 0.55 + c.b * 0.15) * k; c.lerp(GREY.setRGB(l, l * 1.02, l * 1.08), oc * 0.55 + wr * 0.25); };
+        grey(this.zenith, 0.82); grey(this.horizon, 0.9); grey(this.fogColor, 0.88);
+        this.golden *= 1 - oc * 0.6;
+      }
 
       const sunUp = e > -0.05;
       this.lightDir.copy(sunUp ? this.sunDir : this.moonDir);
@@ -132,6 +144,9 @@
         hi *= 1 - 0.2 * underwater;
         this.hemi.color.lerp(WATER_TINT, underwater * 0.6);
       }
+      si *= 1 - 0.62 * oc;                                   // clouds block the direct sunlight...
+      hi *= 1 - 0.12 * oc;                                   // ...and a little of the sky light
+      if (fl > 0) { hi += fl * 1.6; this.hemi.color.lerp(FLASH, Math.min(1, fl)); }
       this.sun.intensity = si;
       this.hemi.intensity = hi;
       this.positionShadow(cam, this.lightDir);
@@ -145,6 +160,8 @@
       u.uTime.value += dt; u.uStars.value = 1 - N.smoothstep(-0.25, 0.02, e);
       u.uDay.value = day; u.uGolden.value = golden; u.uUnderwater.value = underwater;
       u.uCloudOffset.value.copy(this.cloudOffset);
+      u.uCloudCover.value = 0.5 - 0.46 * oc; u.uOvercast.value = oc; u.uRain.value = wr; u.uFlash.value = fl;
+      this.cloudOffset.x += dt * 0.006 * (W ? W.wind - 1 : 0);   // clouds race in a storm
     }
 
     /** Keeps the shadow frustum centred on the camera, snapped to shadow-map
@@ -178,7 +195,7 @@
 
   const SKY_FS = /* glsl */`
     uniform vec3 uZenith, uHorizon, uFogColor, uSunColor, uDusk, uSunDir, uMoonDir;
-    uniform float uTime, uStars, uDay, uGolden, uUnderwater, uCloudCover;
+    uniform float uTime, uStars, uDay, uGolden, uUnderwater, uCloudCover, uOvercast, uRain, uFlash;
     uniform vec2 uCloudOffset;
     varying vec3 vDir;
     float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -196,13 +213,13 @@
       col = mix(col, uDusk, uGolden * toward * (1.0 - hz) * 0.8);
       col = mix(col, uFogColor * 0.85, smoothstep(0.0, -0.2, h));
       float sd = max(dot(d, uSunDir), 0.0);
-      float sunVis = smoothstep(-0.08, 0.02, uSunDir.y);
+      float sunVis = smoothstep(-0.08, 0.02, uSunDir.y) * (1.0 - uOvercast * 0.85);   // hidden behind cloud
       col += uSunColor * (pow(sd, 8.0) * 0.3 + pow(sd, 60.0) * 0.6 + pow(sd, 600.0) * 0.9) * sunVis;   // a wider, brighter glow
       col += uSunColor * smoothstep(0.9991, 0.9995, sd) * 7.0 * sunVis * step(-0.02, h);   // a bigger, brighter disc
       float md = max(dot(d, uMoonDir), 0.0);
       float moonVis = smoothstep(-0.05, 0.1, uMoonDir.y);
       col += vec3(0.82, 0.88, 1.0) * smoothstep(0.99955, 0.9998, md) * 1.6 * moonVis + vec3(0.16, 0.2, 0.3) * pow(md, 40.0) * moonVis;
-      if (uStars > 0.01 && h > 0.0) {
+      if (uStars * (1.0 - uOvercast) > 0.01 && h > 0.0) {
         vec2 sp = d.xz / (d.y + 1.0) * 160.0;
         vec2 cell = floor(sp);
         float r = hash(cell);
@@ -219,10 +236,11 @@
         float n2 = fbm(cp * 0.75 + uSunDir.xz * 0.07);
         float lit = clamp(0.65 - (n2 - n) * 5.0, 0.0, 1.0);
         vec3 bright = mix(vec3(1.0), vec3(1.0, 0.7, 0.52), uGolden) * (0.12 + 0.88 * uDay);
-        vec3 cloud = mix(bright * vec3(0.62, 0.66, 0.74), bright, lit);
-        col = mix(col, cloud, cov * smoothstep(0.0, 0.16, h) * 0.9);
+        vec3 cloud = mix(bright * vec3(0.62, 0.66, 0.74), bright, lit) * (1.0 - uRain * 0.5 - uOvercast * 0.12);   // rain clouds are dark
+        col = mix(col, cloud, cov * smoothstep(0.0, 0.16, h) * (0.9 + 0.1 * uOvercast));
       }
       col = mix(col, uFogColor, (1.0 - smoothstep(0.0, 0.14, abs(h))) * 0.5);
+      col += vec3(0.75, 0.8, 1.0) * uFlash * (0.35 + 0.4 * smoothstep(-0.1, 0.5, h));   // lightning lights the whole sky
       col = mix(col, uFogColor, uUnderwater);
       gl_FragColor = vec4(col, 1.0);
     }`;

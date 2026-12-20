@@ -31,6 +31,7 @@
     touch: 'auto',  // on-screen touch controls: 'auto' (detect a touch screen), 'on' or 'off'
     padSensitivity: 1, padVibration: true,  // game controllers (engine/gamepad.js): look speed and rumble
     padEffects: true,                       // PlayStation light bar and adaptive triggers (engine/hidpad.js)
+    effects: 'realistic', weather: true,    // engine/weather.js: rain, storms, sun haze and mist ('simple' = lighter on slow computers)
     padSpeaker: true, padSpeakerVolume: 0.8 // close-up sounds from the PS5 controller's speaker when it is plugged in (engine/audio.js)
   };
   const NO_INPUT = { forward: false, back: false, left: false, right: false, jump: false, sneak: false, sprint: false };
@@ -152,25 +153,24 @@
   }
 
   function createMaterials() {
-    const common = { uTime: { value: 0 }, uCaustics: { value: 1 } };
+    const common = Object.assign({ uTime: { value: 0 }, uCaustics: { value: 1 } }, OM.Atmos.make());   // + sun haze, mist, wetness, wind
     const make = (cutout) => {
       const m = new THREE.MeshLambertMaterial({ map: G.textures.block.texture, vertexColors: true, alphaTest: cutout ? 0.5 : 0 });
       m.onBeforeCompile = (shader) => {
-        shader.uniforms.uTime = common.uTime;
-        shader.uniforms.uCaustics = common.uCaustics;
+        Object.assign(shader.uniforms, common);
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nattribute float aWet;\nattribute float aLamp;\nuniform float uTime;\nvarying float vWet;\nvarying float vGlow;\nvarying float vLamp;\nvarying vec3 vOmWorld;')
+          .replace('#include <common>', '#include <common>\nattribute float aWet;\nattribute float aLamp;\nuniform float uTime;\nuniform float uWind;\nvarying float vWet;\nvarying float vGlow;\nvarying float vLamp;\nvarying vec3 vOmWorld;')
           .replace('#include <begin_vertex>', `#include <begin_vertex>
             vec4 omWp = modelMatrix * vec4(transformed, 1.0);
             float omSway = step(0.4, aWet) * (1.0 - step(0.75, aWet));
-            transformed.x += sin(uTime * 1.7 + omWp.x * 0.6 + omWp.y * 0.4) * 0.035 * omSway;
-            transformed.z += cos(uTime * 1.3 + omWp.z * 0.5 + omWp.y * 0.3) * 0.03 * omSway;
+            transformed.x += sin(uTime * 1.7 * (0.7 + 0.3 * uWind) + omWp.x * 0.6 + omWp.y * 0.4) * 0.035 * uWind * omSway;
+            transformed.z += cos(uTime * 1.3 * (0.7 + 0.3 * uWind) + omWp.z * 0.5 + omWp.y * 0.3) * 0.03 * uWind * omSway;
             vWet = step(0.75, aWet);
             vGlow = step(0.15, aWet) * (1.0 - step(0.4, aWet));
             vLamp = aLamp;
             vOmWorld = omWp.xyz;`);
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uCaustics;\nvarying float vWet;\nvarying float vGlow;\nvarying float vLamp;\nvarying vec3 vOmWorld;')
+          .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uCaustics;\n' + OM.Atmos.PARS + 'varying float vWet;\nvarying float vGlow;\nvarying float vLamp;\nvarying vec3 vOmWorld;')
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
             if (vGlow > 0.5) {
               float shimmer = 0.9 + 0.1 * sin(vOmWorld.x * 3.1 + uTime * 1.3) * sin(vOmWorld.z * 2.7 - uTime * 0.9) + 0.05 * sin(uTime * 2.1 + vOmWorld.y * 5.0);
@@ -184,9 +184,10 @@
               float caust = pow(clamp(abs(c1 + c2) * 0.6, 0.0, 1.0), 3.0);
               gl_FragColor.rgb = gl_FragColor.rgb * vec3(0.8, 0.93, 0.96) + caust * 0.2 * uCaustics;
             }
-            #include <fog_fragment>`);
+            gl_FragColor.rgb *= 1.0 - 0.17 * uWet * (1.0 - vGlow) * (1.0 - step(0.02, vLamp));   // rain darkens the ground
+            ${OM.Atmos.fog('vOmWorld')}`);
       };
-      m.customProgramCacheKey = () => (cutout ? 'om-terrain-cutout-v3' : 'om-terrain-v3');
+      m.customProgramCacheKey = () => (cutout ? 'om-terrain-cutout-v4' : 'om-terrain-v4');
       return m;
     };
     return { opaque: make(false), cutout: make(true), water: null, common };
@@ -258,6 +259,8 @@
     G.world.water = G.water;
     G.materials.water = G.water.createMaterial(G.textures);
     G.sky = new OM.Sky(G.scene, { time: mp ? net.dayTime() : save && typeof save.time === 'number' ? save.time : 0.29 });
+    G.weather = new OM.Weather({ scene: G.scene, world: G.world, audio: G.audio, seed });
+    G.sky.weather = G.weather;
     G.nature = new OM.Nature(G.world, G.scene, G.textures);
     G.world.nature = G.nature;
     G.wildlife = new OM.Wildlife(G.world, G.scene, G.textures);
@@ -1047,6 +1050,8 @@
     bindRange('set-pad-sens', 'padSensitivity', (v) => `${Number(v).toFixed(2)}×`);
     bindCheck('set-pad-vibration', 'padVibration');
     bindCheck('set-pad-effects', 'padEffects');
+    bindSelect('set-effects', 'effects');
+    bindCheck('set-weather', 'weather');
     bindCheck('set-pad-speaker', 'padSpeaker');
     bindRange('set-pad-speaker-vol', 'padSpeakerVolume', (v) => `${Math.round(v * 100)}%`);
     setupPadSpeaker();
@@ -1102,6 +1107,7 @@
     G.player.autoJump = s.autoJump;
     G.sky.cycle = G.mp ? false : s.dayCycle; // in multiplayer the room's shared clock drives the sky
     G.audio.setVolume(s.volume);
+    if (G.weather) { G.weather.enabled = !!s.weather; G.weather.quality = s.effects; if (initial) G.weather.settle(); }   // a world opens with its weather already in place
     G.audio.setPadSpeaker(!!s.padSpeaker, s.padSpeakerVolume);
     if (!initial) applyResolution();
   }
@@ -1435,7 +1441,7 @@
     const num = (v, base) => { if (v === undefined) return NaN; if (v[0] === '~') return base + (v.length > 1 ? Number(v.slice(1)) : 0); return Number(v); };
     switch (c) {
       case 'help': case '?':
-        say('Commands: /g <message> (the ' + GROUP_TAG + ' chat) · /day · /night · /time <hour 0-24> · /mode survival|creative · /tp <x> [y] <z> · /spawn · /where · /village · /seed · /music [play|pause|next|prev|shuffle|volume N] · /clear');
+        say('Commands: /g <message> (the ' + GROUP_TAG + ' chat) · /day · /night · /time <hour 0-24> · /weather clear|rain|storm · /mode survival|creative · /tp <x> [y] <z> · /spawn · /where · /village · /seed · /music [play|pause|next|prev|shuffle|volume N] · /clear');
         break;
       case 'day': case 'night': case 'time': {
         if (G.mp) { say('In a shared world the server keeps the time.'); break; }
@@ -1444,6 +1450,15 @@
         if (!isFinite(h)) { say('Usage: /time <hour 0-24>, or /time day|noon|night|midnight'); break; }
         G.sky.time = (((h % 24) + 24) % 24) / 24;
         say('The time is now ' + String(Math.floor(((h % 24) + 24) % 24)).padStart(2, '0') + ':00.');
+        break;
+      }
+      case 'weather': {
+        const k = (a[0] || '').toLowerCase();
+        if (!k) { say('Weather: ' + G.weather.describe() + '. Use /weather clear|cloudy|rain|storm|auto.'); break; }
+        if (G.mp) { say('In a shared world everyone has the same weather; it cannot be changed here.'); break; }
+        if (!G.settings.weather) { say('Weather is switched off in Settings.'); break; }
+        if (!G.weather.force(k)) { say('Usage: /weather clear|cloudy|rain|storm|auto'); break; }
+        say(k === 'auto' ? 'The weather will change by itself again.' : 'The weather turns to ' + k + ' for ten minutes.');
         break;
       }
       case 'mode': case 'gamemode': case 'gm': {
@@ -1699,6 +1714,7 @@
         `Open Meadow v${OM.VERSION || '?'}  ·  ${G.fps} fps\n` +
         `XYZ ${P.pos.x.toFixed(1)} / ${P.pos.y.toFixed(1)} / ${P.pos.z.toFixed(1)}   chunk ${Math.floor(P.pos.x) >> 4}, ${Math.floor(P.pos.z) >> 4}\n` +
         `Biome ${W.gen.biomeAt(Math.floor(c.x), Math.floor(c.z))}   time ${G.sky.timeString()}\n` +
+        `Weather ${G.weather.describe()}\n` +
         `Chunks ${W.chunks.size} loaded, ${visible} visible   water ${G.water.lastUpdates}/tick (${G.water.pending.size} queued)\n` +
         `Wildlife ${wl.butterflies} butterflies, ${wl.bees} bees   flowers nearby ${G.wildlife.flowers.length}\n` +
         `Draw calls ${info.calls}   triangles ${(info.triangles / 1000).toFixed(0)}k\n` +
@@ -1735,11 +1751,26 @@
     }
   }
 
+  /** The shared atmosphere uniforms (engine/weather.js): warm haze toward the sun, valley mist, wet ground, wind. */
+  function updateAtmosphere() {
+    const A = OM.Atmos.uniforms, S = G.sky, W = G.weather, meadow = G.realm === 'meadow', real = G.settings.effects !== 'simple';
+    A.uSunDir.value.copy(S.sunDir);
+    A.uSunFog.value.copy(S.sunColor).lerp(S.fogColor, 0.35);
+    const up = OM.Noise.smoothstep(-0.06, 0.08, S.sunDir.y);
+    A.uScatter.value = real && meadow ? up * (0.3 + 0.7 * S.golden) * (1 - 0.85 * W.cloud) * (1 - G.underwater) : 0;
+    const t = S.time, dawn = Math.max(0, 1 - Math.abs(t - 0.255) / 0.075);   // around six in the morning
+    A.uMist.value = real && meadow ? Math.min(0.85, dawn * 0.75 + W.rain * 0.4) * (1 - G.underwater) : 0;
+    A.uWet.value = meadow ? W.wet : 0;
+    A.uWind.value = meadow ? W.wind : 1;
+    G.nature.uniforms.uWind.value = A.uWind.value;
+  }
   let UNDERWATER_FOG = null, tmpColor = null; // created lazily: THREE may be missing at load time
   function applyFog() {
     if (!UNDERWATER_FOG) { UNDERWATER_FOG = new THREE.Color(0.06, 0.26, 0.32); tmpColor = new THREE.Color(); }
     let far = Math.max(40, G.world.renderDistance * 16 - 6), near = far * 0.5;
     if (G.realm === 'ember') { far = Math.min(far, 84); near = 16; }
+    const rain = G.realm === 'meadow' ? G.weather.rain : 0;
+    far *= 1 - 0.45 * rain; near *= 1 - 0.7 * rain;                          // rain closes in the view
     const u = G.underwater;
     const fog = G.scene.fog;
     fog.near = near + (0.5 - near) * u;
@@ -1859,12 +1890,14 @@
     if (Math.abs(G.underwater - under) < 0.01) G.underwater = under;
 
     const live = simulate || st === 'menu';
+    if (live) G.weather.update(Math.min(dt, 0.1), { cam: cam.position, realm: G.realm, underwater: G.underwater, daylight: G.sky.daylight });
     G.sky.update(live ? dt : 0, cam.position, G.underwater);
+    updateAtmosphere();
     applyFog();
     G.materials.common.uTime.value = G.time;
     G.nature.update(G.time, cam.position, G.sky.daylight, G.underwater, G.pixelScale);
     if (live) G.wildlife.update(dt, G.centerVec, G.sky.daylight, G.fog.color, G.fog.near, G.fog.far);
-    G.water.updateUniforms(G.time, G.sky, G.fog.near, G.fog.far, G.fog.color);
+    G.water.updateUniforms(G.time, G.sky, G.fog.near, G.fog.far, G.fog.color, G.realm === 'meadow' ? G.weather : null);
     G.interaction.setHandLight(G.sky.daylight, G.sky.sun.color);
     if (simulate) {
       G.interaction.update(dt, G.input, st === 'playing' && !G.travel);

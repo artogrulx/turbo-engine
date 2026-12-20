@@ -66,17 +66,24 @@
       m.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, u);
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nattribute float aWind;\nuniform float uTime;\nuniform float uWind;\nuniform float uFadeStart;\nuniform float uFadeEnd;')
+          .replace('#include <common>', '#include <common>\nattribute float aWind;\nuniform float uTime;\nuniform float uWind;\nuniform float uFadeStart;\nuniform float uFadeEnd;\nvarying vec3 vOmPlant;')
           .replace('#include <begin_vertex>', `#include <begin_vertex>
             vec4 omWp = modelMatrix * vec4(transformed, 1.0);
+            vOmPlant = omWp.xyz;
             float omW = aWind * aWind * uWind;
             float omGust = 0.6 + 0.4 * sin(uTime * 0.45 + omWp.x * 0.045 + omWp.z * 0.03);
             float omWave = sin(uTime * 1.9 + omWp.x * 0.32 + omWp.z * 0.21) + 0.45 * sin(uTime * 3.3 + omWp.x * 0.75 - omWp.z * 0.6);
             transformed.x += omWave * omW * 0.09 * omGust;
             transformed.z += cos(uTime * 1.5 + omWp.z * 0.28 + omWp.x * 0.17) * omW * 0.055 * omGust;
             transformed.y -= smoothstep(uFadeStart, uFadeEnd, distance(omWp.xz, cameraPosition.xz)) * aWind;`);
+        // the same sun haze and mist as the terrain (engine/weather.js), and darker when wet
+        const A = OM.Atmos.make();
+        for (const k of ['uSunDir', 'uSunFog', 'uScatter', 'uMist', 'uWet']) shader.uniforms[k] = A[k];
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vOmPlant;\n' + OM.Atmos.PARS)
+          .replace('#include <fog_fragment>', 'gl_FragColor.rgb *= 1.0 - 0.12 * uWet;\n' + OM.Atmos.fog('vOmPlant'));
       };
-      m.customProgramCacheKey = () => 'om-plants-v1';
+      m.customProgramCacheKey = () => 'om-plants-v2';
       return m;
     }
 

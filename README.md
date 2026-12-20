@@ -37,7 +37,7 @@ You need a recent desktop browser with WebGL2 and an internet connection on firs
 | `T` · `/` | Chat. In a multiplayer room it talks to everyone; anywhere, type `/help` for commands |
 | `F3` | Debug information |
 
-**Chat commands:** `/day`, `/night`, `/time <hour 0-24>` (single player), `/mode survival|creative`, `/tp <x> [y] <z>` (`~` means "where I am", e.g. `/tp ~10 ~ ~`), `/spawn`, `/where`, `/village` (direction and distance to the nearest village), `/seed`, `/clear`.
+**Chat commands:** `/day`, `/night`, `/time <hour 0-24>` (single player), `/weather clear|cloudy|rain|storm|auto` (single player, for ten minutes), `/mode survival|creative`, `/tp <x> [y] <z>` (`~` means "where I am", e.g. `/tp ~10 ~ ~`), `/spawn`, `/where`, `/village` (direction and distance to the nearest village), `/seed`, `/clear`.
 
 **Boats:** craft one from five planks in a U shape, right-click water (or the ground) to set it down and right-click it to climb in. `W` / `S` row, `A` / `D` steer and `C` steps out. Boats are fast on water and crawl on land. Hit one twice to pick it up again.
 
@@ -101,7 +101,9 @@ The inventory supports click to pick up / place, right-click to split a stack, `
 - **Wildlife** — up to 30 butterflies (six species) and 36 bees. They pick flowers, settle, hover and feed; butterflies scatter when you get close, bees dart between blooms and sometimes come to look at you. They fade away at night.
 - **Water** — a real simulation on the block grid: sources, flowing levels and falling water. It runs downhill toward drops, fills holes you dig beside a lake, forms waterfalls, and drains when its source is removed. The surface is drawn as one smooth animated sheet with depth-based colour and transparency, flow animation and foam.
 - **Swimming** — buoyancy, drag, currents that push you, underwater fog and caustics, muffled sound, and a breath meter.
-- **Sky** — a 24-minute day/night cycle with sun, moon, stars, drifting clouds, golden-hour colours and shadows that follow you.
+- **Sky** — a 24-minute day/night cycle with sun, moon, stars, drifting clouds, golden-hour colours and shadows that follow you. The distance glows warm when you look toward a low sun, and mist lies in the valleys at dawn.
+- **Weather** — clear, cloudy, rain or thunderstorms, changing every few real minutes (the same for everyone in a shared world, worked out from the seed and the clock). Rain falls around you and stops at roofs and leaves, splashes where it lands, rings the water and darkens the ground, which dries slowly afterwards. Clouds dim the sun, the view closes in, the wind bends the grass and leaves harder, and birds go quiet. Storms bring lightning that lights the sky, then thunder a moment later.
+- **Animals** keep together as a herd, stop to graze with their heads down, breathe, glance around and turn their heads to look at you when you come close. Hit one and the whole herd runs.
 - **Physics** — axis-aligned bounding-box collision at a fixed 120 Hz, so you can't clip into blocks; crouch edge protection, optional auto-jump, fall damage and health regeneration.
 - **Mining and building** — hardness-based mining with a crack overlay and break particles. Mined blocks leave real holes you can fall into and the ground is never restored; placing checks that the spot is free and that the block wouldn't overlap you. Edits are kept per chunk, so they survive chunks unloading and reloading.
 
@@ -159,7 +161,7 @@ Reading them: `https://open-meadow.onrender.com/api/ideas` lists every idea, new
 
 ## Settings and saving
 
-Settings cover render distance (3–12 chunks), shadows, vegetation density, resolution scale, detailed leaves, touch controls (auto-detect / on / off), controller look speed and vibration, look sensitivity, invert Y, field of view, auto-jump, view bobbing, the day/night cycle and volume.
+Settings cover render distance (3–12 chunks), shadows, vegetation density, resolution scale, detailed leaves, touch controls (auto-detect / on / off), controller look speed and vibration, look sensitivity, invert Y, field of view, auto-jump, view bobbing, the day/night cycle, **Effects** (*Realistic*, or *Simple* for slow computers: fewer raindrops, no splashes, sun glow or mist), **Weather** on or off, and volume.
 
 Your world edits, inventory, boats, position, time of day and settings are stored in the browser's `localStorage`. The game autosaves every minute and whenever you pause or quit; **New World** opens a small screen where you choose **Mobs: on or off** (off: no animals or monsters spawn; villagers and the Starwyrm stay), then *Create World* starts a fresh seed. The choice is saved with the world. Clearing site data erases the save.
 
@@ -183,6 +185,7 @@ engine/
   world.js        chunk storage and streaming, player edits, ray casting, grass spread
   water.js        water simulation, animated surface mesh and shader
   sky.js          day/night cycle, sky dome, sun and moon, shadows, fog
+  weather.js      weather (rain, storms, lightning, wet ground) and the shared atmosphere (sun haze, valley mist)
   nature.js       grass and flower meshes with GPU wind, pollen particles
   wildlife.js     butterflies and bees
   player.js       AABB physics, swimming, climbing, flying (creative), lava, health, hunger, armour and breath
@@ -192,7 +195,7 @@ engine/
   updater.js      single-file copies ask their server for a newer version and turn into it
   version.js      the version of this publish (shown on the title screen, pause menu and F3; started at 8.1.9, raise the last number every publish)
   music.js        the music player: your own MP3s, stored in the browser (IndexedDB), playlist and playback
-  companion.js    Glimmer the moth companion: chat replies, world look-ups, its changing stages, the Hollow Moth hunt
+  companion.js    Glimmer the moth companion (shaped, patterned wings and wandering moth flight): chat replies, world look-ups, its changing stages, the Hollow Moth hunt
   touch.js        touch-screen detection and the on-screen controls
   gamepad.js      PS5 / PS4 / Xbox controllers (Gamepad API): play, menus, an inventory pointer, button prompts, rumble
   hidpad.js       PS5 / PS4 extras over WebHID: light bar, player lights, rumble, adaptive trigger effects

@@ -866,6 +866,10 @@ body.pad.in-game { cursor: none; }
         <div class="control"><select id="set-vegetation"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></div>
         <label for="set-resolution">Resolution</label>
         <div class="control"><select id="set-resolution"><option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option></select></div>
+        <label for="set-effects">Effects</label>
+        <div class="control"><select id="set-effects"><option value="realistic">Realistic — rain splashes, sun haze, mist</option><option value="simple">Simple — faster on slow computers</option></select></div>
+        <label for="set-weather">Weather (rain and storms)</label>
+        <div class="control"><input id="set-weather" type="checkbox"></div>
         <label for="set-leaves">Detailed leaves</label>
         <div class="control"><input id="set-leaves" type="checkbox"></div>
         <label for="set-touch">Touch controls</label>
@@ -1067,7 +1071,7 @@ body.pad.in-game { cursor: none; }
 (function () {
   'use strict';
   const OM = (window.OM = window.OM || {});
-  OM.VERSION = '8.1.21';
+  OM.VERSION = '8.1.22';
 })();
 
 </script>
@@ -6319,6 +6323,7 @@ body.pad.in-game { cursor: none; }
           uFogNear: { value: 50 },
           uFogFar: { value: 100 },
           uDaylight: { value: 1 },
+          uRain: { value: 0 }, uWind: { value: 1 },     // engine/weather.js: rain rings and rougher water in the wind
           uNormalMap: { value: textures.waterNormals }
         },
         vertexShader: WATER_VS,
@@ -6330,9 +6335,11 @@ body.pad.in-game { cursor: none; }
       });
       return this.material;
     }
-    updateUniforms(time, sky, fogNear, fogFar, fogColor) {
+    updateUniforms(time, sky, fogNear, fogFar, fogColor, weather) {
       if (!this.material) return;
       const u = this.material.uniforms;
+      u.uRain.value = weather ? weather.rain : 0;
+      u.uWind.value = weather ? weather.wind : 1;
       u.uTime.value = time;
       u.uSunDir.value.copy(sky.sunDir);
       u.uSunColor.value.copy(sky.sunColor);
@@ -6348,13 +6355,14 @@ body.pad.in-game { cursor: none; }
   const WATER_VS = /* glsl */`
     attribute vec4 aInfo;
     uniform float uTime;
+    uniform float uWind;
     varying vec3 vWorld;
     varying vec4 vInfo;
     varying float vViewDepth;
     void main() {
       vec4 wp = modelMatrix * vec4(position, 1.0);
       if (aInfo.w < 0.5) {
-        float amp = 0.05 * clamp(aInfo.x * 0.6, 0.0, 1.0);
+        float amp = 0.05 * clamp(aInfo.x * 0.6, 0.0, 1.0) * (0.6 + 0.4 * uWind);   // bigger waves in a storm
         float w = sin(wp.x * 0.55 + uTime * 1.25) * cos(wp.z * 0.47 + uTime * 0.95)
                 + 0.55 * sin((wp.x - wp.z) * 0.9 + uTime * 1.9)
                 + 0.3 * sin((wp.x * 0.3 + wp.z) * 1.7 - uTime * 2.6);
@@ -6377,7 +6385,25 @@ body.pad.in-game { cursor: none; }
     uniform float uFogNear;
     uniform float uFogFar;
     uniform float uDaylight;
+    uniform float uRain;
+    uniform float uWind;
     uniform sampler2D uNormalMap;
+    float h21(vec2 p) { p = fract(p * vec2(233.34, 851.73)); p += dot(p, p + 23.45); return fract(p.x * p.y); }
+    /** Rain rings: each little cell gets a drop at its own moment, and a ring spreads out and fades. */
+    vec2 rainRings(vec2 p) {
+      vec2 g = vec2(0.0);
+      for (int k = 0; k < 2; k++) {
+        vec2 q = p * (k == 0 ? 2.3 : 3.7) + float(k) * 17.0;
+        vec2 cell = floor(q), f = fract(q) - 0.5;
+        float r = h21(cell + float(k) * 3.1);
+        vec2 c = f - (vec2(h21(cell + 7.0), h21(cell + 13.0)) - 0.5) * 0.5;
+        float t = fract(uTime * (0.9 + r * 0.6) + r * 9.0);
+        float d = length(c);
+        float ring = sin((d - t * 0.42) * 60.0) * smoothstep(0.06, 0.0, abs(d - t * 0.42)) * (1.0 - t);
+        g += c / max(d, 0.001) * ring * step(r, 0.25 + 0.6 * uRain);
+      }
+      return g;
+    }
     varying vec3 vWorld;
     varying vec4 vInfo;
     varying float vViewDepth;
@@ -6407,6 +6433,8 @@ body.pad.in-game { cursor: none; }
         vec3 nf = fA * wA + fB * (1.0 - wA);
         float flowAmt = clamp(length(flow), 0.0, 1.0);
         vec2 nxy = (n1.xy + n2.xy) * 0.5 * (1.0 - flowAmt * 0.6) + nf.xy * (0.25 + flowAmt);
+        nxy *= 0.75 + 0.25 * uWind;
+        if (uRain > 0.01) nxy += rainRings(p) * uRain * 0.9 * (1.0 - flowAmt);
         vec3 N = normalize(vec3(nxy.x * 0.32, 1.0, nxy.y * 0.32));
         if (!gl_FrontFacing) N = -N;
         float NdV = clamp(dot(N, V), 0.0, 1.0);
@@ -6448,6 +6476,235 @@ body.pad.in-game { cursor: none; }
 
 </script>
 <script>
+/* Open Meadow — engine/weather.js
+ * Weather and atmosphere for the meadow.
+ *
+ * Weather: clear, cloudy, rain or a thunderstorm. It is picked from the world seed and the real clock (a new spell
+ * every few minutes), so everybody in a multiplayer room sees the same sky without the server saying anything.
+ * Changes fade in over about forty seconds. /weather (single player) forces one for ten minutes.
+ *   - rain: falling streaks around the camera that stop on roofs, leaves and water and splash there; the ground
+ *     darkens as it gets wet and dries slowly afterwards
+ *   - clouds thicken, the sky greys, sunlight weakens, the haze closes in and the wind picks up (plants and leaves)
+ *   - storms add lightning flashes and thunder that follows a moment later
+ * Atmosphere (OM.Atmos, used by the terrain and plant shaders): distance haze that glows warm toward the sun and
+ * low mist that lies in the valleys at dawn and in the rain.
+ * Settings: effects 'realistic' or 'simple' (fewer raindrops, no splashes, no sun glow or mist), weather on or off. */
+(function () {
+  'use strict';
+  const OM = window.OM;
+  const KINDS = {
+    clear: { rain: 0, cloud: 0, wind: 1, storm: 0 },
+    cloudy: { rain: 0, cloud: 0.7, wind: 1.5, storm: 0 },
+    rain: { rain: 0.75, cloud: 1, wind: 1.9, storm: 0 },
+    storm: { rain: 1, cloud: 1, wind: 3, storm: 1 }
+  };
+  const SPELL_MS = 7 * 60 * 1000;            // a new weather every 7 real minutes (most of them clear)
+  const RADIUS = 22, MAX_DROPS = 1600, SPLASHES = 260;
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const approach = (v, to, step) => (v < to ? Math.min(to, v + step) : Math.max(to, v - step));
+
+  // ------------------------------------------------------------------ the shared atmosphere (terrain + plant shaders)
+  const Atmos = {
+    uniforms: null,
+    make() {
+      if (!this.uniforms) {
+        this.uniforms = {
+          uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunFog: { value: new THREE.Color(1, 0.8, 0.6) },
+          uScatter: { value: 0 }, uMist: { value: 0 }, uWet: { value: 0 }, uWind: { value: 1 }
+        };
+      }
+      return this.uniforms;
+    },
+    /** GLSL declarations for a fragment shader. */
+    PARS: 'uniform vec3 uSunDir;\nuniform vec3 uSunFog;\nuniform float uScatter;\nuniform float uMist;\nuniform float uWet;\n',
+    /** Replaces three.js's fog: the same distance fog, tinted by sunlight when you look toward the sun, plus low mist.
+     *  Needs the world position in `worldPos`. */
+    fog(worldPos) {
+      return `#ifdef USE_FOG
+        float omFogF = smoothstep(fogNear, fogFar, vFogDepth);
+        vec3 omView = normalize(${worldPos} - cameraPosition);
+        float omSun = pow(max(dot(omView, uSunDir), 0.0), 5.0) * uScatter;
+        float omMist = uMist * (1.0 - smoothstep(${OM.CONST.SEA - 1}.0, ${OM.CONST.SEA + 16}.0, ${worldPos}.y)) * smoothstep(3.0, 46.0, vFogDepth);
+        omFogF = clamp(omFogF + omMist * (1.0 - omFogF) * 0.75, 0.0, 1.0);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(fogColor, uSunFog, omSun), omFogF);
+      #endif`;
+    }
+  };
+
+  // ------------------------------------------------------------------ the weather
+  class Weather {
+    /** o: { scene, world, audio, seed } */
+    constructor(o) {
+      Object.assign(this, o);
+      this.kind = 'clear'; this.forced = null; this.realm = 'meadow'; this.forcedUntil = 0;
+      this.rain = 0; this.cloud = 0; this.wind = 1; this.storm = 0; this.wet = 0; this.flash = 0; this.indoor = 0;
+      this.enabled = true; this.quality = 'realistic';
+      this.windAngle = Math.random() * Math.PI * 2;
+      this.lightningT = rnd(6, 14); this.thunder = [];
+      this.cols = new Map(); this.colsT = 0;
+      this.buildRain();
+    }
+    buildRain() {
+      const n = MAX_DROPS;
+      this.drops = { x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n), v: new Float32Array(n), hide: new Float32Array(n) };
+      this.dropPos = new Float32Array(n * 6);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(this.dropPos, 3).setUsage(THREE.DynamicDrawUsage));
+      g.setDrawRange(0, 0);
+      this.rainMat = new THREE.LineBasicMaterial({ color: 0xaab8c8, transparent: true, opacity: 0.42, depthWrite: false });
+      this.rainLines = new THREE.LineSegments(g, this.rainMat);
+      this.rainLines.frustumCulled = false; this.rainLines.renderOrder = 5; this.rainLines.visible = false;
+      this.scene.add(this.rainLines);
+      this.splashPos = new Float32Array(SPLASHES * 3).fill(-9999);
+      this.splashLife = new Float32Array(SPLASHES);
+      this.splashNext = 0;
+      const sg = new THREE.BufferGeometry();
+      sg.setAttribute('position', new THREE.BufferAttribute(this.splashPos, 3).setUsage(THREE.DynamicDrawUsage));
+      this.splashMat = new THREE.PointsMaterial({ color: 0xd8e4f0, size: 0.09, transparent: true, opacity: 0.7, depthWrite: false });
+      this.splashes = new THREE.Points(sg, this.splashMat);
+      this.splashes.frustumCulled = false; this.splashes.visible = false;
+      this.scene.add(this.splashes);
+      this.placed = false;
+    }
+
+    /** The weather for this stretch of real time: the same for everyone with the same seed. */
+    scheduled(now) {
+      const slot = Math.floor(now / SPELL_MS);
+      let h = (Math.imul(slot ^ 0x5bd1e995, 0x27d4eb2d) ^ Math.imul((this.seed | 0) + 0x9e37, 0x165667b1)) >>> 0;
+      h = Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0; h = (h ^ (h >>> 13)) >>> 0;
+      const r = (h % 1000) / 1000;
+      return r < 0.55 ? 'clear' : r < 0.75 ? 'cloudy' : r < 0.93 ? 'rain' : 'storm';
+    }
+    /** /weather: clear | cloudy | rain | storm for ten minutes, or 'auto'. Returns false for a name it does not know. */
+    force(kind) {
+      if (kind === 'auto') { this.forced = null; return true; }
+      if (!KINDS[kind]) return false;
+      this.forced = kind; this.forcedUntil = Date.now() + 10 * 60 * 1000;
+      return true;
+    }
+    /** Fills in the weather at once (no fade), e.g. when a world opens. */
+    settle() {
+      const k = KINDS[this.target()];
+      this.rain = k.rain; this.cloud = k.cloud; this.wind = k.wind; this.storm = k.storm; this.wet = k.rain > 0.3 ? 0.8 : 0;
+    }
+    target() {
+      if (!this.enabled || this.realm !== 'meadow') return 'clear';
+      if (this.forced && Date.now() > this.forcedUntil) this.forced = null;
+      return this.forced || this.scheduled(Date.now());
+    }
+
+    /** The highest block in a column (rain stops on it). Cached for a second; the world changes slowly. */
+    top(x, z, fromY) {
+      const k = x * 65536 + z;
+      let t = this.cols.get(k);
+      if (t === undefined) {
+        const W = this.world;
+        t = -1;
+        for (let y = Math.min(OM.CONST.CY - 1, fromY); y > 0; y--) if (W.getBlock(x, y, z) !== 0) { t = y + 1; break; }
+        this.cols.set(k, t);
+      }
+      return t;
+    }
+
+    /** ctx: { cam (Vector3), sky, realm, underwater, daylight } */
+    update(dt, ctx) {
+      this.realm = ctx.realm;
+      this.kind = this.target();
+      const T = KINDS[this.kind], s = dt / 40;
+      this.rain = approach(this.rain, T.rain, s); this.cloud = approach(this.cloud, T.cloud, s);
+      this.wind = approach(this.wind, T.wind, s * 2); this.storm = approach(this.storm, T.storm, s);
+      this.wet = this.rain > 0.2 ? approach(this.wet, 1, dt / 25) : approach(this.wet, 0, dt / 120);
+      this.windAngle += dt * 0.01;
+      this.colsT -= dt;
+      if (this.colsT <= 0) { this.colsT = 1; this.cols.clear(); }
+      const cam = ctx.cam;
+      const above = this.top(Math.floor(cam.x), Math.floor(cam.z), Math.floor(cam.y) + 40);
+      this.indoor = approach(this.indoor, above > cam.y + 0.5 ? 1 : 0, dt * 2);
+      this.updateLightning(dt, ctx);
+      this.updateRain(dt, ctx);
+      if (this.audio && this.audio.setRain) this.audio.setRain(ctx.underwater > 0.5 ? 0 : this.rain, this.storm, this.indoor);
+    }
+    updateLightning(dt, ctx) {
+      this.flash = Math.max(0, this.flash - dt * 3.2);
+      for (let i = this.thunder.length - 1; i >= 0; i--) {
+        if ((this.thunder[i].t -= dt) <= 0) { if (this.audio && this.audio.thunder) this.audio.thunder(this.thunder[i].near); this.thunder.splice(i, 1); }
+      }
+      if (this.storm < 0.6) return;
+      this.lightningT -= dt;
+      if (this.lightningT > 0) return;
+      this.lightningT = rnd(7, 22);
+      const dist = rnd(0.2, 1);                                   // how far away: further means dimmer and later
+      this.flash = 1.2 - dist * 0.6;
+      this.flicker = Math.random() < 0.6;
+      this.thunder.push({ t: 0.4 + dist * 3.2, near: dist < 0.4 });
+    }
+    /** How bright the lightning is right now (flickers once or twice). */
+    flashLevel() { return this.flash <= 0 ? 0 : this.flicker && this.flash > 0.55 && this.flash < 0.8 ? this.flash * 0.25 : this.flash; }
+
+    updateRain(dt, ctx) {
+      const want = ctx.realm === 'meadow' && ctx.underwater < 0.5 ? this.rain : 0;
+      const real = this.quality !== 'simple';
+      const n = Math.floor((real ? MAX_DROPS : 450) * want);
+      const D = this.drops, cam = ctx.cam;
+      this.rainLines.visible = n > 0;
+      this.splashes.visible = real && n > 0;
+      if (!n) { this.placed = false; return; }
+      const wx = Math.cos(this.windAngle) * this.wind * 1.4, wz = Math.sin(this.windAngle) * this.wind * 1.4;
+      const spawn = (i, anyHeight) => {
+        const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * RADIUS;
+        D.x[i] = cam.x + Math.cos(a) * r; D.z[i] = cam.z + Math.sin(a) * r;
+        D.y[i] = anyHeight ? cam.y + rnd(-10, 20) : cam.y + rnd(12, 22);
+        D.v[i] = rnd(17, 23); D.hide[i] = 0;
+      };
+      if (!this.placed) { for (let i = 0; i < MAX_DROPS; i++) spawn(i, true); this.placed = true; }
+      const P = this.dropPos, light = 0.35 + 0.65 * ctx.daylight;
+      this.rainMat.color.setRGB(0.62 * light + 0.3 * this.flashLevel(), 0.7 * light + 0.3 * this.flashLevel(), 0.8 * light + 0.3 * this.flashLevel());
+      this.rainMat.opacity = 0.18 + 0.3 * want;
+      for (let i = 0; i < n; i++) {
+        if (D.hide[i] > 0) { D.hide[i] -= dt; if (D.hide[i] <= 0) spawn(i); P.fill(-9999, i * 6, i * 6 + 6); continue; }
+        D.x[i] += wx * dt; D.z[i] += wz * dt; D.y[i] -= D.v[i] * dt;
+        const dx = D.x[i] - cam.x, dz = D.z[i] - cam.z;
+        if (dx * dx + dz * dz > RADIUS * RADIUS * 1.2 || D.y[i] < cam.y - 14) { spawn(i); }
+        const floor = this.top(Math.floor(D.x[i]), Math.floor(D.z[i]), Math.floor(cam.y) + 24);
+        if (floor > D.y[i] + 1.5) { D.hide[i] = rnd(0.1, 0.5); P.fill(-9999, i * 6, i * 6 + 6); continue; }   // under a roof or in a cave
+        if (D.y[i] <= floor) {
+          if (real && floor > 0) this.splash(D.x[i], floor + 0.03, D.z[i]);
+          spawn(i);
+        }
+        const len = 0.45 + D.v[i] * 0.025, k = len / D.v[i];
+        const o = i * 6;
+        P[o] = D.x[i]; P[o + 1] = D.y[i]; P[o + 2] = D.z[i];
+        P[o + 3] = D.x[i] - wx * k; P[o + 4] = D.y[i] + len; P[o + 5] = D.z[i] - wz * k;
+      }
+      const g = this.rainLines.geometry;
+      g.setDrawRange(0, n * 2);
+      g.attributes.position.needsUpdate = true;
+      if (real) {
+        const S = this.splashPos;
+        for (let i = 0; i < SPLASHES; i++) if (this.splashLife[i] > 0 && (this.splashLife[i] -= dt) <= 0) S[i * 3 + 1] = -9999;
+        this.splashes.geometry.attributes.position.needsUpdate = true;
+      }
+    }
+    splash(x, y, z) {
+      const i = this.splashNext, S = this.splashPos;
+      this.splashNext = (i + 1) % SPLASHES;
+      S[i * 3] = x + rnd(-0.05, 0.05); S[i * 3 + 1] = y; S[i * 3 + 2] = z + rnd(-0.05, 0.05);
+      this.splashLife[i] = rnd(0.08, 0.18);
+    }
+
+    /** One line for F3 and /weather. */
+    describe() {
+      return this.kind + (this.forced ? ' (forced)' : '') + ' · rain ' + Math.round(this.rain * 100) + '% · clouds ' + Math.round(this.cloud * 100) + '% · wind ' + this.wind.toFixed(1);
+    }
+  }
+
+  OM.Atmos = Atmos;
+  OM.Weather = Weather;
+  OM.Weather.KINDS = KINDS;
+})();
+
+</script>
+<script>
 /* Open Meadow — engine/sky.js
  * Day/night cycle, atmospheric sky dome with sun, moon, stars and drifting
  * clouds, sun/moon directional light with a stabilised shadow camera that
@@ -6463,6 +6720,7 @@ body.pad.in-game { cursor: none; }
   const NIGHT_Z = C(0.012, 0.02, 0.06), NIGHT_H = C(0.05, 0.08, 0.15);
   const SUN_LOW = C(1.0, 0.6, 0.32), SUN_HIGH = C(1.0, 0.98, 0.92), MOON = C(0.55, 0.65, 0.9);
   const WATER_TINT = C(0.16, 0.42, 0.5);
+  const GREY = C(0.5, 0.5, 0.5), FLASH = C(0.85, 0.9, 1.0);
 
   class Sky {
     constructor(scene, opts) {
@@ -6479,6 +6737,8 @@ body.pad.in-game { cursor: none; }
       this.daylight = 1; this.golden = 0;
       this.realm = 'meadow';
       this.cloudOffset = new THREE.Vector2(Math.random() * 100, Math.random() * 100);
+      this.weather = null;          // OM.Weather (main.js): greys the sky, dims the sun, lightning
+      this.flash = 0;
 
       this.material = new THREE.ShaderMaterial({
         uniforms: {
@@ -6487,7 +6747,8 @@ body.pad.in-game { cursor: none; }
           uDusk: { value: DUSK_H.clone() },
           uSunDir: { value: new THREE.Vector3() }, uMoonDir: { value: new THREE.Vector3() },
           uTime: { value: 0 }, uStars: { value: 0 }, uDay: { value: 1 }, uGolden: { value: 0 },
-          uUnderwater: { value: 0 }, uCloudCover: { value: 0.5 }, uCloudOffset: { value: new THREE.Vector2() }
+          uUnderwater: { value: 0 }, uCloudCover: { value: 0.5 }, uCloudOffset: { value: new THREE.Vector2() },
+          uOvercast: { value: 0 }, uRain: { value: 0 }, uFlash: { value: 0 }
         },
         vertexShader: SKY_VS, fragmentShader: SKY_FS,
         side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false
@@ -6569,6 +6830,14 @@ body.pad.in-game { cursor: none; }
       this.horizon.copy(NIGHT_H).lerp(DAY_H, day).lerp(DUSK_H, golden * 0.55);
       this.fogColor.copy(this.horizon).lerp(this.zenith, 0.14);
       this.sunColor.copy(SUN_LOW).lerp(SUN_HIGH, N.smoothstep(0.0, 0.35, e));
+      // bad weather: a grey sky, a dimmer sun, and lightning
+      const W = this.weather, oc = W ? W.cloud : 0, wr = W ? W.rain : 0, fl = W ? W.flashLevel() : 0;
+      this.flash = fl;
+      if (oc > 0) {
+        const grey = (c, k) => { const l = (c.r * 0.3 + c.g * 0.55 + c.b * 0.15) * k; c.lerp(GREY.setRGB(l, l * 1.02, l * 1.08), oc * 0.55 + wr * 0.25); };
+        grey(this.zenith, 0.82); grey(this.horizon, 0.9); grey(this.fogColor, 0.88);
+        this.golden *= 1 - oc * 0.6;
+      }
 
       const sunUp = e > -0.05;
       this.lightDir.copy(sunUp ? this.sunDir : this.moonDir);
@@ -6582,6 +6851,9 @@ body.pad.in-game { cursor: none; }
         hi *= 1 - 0.2 * underwater;
         this.hemi.color.lerp(WATER_TINT, underwater * 0.6);
       }
+      si *= 1 - 0.62 * oc;                                   // clouds block the direct sunlight...
+      hi *= 1 - 0.12 * oc;                                   // ...and a little of the sky light
+      if (fl > 0) { hi += fl * 1.6; this.hemi.color.lerp(FLASH, Math.min(1, fl)); }
       this.sun.intensity = si;
       this.hemi.intensity = hi;
       this.positionShadow(cam, this.lightDir);
@@ -6595,6 +6867,8 @@ body.pad.in-game { cursor: none; }
       u.uTime.value += dt; u.uStars.value = 1 - N.smoothstep(-0.25, 0.02, e);
       u.uDay.value = day; u.uGolden.value = golden; u.uUnderwater.value = underwater;
       u.uCloudOffset.value.copy(this.cloudOffset);
+      u.uCloudCover.value = 0.5 - 0.46 * oc; u.uOvercast.value = oc; u.uRain.value = wr; u.uFlash.value = fl;
+      this.cloudOffset.x += dt * 0.006 * (W ? W.wind - 1 : 0);   // clouds race in a storm
     }
 
     /** Keeps the shadow frustum centred on the camera, snapped to shadow-map
@@ -6628,7 +6902,7 @@ body.pad.in-game { cursor: none; }
 
   const SKY_FS = /* glsl */`
     uniform vec3 uZenith, uHorizon, uFogColor, uSunColor, uDusk, uSunDir, uMoonDir;
-    uniform float uTime, uStars, uDay, uGolden, uUnderwater, uCloudCover;
+    uniform float uTime, uStars, uDay, uGolden, uUnderwater, uCloudCover, uOvercast, uRain, uFlash;
     uniform vec2 uCloudOffset;
     varying vec3 vDir;
     float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -6646,13 +6920,13 @@ body.pad.in-game { cursor: none; }
       col = mix(col, uDusk, uGolden * toward * (1.0 - hz) * 0.8);
       col = mix(col, uFogColor * 0.85, smoothstep(0.0, -0.2, h));
       float sd = max(dot(d, uSunDir), 0.0);
-      float sunVis = smoothstep(-0.08, 0.02, uSunDir.y);
+      float sunVis = smoothstep(-0.08, 0.02, uSunDir.y) * (1.0 - uOvercast * 0.85);   // hidden behind cloud
       col += uSunColor * (pow(sd, 8.0) * 0.3 + pow(sd, 60.0) * 0.6 + pow(sd, 600.0) * 0.9) * sunVis;   // a wider, brighter glow
       col += uSunColor * smoothstep(0.9991, 0.9995, sd) * 7.0 * sunVis * step(-0.02, h);   // a bigger, brighter disc
       float md = max(dot(d, uMoonDir), 0.0);
       float moonVis = smoothstep(-0.05, 0.1, uMoonDir.y);
       col += vec3(0.82, 0.88, 1.0) * smoothstep(0.99955, 0.9998, md) * 1.6 * moonVis + vec3(0.16, 0.2, 0.3) * pow(md, 40.0) * moonVis;
-      if (uStars > 0.01 && h > 0.0) {
+      if (uStars * (1.0 - uOvercast) > 0.01 && h > 0.0) {
         vec2 sp = d.xz / (d.y + 1.0) * 160.0;
         vec2 cell = floor(sp);
         float r = hash(cell);
@@ -6669,10 +6943,11 @@ body.pad.in-game { cursor: none; }
         float n2 = fbm(cp * 0.75 + uSunDir.xz * 0.07);
         float lit = clamp(0.65 - (n2 - n) * 5.0, 0.0, 1.0);
         vec3 bright = mix(vec3(1.0), vec3(1.0, 0.7, 0.52), uGolden) * (0.12 + 0.88 * uDay);
-        vec3 cloud = mix(bright * vec3(0.62, 0.66, 0.74), bright, lit);
-        col = mix(col, cloud, cov * smoothstep(0.0, 0.16, h) * 0.9);
+        vec3 cloud = mix(bright * vec3(0.62, 0.66, 0.74), bright, lit) * (1.0 - uRain * 0.5 - uOvercast * 0.12);   // rain clouds are dark
+        col = mix(col, cloud, cov * smoothstep(0.0, 0.16, h) * (0.9 + 0.1 * uOvercast));
       }
       col = mix(col, uFogColor, (1.0 - smoothstep(0.0, 0.14, abs(h))) * 0.5);
+      col += vec3(0.75, 0.8, 1.0) * uFlash * (0.35 + 0.4 * smoothstep(-0.1, 0.5, h));   // lightning lights the whole sky
       col = mix(col, uFogColor, uUnderwater);
       gl_FragColor = vec4(col, 1.0);
     }`;
@@ -6750,17 +7025,24 @@ body.pad.in-game { cursor: none; }
       m.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, u);
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nattribute float aWind;\nuniform float uTime;\nuniform float uWind;\nuniform float uFadeStart;\nuniform float uFadeEnd;')
+          .replace('#include <common>', '#include <common>\nattribute float aWind;\nuniform float uTime;\nuniform float uWind;\nuniform float uFadeStart;\nuniform float uFadeEnd;\nvarying vec3 vOmPlant;')
           .replace('#include <begin_vertex>', `#include <begin_vertex>
             vec4 omWp = modelMatrix * vec4(transformed, 1.0);
+            vOmPlant = omWp.xyz;
             float omW = aWind * aWind * uWind;
             float omGust = 0.6 + 0.4 * sin(uTime * 0.45 + omWp.x * 0.045 + omWp.z * 0.03);
             float omWave = sin(uTime * 1.9 + omWp.x * 0.32 + omWp.z * 0.21) + 0.45 * sin(uTime * 3.3 + omWp.x * 0.75 - omWp.z * 0.6);
             transformed.x += omWave * omW * 0.09 * omGust;
             transformed.z += cos(uTime * 1.5 + omWp.z * 0.28 + omWp.x * 0.17) * omW * 0.055 * omGust;
             transformed.y -= smoothstep(uFadeStart, uFadeEnd, distance(omWp.xz, cameraPosition.xz)) * aWind;`);
+        // the same sun haze and mist as the terrain (engine/weather.js), and darker when wet
+        const A = OM.Atmos.make();
+        for (const k of ['uSunDir', 'uSunFog', 'uScatter', 'uMist', 'uWet']) shader.uniforms[k] = A[k];
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vOmPlant;\n' + OM.Atmos.PARS)
+          .replace('#include <fog_fragment>', 'gl_FragColor.rgb *= 1.0 - 0.12 * uWet;\n' + OM.Atmos.fog('vOmPlant'));
       };
-      m.customProgramCacheKey = () => 'om-plants-v1';
+      m.customProgramCacheKey = () => 'om-plants-v2';
       return m;
     }
 
@@ -7982,6 +8264,7 @@ body.pad.in-game { cursor: none; }
     get alive() { return this.deadT < 0; }
   }
   Mob.glowMat = null;
+  const HEAD_PARTS = ['head', 'eyes', 'horns', 'nose'];          // parts that share the head's pivot and turn with it
 
   // ------------------------------------------------------------------ the manager
   class Mobs {
@@ -8054,11 +8337,25 @@ body.pad.in-game { cursor: none; }
     }
     setTarget(m) { this.target = m && m.alive ? m : null; }
 
+    /** The closest other creature of the same kind (the herd), as { m, d }, or null. */
+    nearestKind(m, range) {
+      let best = null, bd = range;
+      for (const o of this.list) {
+        if (o === m || o.key !== m.key || !o.alive) continue;
+        const d = Math.hypot(o.x - m.x, o.z - m.z);
+        if (d < bd) { bd = d; best = o; }
+      }
+      return best ? { m: best, d: bd } : null;
+    }
     hurt(m, amount, kx, kz) {
       if (!m.alive || m.hurtT > 0.12) return false;
       m.health -= amount;
       m.hurtT = 0.28;
       m.flee = m.type.hostile ? 0 : 4;
+      m.graze = 0;
+      if (!m.type.hostile && !m.type.talk) {                      // the rest of the herd takes fright too
+        for (const o of this.list) if (o !== m && o.key === m.key && o.alive && Math.hypot(o.x - m.x, o.z - m.z) < 10) { o.flee = Math.max(o.flee, rnd(2.5, 4)); o.graze = 0; }
+      }
       const len = Math.hypot(kx, kz) || 1;
       m.vx += (kx / len) * (m.type.big ? 2 : 6); m.vz += (kz / len) * (m.type.big ? 2 : 6); if (!m.type.flies) m.vy = Math.max(m.vy, 5);
       if (this.audio) this.audio.play('hurt');
@@ -8296,7 +8593,17 @@ body.pad.in-game { cursor: none; }
       if (T.ai === 'guard') { this.thinkGuard(m, dt); return; }
       if (T.ai === 'wander' || !seen) {
         m.t -= dt;
-        if (m.t <= 0) { m.t = rnd(2, 6); m.moving = Math.random() < (T.hostile ? 0.35 : 0.6); m.dir = Math.random() * Math.PI * 2; }
+        if (m.t <= 0) {
+          m.t = rnd(2, 6); m.moving = Math.random() < (T.hostile ? 0.35 : 0.6); m.dir = Math.random() * Math.PI * 2;
+          if (!T.hostile && !T.talk) {
+            // animals keep together: a stray wanders back toward the nearest of its kind
+            const mate = this.nearestKind(m, 16);
+            if (mate && mate.d > 5 && Math.random() < 0.65) { m.dir = Math.atan2(mate.m.z - m.z, mate.m.x - m.x); m.moving = true; }
+            // and when it stops it often puts its head down to graze
+            m.graze = !m.moving && !T.flies && Math.random() < 0.6 ? rnd(2, m.t) : 0;
+          }
+        }
+        if (m.graze > 0) { m.graze -= dt; if (m.moving || m.flee > 0 || !m.onGround) m.graze = 0; }
         if (m.flee > 0) { m.dir = Math.atan2(-dz, -dx); m.moving = true; speed *= 1.7; }
         else if (T.leash && m.home && Math.hypot(m.x - m.home.x, m.z - m.home.z) > 15) { m.dir = Math.atan2(m.home.z - m.z, m.home.x - m.x); m.moving = true; }
         if (T.talk && dist < 3.2 && !T.hostile) { m.moving = false; m.heading = Math.atan2(dx, dz); }                                  // stops to look at you
@@ -8493,7 +8800,24 @@ body.pad.in-game { cursor: none; }
       g.scale.setScalar(1);
       const sp = Math.hypot(m.vx, m.vz);
       m.limb += dt * (3 + sp * 3.2);
-      const sw = Math.sin(m.limb) * Math.min(1, sp / 1.6) * 0.9;
+      const stride = Math.min(1, sp / 1.6);
+      const sw = Math.sin(m.limb) * stride * 0.9;
+      // a little bounce in each step, and slow breathing when standing
+      if (m.onGround && !T.flies && T.ai !== 'hopper') g.position.y += Math.abs(Math.sin(m.limb)) * 0.045 * stride;
+      if (m.parts.body && T.ai !== 'hopper') { const br = 1 + Math.sin(m.age * 2.1 + m.id) * 0.018 * (1 - stride); for (const b of m.parts.body) b.scale.set(1, br, 1); }
+      // the head: grazing (down and chewing), else it turns to look at you when you are close
+      const P = this.player, ldx = P.pos.x - m.x, ldz = P.pos.z - m.z, ld = Math.hypot(ldx, ldz);
+      let hx = 0, hy = 0;
+      if (m.graze > 0) { hx = 0.8 + Math.sin(m.age * 10) * 0.07; hy = Math.sin(m.age * 0.7 + m.id) * 0.15; }
+      else if (ld < 7 && !P.dead && !T.boss && T.ai !== 'hopper') {
+        let a = Math.atan2(ldx, ldz) - m.yaw;
+        while (a > Math.PI) a -= Math.PI * 2;
+        while (a < -Math.PI) a += Math.PI * 2;
+        if (Math.abs(a) < 2.0) { hy = clamp(a, -0.9, 0.9); hx = clamp(-Math.atan2(P.pos.y + 1.6 - (m.y + T.h * 0.85), ld), -0.5, 0.5); }
+      } else hy = Math.sin(m.age * 0.4 + m.id * 1.7) * 0.25 * (1 - stride);   // idly glancing about
+      m.hx = (m.hx || 0) + (hx - (m.hx || 0)) * Math.min(1, dt * 5);
+      m.hy = (m.hy || 0) + (hy - (m.hy || 0)) * Math.min(1, dt * 5);
+      for (const n of HEAD_PARTS) { const a = m.parts[n]; if (a) for (const mesh of a) { mesh.rotation.order = 'YXZ'; mesh.rotation.y = m.hy; mesh.rotation.x = m.hx; } }
       const set = (name, rx) => { const a = m.parts[name]; if (a) for (const mesh of a) mesh.rotation.x = rx; };
       set('legA', sw); set('legB', -sw); set('legC', -sw); set('legD', sw);
       if (T.armsOut) { set('armA', -1.35 + sw * 0.15); set('armB', -1.35 - sw * 0.15); }
@@ -8922,6 +9246,48 @@ body.pad.in-game { cursor: none; }
   const ORE = [[/diamond/, B.DIAMOND_ORE, 'diamonds'], [/iron/, B.IRON_ORE, 'iron'], [/gold/, B.GOLD_ORE, 'gold'], [/coal/, B.COAL_ORE, 'coal'],
     [/jade/, B.JADE_ORE, 'jade'], [/lava/, B.LAVA, 'lava']];
 
+  /** Joins boxes into one geometry (Glimmer's furry body). */
+  function mergeBoxes(list) {
+    const pos = [], nor = [], idx = [];
+    for (const g of list) {
+      const base = pos.length / 3, p = g.attributes.position, n = g.attributes.normal;
+      for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i)); }
+      for (const i of g.index.array) idx.push(base + i);
+      g.dispose();
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    out.setIndex(idx);
+    return out;
+  }
+  /** A flat wing from an outline (x outward from the body, y toward the head), with UVs spread over the outline's box. */
+  function shapeGeo(pts) {
+    const sh = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+    const g = new THREE.ShapeGeometry(sh);
+    g.computeBoundingBox();
+    const bb = g.boundingBox, p = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) - bb.min.x) / (bb.max.x - bb.min.x), (p.getY(i) - bb.min.y) / (bb.max.y - bb.min.y));
+    return g;
+  }
+  /** The wing pattern, painted once: pale scales, darker edges, fine veins and an eye spot. Kept light so the stage colour tints it. */
+  let WING_TEX = null;
+  function wingTexture() {
+    if (WING_TEX) return WING_TEX;
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d');
+    const gr = x.createLinearGradient(0, 0, 64, 0); gr.addColorStop(0, '#fff'); gr.addColorStop(0.75, '#f2efe8'); gr.addColorStop(1, '#bdb4a6');
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+    for (let i = 0; i < 260; i++) { const v = 215 + Math.random() * 40 | 0; x.fillStyle = `rgba(${v},${v - 6},${v - 14},0.5)`; x.fillRect(Math.random() * 64, Math.random() * 64, 2, 1); }   // scales
+    x.strokeStyle = 'rgba(150,135,110,0.55)'; x.lineWidth = 1;
+    for (let i = 0; i < 6; i++) { x.beginPath(); x.moveTo(0, 32); x.quadraticCurveTo(28, 32 + (i - 2.5) * 6, 64, 6 + i * 10.5); x.stroke(); }                    // veins
+    x.fillStyle = 'rgba(120,96,70,0.75)'; x.beginPath(); x.arc(42, 34, 7, 0, Math.PI * 2); x.fill();                                                      // eye spot
+    x.fillStyle = 'rgba(255,250,235,0.95)'; x.beginPath(); x.arc(42, 34, 4, 0, Math.PI * 2); x.fill();
+    x.fillStyle = 'rgba(60,44,30,0.9)'; x.beginPath(); x.arc(43, 33, 1.8, 0, Math.PI * 2); x.fill();
+    WING_TEX = new THREE.CanvasTexture(c);
+    return WING_TEX;
+  }
+
   class Companion {
     /** o: { world, scene, player, inventory, sky, say(text, phase), toast, audio, lit(), realm(), spawn(), bed(), gen } */
     constructor(o) {
@@ -8940,20 +9306,40 @@ body.pad.in-game { cursor: none; }
     // ------------------------------------------------------------------ looks
     build() {
       const mk = (geo, color, opts) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial(Object.assign({ color, transparent: true, depthWrite: false }, opts || {})));
-      const wingGeo = new THREE.PlaneGeometry(0.34, 0.24); wingGeo.translate(0.17, 0, 0);
       const moth = new THREE.Group();
-      this.body = mk(new THREE.BoxGeometry(0.1, 0.1, 0.3), 0xffe08a, { transparent: false, depthWrite: true });
-      this.head = mk(new THREE.BoxGeometry(0.09, 0.09, 0.08), 0xfff4c8, { transparent: false, depthWrite: true }); this.head.position.z = -0.18;
-      this.halo = mk(new THREE.SphereGeometry(0.2, 10, 8), 0xffd070, { opacity: 0.12, blending: THREE.AdditiveBlending });
-      this.wings = [];
+      moth.rotation.order = 'YXZ';                         // turn, then pitch, then bank
+      // a fuzzy body: a round thorax, a ringed abdomen that tapers, and a small head
+      const fur = (w, h, d, z, y) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(0, y || 0, z); return g; };
+      this.body = mk(mergeBoxes([fur(0.12, 0.11, 0.12, -0.04, 0.01), fur(0.1, 0.09, 0.07, 0.05), fur(0.085, 0.08, 0.07, 0.11), fur(0.065, 0.065, 0.06, 0.165), fur(0.04, 0.045, 0.04, 0.205)]), 0xffe08a, { transparent: false, depthWrite: true });
+      this.fuzz = mk(new THREE.BoxGeometry(0.15, 0.06, 0.1), 0xfff1c0, { opacity: 0.55 }); this.fuzz.position.set(0, 0.05, -0.05);   // the soft collar
+      this.head = mk(new THREE.BoxGeometry(0.085, 0.08, 0.07), 0xfff4c8, { transparent: false, depthWrite: true }); this.head.position.z = -0.14;
+      for (const side of [1, -1]) { const e = mk(new THREE.BoxGeometry(0.028, 0.032, 0.03), 0x2a1c10, { transparent: false }); e.position.set(side * 0.04, 0.005, -0.165); moth.add(e); }
+      this.halo = mk(new THREE.SphereGeometry(0.22, 10, 8), 0xffd070, { opacity: 0.12, blending: THREE.AdditiveBlending });
+      // shaped, patterned wings: a long front wing and a rounder back wing on each side, hinged at the thorax
+      const tex = wingTexture();
+      const front = shapeGeo([[0, 0.02], [0.1, 0.06], [0.24, 0.1], [0.36, 0.08], [0.39, 0.02], [0.34, -0.05], [0.2, -0.08], [0.06, -0.06], [0, -0.03]]);
+      const back = shapeGeo([[0, 0], [0.08, 0.02], [0.2, 0.0], [0.26, -0.07], [0.22, -0.15], [0.12, -0.17], [0.04, -0.12], [0, -0.05]]);
+      this.wings = []; this.backWings = [];
       for (const side of [1, -1]) {
-        const w = mk(wingGeo, 0xe4f4ff, { opacity: 0.82, side: THREE.DoubleSide });
-        const pivot = new THREE.Group(); pivot.add(w); pivot.scale.x = side; pivot.position.y = 0.04;
-        w.rotation.x = -Math.PI / 2;
-        moth.add(pivot); this.wings.push(pivot);
+        const fw = mk(front, 0xe4f4ff, { opacity: 0.94, side: THREE.DoubleSide, map: tex });
+        const bw = mk(back, 0xe4f4ff, { opacity: 0.9, side: THREE.DoubleSide, map: tex });
+        fw.rotation.x = bw.rotation.x = -Math.PI / 2;
+        bw.position.y = -0.004; bw.position.z = 0.02;
+        const pivot = new THREE.Group(); pivot.add(fw); pivot.scale.x = side; pivot.position.set(0, 0.05, -0.04);
+        const pivotB = new THREE.Group(); pivotB.add(bw); pivotB.scale.x = side; pivotB.position.set(0, 0.045, 0.0);
+        moth.add(pivot, pivotB); this.wings.push(pivot); this.backWings.push(pivotB);
       }
-      for (const side of [1, -1]) { const a = mk(new THREE.BoxGeometry(0.015, 0.015, 0.14), 0xfff4c8, { transparent: false }); a.position.set(side * 0.03, 0.05, -0.27); a.rotation.y = side * 0.4; moth.add(a); }
-      moth.add(this.body, this.head, this.halo);
+      // feathery antennae and three pairs of thin legs
+      this.antennae = [];
+      for (const side of [1, -1]) {
+        const a = new THREE.Group(); a.position.set(side * 0.025, 0.035, -0.17); a.rotation.set(0.55, side * 0.45, 0);
+        const stem = mk(new THREE.BoxGeometry(0.012, 0.012, 0.17), 0xfff4c8, { transparent: false }); stem.position.z = -0.085; a.add(stem);
+        const plume = mk(new THREE.PlaneGeometry(0.07, 0.15), 0xfff4c8, { opacity: 0.5, side: THREE.DoubleSide }); plume.rotation.x = -Math.PI / 2; plume.position.z = -0.09; a.add(plume);
+        moth.add(a); this.antennae.push(a);
+        for (let i = 0; i < 3; i++) { const l = mk(new THREE.BoxGeometry(0.012, 0.07, 0.012), 0xd8c690, { transparent: false }); l.position.set(side * 0.05, -0.06, -0.08 + i * 0.05); l.rotation.z = side * 0.6; l.rotation.x = (i - 1) * 0.4; moth.add(l); }
+      }
+      moth.add(this.body, this.fuzz, this.head, this.halo);
+      this.bank = 0; this.dart = 0; this.dartT = 1; this.glide = 0; this.vx = 0; this.vy = 0; this.vz = 0;
       // the Hollow Moth: the same shape, huge and dark, with burning eyes
       const hollow = new THREE.Group();
       this.hbody = mk(new THREE.BoxGeometry(0.32, 0.32, 1.1), 0x16141c, { transparent: false, depthWrite: true });
@@ -8975,7 +9361,8 @@ body.pad.in-game { cursor: none; }
       const s = this.stage();
       this.body.material.color.setHex([0xffe08a, 0xc6f59a, 0xf2f2f2, 0xd8d8e8][s]);
       this.halo.material.color.setHex([0xffd070, 0x9cf07a, 0xe8e8ff, 0xb0a8d8][s]);
-      for (const w of this.wings) w.children[0].material.color.setHex([0xe4f4ff, 0xd6f0cc, 0xf0f0f0, 0xbab4c8][s]);
+      for (const w of this.wings.concat(this.backWings)) w.children[0].material.color.setHex([0xfff2d2, 0xdaf2c4, 0xf0f0f0, 0xb4aec4][s]);
+      this.fuzz.material.color.setHex([0xfff1c0, 0xe6ffd0, 0xffffff, 0xd8d4e6][s]);
     }
 
     // ------------------------------------------------------------------ state
@@ -9235,15 +9622,36 @@ body.pad.in-game { cursor: none; }
         }
       }
       const d = Math.hypot(tx - this.x, ty - this.y, tz - this.z);
-      if (d > 40) { this.x = tx; this.y = ty; this.z = tz; }
-      const k = Math.min(1, dt * (s >= 1 ? 2.2 : 3.2));
-      this.x += (tx - this.x) * k + (Math.random() - 0.5) * dt * 0.6; this.y += (ty - this.y) * k; this.z += (tz - this.z) * k + (Math.random() - 0.5) * dt * 0.6;
+      if (d > 40) { this.x = tx; this.y = ty; this.z = tz; this.vx = this.vy = this.vz = 0; }
+      // moth flight: it never flies straight. Every so often it darts off at an angle, dips, and swings back;
+      // it steers like something with weight (a spring toward where it wants to be) and tilts into its turns.
+      this.dartT -= dt;
+      if (this.dartT <= 0) { this.dartT = 0.25 + Math.random() * 0.9; this.dart = (Math.random() - 0.5) * 2.4; this.dip = (Math.random() - 0.6) * 1.2; this.glide = Math.random() < 0.18 ? 0.35 : 0; }
+      const pull = s >= 1 ? 5 : 7, damp = 3.2;
+      const yaw0 = m.rotation.y, sideX = Math.cos(yaw0), sideZ = -Math.sin(yaw0);
+      this.vx += ((tx - this.x) * pull - this.vx * damp + sideX * this.dart * 2.2) * dt;
+      this.vy += ((ty - this.y) * pull - this.vy * damp + (this.dip || 0) * 2) * dt;
+      this.vz += ((tz - this.z) * pull - this.vz * damp + sideZ * this.dart * 2.2) * dt;
+      this.x += this.vx * dt; this.y += this.vy * dt; this.z += this.vz * dt;
       m.position.set(this.x, this.y, this.z);
-      // face the way it is flying, or toward you while lingering
-      const fx = this.linger > 0 ? P.pos.x - this.x : tx - this.x, fz = this.linger > 0 ? P.pos.z - this.z : tz - this.z;
-      if (Math.abs(fx) + Math.abs(fz) > 0.02) m.rotation.y = Math.atan2(-fx, -fz);
-      const flap = Math.sin(time * (s >= 2 ? 9 : 16)) * 0.7;
+      // face the way it is flying, or toward you while lingering; bank into the turn
+      const fx = this.linger > 0 ? P.pos.x - this.x : this.vx + (tx - this.x) * 0.3, fz = this.linger > 0 ? P.pos.z - this.z : this.vz + (tz - this.z) * 0.3;
+      if (Math.abs(fx) + Math.abs(fz) > 0.05) {
+        let want = Math.atan2(-fx, -fz), dy = want - m.rotation.y;
+        while (dy > Math.PI) dy -= Math.PI * 2;
+        while (dy < -Math.PI) dy += Math.PI * 2;
+        m.rotation.y += dy * Math.min(1, dt * 6);
+        this.bank += (Math.max(-0.7, Math.min(0.7, dy * 1.4)) - this.bank) * Math.min(1, dt * 5);
+      }
+      m.rotation.z = this.bank; m.rotation.x = Math.max(-0.4, Math.min(0.4, -this.vy * 0.25));
+      // wings: fast beats with the back wings a moment behind; now and then it holds them out and glides
+      this.glide = Math.max(0, this.glide - dt);
+      const beat = time * (s >= 2 ? 9 : 17), open = this.glide > 0 ? 0.15 : 0;
+      const flap = this.glide > 0 ? open : Math.sin(beat) * 0.75 + 0.15;
+      const flapB = this.glide > 0 ? open : Math.sin(beat - 0.5) * 0.65 + 0.1;
       this.wings[0].rotation.z = flap; this.wings[1].rotation.z = flap;
+      this.backWings[0].rotation.z = flapB; this.backWings[1].rotation.z = flapB;
+      for (const a of this.antennae) a.rotation.x = 0.55 + Math.sin(time * 3.1) * 0.06 + this.vy * 0.03;
       this.blink = Math.max(0, this.blink - dt * 2);
       const flicker = s >= 1 && Math.random() < dt * (s * 0.6) ? 0.3 : 1;
       this.halo.material.opacity = (0.12 + 0.04 * Math.sin(time * 3)) * flicker * (1 - this.blink * 0.8);
@@ -10315,6 +10723,47 @@ body.pad.in-game { cursor: none; }
       bf.connect(this.buzzGain); this.buzzGain.connect(this.out());
       this.started = true;
     }
+    /** Rain on the leaves (a hiss), heavier in a storm, softer under a roof. Built the first time it rains. */
+    setRain(level, storm, indoor) {
+      if (!this.ctx || !this.started || this.ctx.state !== 'running') return;
+      const c = this.ctx, t = c.currentTime;
+      if (!this.rainGain) {
+        if (level <= 0.001) return;
+        const src = c.createBufferSource(); src.buffer = this.noise; src.loop = true;
+        const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 900;
+        this.rainFilter = c.createBiquadFilter(); this.rainFilter.type = 'lowpass'; this.rainFilter.frequency.value = 7000;
+        this.rainGain = c.createGain(); this.rainGain.gain.value = 0;
+        src.connect(hp); hp.connect(this.rainFilter); this.rainFilter.connect(this.rainGain); this.rainGain.connect(this.out());
+        const low = c.createBufferSource(); low.buffer = this.noise; low.loop = true; low.playbackRate.value = 0.5;
+        const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260;
+        this.rumbleGain = c.createGain(); this.rumbleGain.gain.value = 0;
+        low.connect(lp); lp.connect(this.rumbleGain); this.rumbleGain.connect(this.out());
+        src.start(); low.start();
+      }
+      this.rainLevel = level;
+      this.rainGain.gain.setTargetAtTime(level * (0.07 + 0.05 * storm) * (1 - indoor * 0.55), t, 0.4);
+      this.rainFilter.frequency.setTargetAtTime(indoor > 0.5 ? 1500 : 7000, t, 0.4);   // muffled under a roof
+      this.rumbleGain.gain.setTargetAtTime(storm * 0.05, t, 0.6);
+    }
+    /** A thunderclap: a crack when it is close, then a long low rumble. */
+    thunder(near) {
+      if (!this.ctx || this.ctx.state !== 'running') return;
+      const c = this.ctx, t = c.currentTime;
+      const roll = (f, peak, dur, delay, rate) => {
+        const src = c.createBufferSource(); src.buffer = this.noise; src.playbackRate.value = rate;
+        const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = f;
+        const g = c.createGain();
+        g.gain.setValueAtTime(0.0001, t + delay);
+        g.gain.exponentialRampToValueAtTime(peak, t + delay + 0.06);
+        g.gain.exponentialRampToValueAtTime(peak * 0.5, t + delay + dur * 0.3);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + delay + dur);
+        src.connect(lp); lp.connect(g); g.connect(this.out());
+        src.start(t + delay, Math.random(), dur + 0.1);
+      };
+      if (near) roll(2600, 0.5, 0.5, 0, 1);
+      roll(340, near ? 0.75 : 0.45, rnd(2.6, 4.2), near ? 0.05 : 0, 0.45);
+      roll(150, 0.4, rnd(3, 5), 0.3, 0.3);
+    }
     chirp() {
       const base = rnd(2300, 4200), notes = 2 + Math.floor(Math.random() * 4);
       const c = this.ctx;
@@ -10341,7 +10790,7 @@ body.pad.in-game { cursor: none; }
       const bd = env.beeDist;
       const buzz = bd < 6 ? Math.pow(1 - bd / 6, 2) * 0.05 : 0;
       this.buzzGain.gain.setTargetAtTime(env.paused ? 0 : buzz, t, 0.1);
-      if (!env.paused && env.daylight > 0.3 && env.underwater < 0.5) {
+      if (!env.paused && env.daylight > 0.3 && env.underwater < 0.5 && !(this.rainLevel > 0.2)) {   // birds keep quiet in the rain
         this.birdTimer -= dt;
         if (this.birdTimer <= 0) { this.birdTimer = rnd(2.5, 8); this.chirp(); }
       }
@@ -13204,6 +13653,7 @@ body.pad.in-game { cursor: none; }
     touch: 'auto',  // on-screen touch controls: 'auto' (detect a touch screen), 'on' or 'off'
     padSensitivity: 1, padVibration: true,  // game controllers (engine/gamepad.js): look speed and rumble
     padEffects: true,                       // PlayStation light bar and adaptive triggers (engine/hidpad.js)
+    effects: 'realistic', weather: true,    // engine/weather.js: rain, storms, sun haze and mist ('simple' = lighter on slow computers)
     padSpeaker: true, padSpeakerVolume: 0.8 // close-up sounds from the PS5 controller's speaker when it is plugged in (engine/audio.js)
   };
   const NO_INPUT = { forward: false, back: false, left: false, right: false, jump: false, sneak: false, sprint: false };
@@ -13325,25 +13775,24 @@ body.pad.in-game { cursor: none; }
   }
 
   function createMaterials() {
-    const common = { uTime: { value: 0 }, uCaustics: { value: 1 } };
+    const common = Object.assign({ uTime: { value: 0 }, uCaustics: { value: 1 } }, OM.Atmos.make());   // + sun haze, mist, wetness, wind
     const make = (cutout) => {
       const m = new THREE.MeshLambertMaterial({ map: G.textures.block.texture, vertexColors: true, alphaTest: cutout ? 0.5 : 0 });
       m.onBeforeCompile = (shader) => {
-        shader.uniforms.uTime = common.uTime;
-        shader.uniforms.uCaustics = common.uCaustics;
+        Object.assign(shader.uniforms, common);
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nattribute float aWet;\nattribute float aLamp;\nuniform float uTime;\nvarying float vWet;\nvarying float vGlow;\nvarying float vLamp;\nvarying vec3 vOmWorld;')
+          .replace('#include <common>', '#include <common>\nattribute float aWet;\nattribute float aLamp;\nuniform float uTime;\nuniform float uWind;\nvarying float vWet;\nvarying float vGlow;\nvarying float vLamp;\nvarying vec3 vOmWorld;')
           .replace('#include <begin_vertex>', `#include <begin_vertex>
             vec4 omWp = modelMatrix * vec4(transformed, 1.0);
             float omSway = step(0.4, aWet) * (1.0 - step(0.75, aWet));
-            transformed.x += sin(uTime * 1.7 + omWp.x * 0.6 + omWp.y * 0.4) * 0.035 * omSway;
-            transformed.z += cos(uTime * 1.3 + omWp.z * 0.5 + omWp.y * 0.3) * 0.03 * omSway;
+            transformed.x += sin(uTime * 1.7 * (0.7 + 0.3 * uWind) + omWp.x * 0.6 + omWp.y * 0.4) * 0.035 * uWind * omSway;
+            transformed.z += cos(uTime * 1.3 * (0.7 + 0.3 * uWind) + omWp.z * 0.5 + omWp.y * 0.3) * 0.03 * uWind * omSway;
             vWet = step(0.75, aWet);
             vGlow = step(0.15, aWet) * (1.0 - step(0.4, aWet));
             vLamp = aLamp;
             vOmWorld = omWp.xyz;`);
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uCaustics;\nvarying float vWet;\nvarying float vGlow;\nvarying float vLamp;\nvarying vec3 vOmWorld;')
+          .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uCaustics;\n' + OM.Atmos.PARS + 'varying float vWet;\nvarying float vGlow;\nvarying float vLamp;\nvarying vec3 vOmWorld;')
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
             if (vGlow > 0.5) {
               float shimmer = 0.9 + 0.1 * sin(vOmWorld.x * 3.1 + uTime * 1.3) * sin(vOmWorld.z * 2.7 - uTime * 0.9) + 0.05 * sin(uTime * 2.1 + vOmWorld.y * 5.0);
@@ -13357,9 +13806,10 @@ body.pad.in-game { cursor: none; }
               float caust = pow(clamp(abs(c1 + c2) * 0.6, 0.0, 1.0), 3.0);
               gl_FragColor.rgb = gl_FragColor.rgb * vec3(0.8, 0.93, 0.96) + caust * 0.2 * uCaustics;
             }
-            #include <fog_fragment>`);
+            gl_FragColor.rgb *= 1.0 - 0.17 * uWet * (1.0 - vGlow) * (1.0 - step(0.02, vLamp));   // rain darkens the ground
+            ${OM.Atmos.fog('vOmWorld')}`);
       };
-      m.customProgramCacheKey = () => (cutout ? 'om-terrain-cutout-v3' : 'om-terrain-v3');
+      m.customProgramCacheKey = () => (cutout ? 'om-terrain-cutout-v4' : 'om-terrain-v4');
       return m;
     };
     return { opaque: make(false), cutout: make(true), water: null, common };
@@ -13431,6 +13881,8 @@ body.pad.in-game { cursor: none; }
     G.world.water = G.water;
     G.materials.water = G.water.createMaterial(G.textures);
     G.sky = new OM.Sky(G.scene, { time: mp ? net.dayTime() : save && typeof save.time === 'number' ? save.time : 0.29 });
+    G.weather = new OM.Weather({ scene: G.scene, world: G.world, audio: G.audio, seed });
+    G.sky.weather = G.weather;
     G.nature = new OM.Nature(G.world, G.scene, G.textures);
     G.world.nature = G.nature;
     G.wildlife = new OM.Wildlife(G.world, G.scene, G.textures);
@@ -14220,6 +14672,8 @@ body.pad.in-game { cursor: none; }
     bindRange('set-pad-sens', 'padSensitivity', (v) => `${Number(v).toFixed(2)}×`);
     bindCheck('set-pad-vibration', 'padVibration');
     bindCheck('set-pad-effects', 'padEffects');
+    bindSelect('set-effects', 'effects');
+    bindCheck('set-weather', 'weather');
     bindCheck('set-pad-speaker', 'padSpeaker');
     bindRange('set-pad-speaker-vol', 'padSpeakerVolume', (v) => `${Math.round(v * 100)}%`);
     setupPadSpeaker();
@@ -14275,6 +14729,7 @@ body.pad.in-game { cursor: none; }
     G.player.autoJump = s.autoJump;
     G.sky.cycle = G.mp ? false : s.dayCycle; // in multiplayer the room's shared clock drives the sky
     G.audio.setVolume(s.volume);
+    if (G.weather) { G.weather.enabled = !!s.weather; G.weather.quality = s.effects; if (initial) G.weather.settle(); }   // a world opens with its weather already in place
     G.audio.setPadSpeaker(!!s.padSpeaker, s.padSpeakerVolume);
     if (!initial) applyResolution();
   }
@@ -14608,7 +15063,7 @@ body.pad.in-game { cursor: none; }
     const num = (v, base) => { if (v === undefined) return NaN; if (v[0] === '~') return base + (v.length > 1 ? Number(v.slice(1)) : 0); return Number(v); };
     switch (c) {
       case 'help': case '?':
-        say('Commands: /g <message> (the ' + GROUP_TAG + ' chat) · /day · /night · /time <hour 0-24> · /mode survival|creative · /tp <x> [y] <z> · /spawn · /where · /village · /seed · /music [play|pause|next|prev|shuffle|volume N] · /clear');
+        say('Commands: /g <message> (the ' + GROUP_TAG + ' chat) · /day · /night · /time <hour 0-24> · /weather clear|rain|storm · /mode survival|creative · /tp <x> [y] <z> · /spawn · /where · /village · /seed · /music [play|pause|next|prev|shuffle|volume N] · /clear');
         break;
       case 'day': case 'night': case 'time': {
         if (G.mp) { say('In a shared world the server keeps the time.'); break; }
@@ -14617,6 +15072,15 @@ body.pad.in-game { cursor: none; }
         if (!isFinite(h)) { say('Usage: /time <hour 0-24>, or /time day|noon|night|midnight'); break; }
         G.sky.time = (((h % 24) + 24) % 24) / 24;
         say('The time is now ' + String(Math.floor(((h % 24) + 24) % 24)).padStart(2, '0') + ':00.');
+        break;
+      }
+      case 'weather': {
+        const k = (a[0] || '').toLowerCase();
+        if (!k) { say('Weather: ' + G.weather.describe() + '. Use /weather clear|cloudy|rain|storm|auto.'); break; }
+        if (G.mp) { say('In a shared world everyone has the same weather; it cannot be changed here.'); break; }
+        if (!G.settings.weather) { say('Weather is switched off in Settings.'); break; }
+        if (!G.weather.force(k)) { say('Usage: /weather clear|cloudy|rain|storm|auto'); break; }
+        say(k === 'auto' ? 'The weather will change by itself again.' : 'The weather turns to ' + k + ' for ten minutes.');
         break;
       }
       case 'mode': case 'gamemode': case 'gm': {
@@ -14872,6 +15336,7 @@ body.pad.in-game { cursor: none; }
         `Open Meadow v${OM.VERSION || '?'}  ·  ${G.fps} fps\n` +
         `XYZ ${P.pos.x.toFixed(1)} / ${P.pos.y.toFixed(1)} / ${P.pos.z.toFixed(1)}   chunk ${Math.floor(P.pos.x) >> 4}, ${Math.floor(P.pos.z) >> 4}\n` +
         `Biome ${W.gen.biomeAt(Math.floor(c.x), Math.floor(c.z))}   time ${G.sky.timeString()}\n` +
+        `Weather ${G.weather.describe()}\n` +
         `Chunks ${W.chunks.size} loaded, ${visible} visible   water ${G.water.lastUpdates}/tick (${G.water.pending.size} queued)\n` +
         `Wildlife ${wl.butterflies} butterflies, ${wl.bees} bees   flowers nearby ${G.wildlife.flowers.length}\n` +
         `Draw calls ${info.calls}   triangles ${(info.triangles / 1000).toFixed(0)}k\n` +
@@ -14908,11 +15373,26 @@ body.pad.in-game { cursor: none; }
     }
   }
 
+  /** The shared atmosphere uniforms (engine/weather.js): warm haze toward the sun, valley mist, wet ground, wind. */
+  function updateAtmosphere() {
+    const A = OM.Atmos.uniforms, S = G.sky, W = G.weather, meadow = G.realm === 'meadow', real = G.settings.effects !== 'simple';
+    A.uSunDir.value.copy(S.sunDir);
+    A.uSunFog.value.copy(S.sunColor).lerp(S.fogColor, 0.35);
+    const up = OM.Noise.smoothstep(-0.06, 0.08, S.sunDir.y);
+    A.uScatter.value = real && meadow ? up * (0.3 + 0.7 * S.golden) * (1 - 0.85 * W.cloud) * (1 - G.underwater) : 0;
+    const t = S.time, dawn = Math.max(0, 1 - Math.abs(t - 0.255) / 0.075);   // around six in the morning
+    A.uMist.value = real && meadow ? Math.min(0.85, dawn * 0.75 + W.rain * 0.4) * (1 - G.underwater) : 0;
+    A.uWet.value = meadow ? W.wet : 0;
+    A.uWind.value = meadow ? W.wind : 1;
+    G.nature.uniforms.uWind.value = A.uWind.value;
+  }
   let UNDERWATER_FOG = null, tmpColor = null; // created lazily: THREE may be missing at load time
   function applyFog() {
     if (!UNDERWATER_FOG) { UNDERWATER_FOG = new THREE.Color(0.06, 0.26, 0.32); tmpColor = new THREE.Color(); }
     let far = Math.max(40, G.world.renderDistance * 16 - 6), near = far * 0.5;
     if (G.realm === 'ember') { far = Math.min(far, 84); near = 16; }
+    const rain = G.realm === 'meadow' ? G.weather.rain : 0;
+    far *= 1 - 0.45 * rain; near *= 1 - 0.7 * rain;                          // rain closes in the view
     const u = G.underwater;
     const fog = G.scene.fog;
     fog.near = near + (0.5 - near) * u;
@@ -15032,12 +15512,14 @@ body.pad.in-game { cursor: none; }
     if (Math.abs(G.underwater - under) < 0.01) G.underwater = under;
 
     const live = simulate || st === 'menu';
+    if (live) G.weather.update(Math.min(dt, 0.1), { cam: cam.position, realm: G.realm, underwater: G.underwater, daylight: G.sky.daylight });
     G.sky.update(live ? dt : 0, cam.position, G.underwater);
+    updateAtmosphere();
     applyFog();
     G.materials.common.uTime.value = G.time;
     G.nature.update(G.time, cam.position, G.sky.daylight, G.underwater, G.pixelScale);
     if (live) G.wildlife.update(dt, G.centerVec, G.sky.daylight, G.fog.color, G.fog.near, G.fog.far);
-    G.water.updateUniforms(G.time, G.sky, G.fog.near, G.fog.far, G.fog.color);
+    G.water.updateUniforms(G.time, G.sky, G.fog.near, G.fog.far, G.fog.color, G.realm === 'meadow' ? G.weather : null);
     G.interaction.setHandLight(G.sky.daylight, G.sky.sun.color);
     if (simulate) {
       G.interaction.update(dt, G.input, st === 'playing' && !G.travel);
