@@ -1071,7 +1071,7 @@ body.pad.in-game { cursor: none; }
 (function () {
   'use strict';
   const OM = (window.OM = window.OM || {});
-  OM.VERSION = '8.1.22';
+  OM.VERSION = '8.1.23';
 })();
 
 </script>
@@ -1088,7 +1088,10 @@ body.pad.in-game { cursor: none; }
  * If the server is slow to answer (a free Render service can take a minute to wake up), the game starts as it is and
  * an "Update to vX" button appears on the title and pause screens once the download is done.
  * The file on the disk itself is not changed (a web page cannot write to its own file). Add ?noupdate to skip all this.
- * The game itself (main.js) waits for OM.Updater.gate before it starts. */
+ * The game itself (main.js) waits for OM.Updater.gate before it starts.
+ * The Windows app (desktop/, window.OM_DESKTOP) updates differently: the app itself downloads a new installer in the
+ * background and installs it when it closes, like a web browser does; this file only passes that on to the game's
+ * Update buttons, so nothing here talks to the server there. */
 (function () {
   'use strict';
   const OM = (window.OM = window.OM || {});
@@ -1144,6 +1147,7 @@ body.pad.in-game { cursor: none; }
     gate: Promise.resolve(),
 
     init() {
+      if (window.OM_DESKTOP) { this.desktop(window.OM_DESKTOP); return; }
       const cfg = window.OPEN_MEADOW_CONFIG || {};
       let s = String(cfg.server || '').trim().replace(/\/+$/, '');
       if (s && !/^https?:\/\//i.test(s)) s = 'https://' + s;
@@ -1162,6 +1166,24 @@ body.pad.in-game { cursor: none; }
       if (!this.enabled) return;
       this.status = 'checking';
       this.gate = new Promise((resolve) => { this.run(resolve).catch(() => resolve()); });
+    },
+
+    /** The Windows app: its own updater (desktop/main.js) downloads the new version; "update now" saves the world and
+     *  lets the app close, install it quietly and open again. */
+    desktop(D) {
+      this.enabled = true; this.desktopApp = true; this.status = 'current';
+      D.onUpdate((u) => {
+        if (!u) return;
+        if (u.state === 'downloading') { this.status = 'downloading'; return; }
+        if (u.state === 'ready') {
+          this.status = 'ready'; this.available = { version: u.version };
+          if (this.onAvailable) this.onAvailable(u.version);
+        }
+      });
+      this.updateNow = () => {
+        if (this.onBeforeSwap) { try { this.onBeforeSwap(); } catch (e) { /* save what we can */ } }
+        setTimeout(() => D.installUpdate(), 400);
+      };
     },
 
     /** Decides before the game starts; resolves the gate unless the page is being replaced. */
@@ -13722,6 +13744,8 @@ body.pad.in-game { cursor: none; }
   function loadSettings() {
     let s = {};
     try { s = JSON.parse(store.get(SETTINGS_KEY) || '{}') || {}; } catch (e) { s = {}; }
+    // the Windows app has the computer to itself: its first start uses a longer view distance
+    if (window.OM_DESKTOP && !Object.keys(s).length) s = { renderDistance: 10 };
     return Object.assign({}, DEFAULTS, s);
   }
   function saveSettings() { store.set(SETTINGS_KEY, JSON.stringify(G.settings)); }
@@ -14466,13 +14490,14 @@ body.pad.in-game { cursor: none; }
     const offer = (v) => {
       for (const b of document.querySelectorAll('.btn-update')) { b.textContent = '⬆ Update to v' + v; b.classList.remove('hidden'); }
       if (G.autoUpdate()) return;
-      toast('Open Meadow v' + v + ' downloaded — it installs by itself when you pause or open the title screen', 4600);
+      toast('Open Meadow v' + v + (U.desktopApp ? ' downloaded — it installs when you go back to the title screen or close the game'
+        : ' downloaded — it installs by itself when you pause or open the title screen'), 4600);
     };
     // auto-update: a newer version from the server installs itself (world saved first) at a calm moment —
     // on the title screen, or when the game is paused. Never in the middle of playing or in a shared room.
     G.autoUpdate = () => {
       if (!U.available || G.mp || G.updating) return false;
-      if (!(G.state === 'menu' || G.state === 'paused' || G.state === 'loading' || G.state === 'boot' || !G.started)) return false;
+      if (!(G.state === 'menu' || (G.state === 'paused' && !U.desktopApp) || G.state === 'loading' || G.state === 'boot' || !G.started)) return false;   // the app restarts to update: never from the pause screen
       G.updating = true;
       toast('Updating to v' + U.available.version + '…', 3000);
       setTimeout(() => U.updateNow(), 900);

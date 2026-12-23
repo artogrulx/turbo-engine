@@ -1,0 +1,22 @@
+Open Meadow
+Made by ARTOGRUL
+
+Open Meadow is an original voxel game: its world, creatures, music player and
+artwork were made for it. It is free to play and to share.
+
+What this installer does
+  - puts Open Meadow in the folder you choose (by default your own programs
+    folder, so it needs no administrator rights)
+  - adds Open Meadow to the Start menu and, if you like, the desktop
+  - keeps the game up to date by itself: new versions are downloaded quietly
+    from the game's GitHub releases page and installed when you close the game
+
+Your worlds and settings are kept in your user folder (AppData\Roaming\Open
+Meadow). Uninstalling the game leaves them there, so a new install finds them.
+
+Multiplayer and the messenger connect to the game's own server
+(open-meadow.onrender.com). Everything else works without internet.
+
+The game is built with Electron and three.js, both under the MIT licence.
+
+THE GAME IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.

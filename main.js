@@ -100,6 +100,8 @@
   function loadSettings() {
     let s = {};
     try { s = JSON.parse(store.get(SETTINGS_KEY) || '{}') || {}; } catch (e) { s = {}; }
+    // the Windows app has the computer to itself: its first start uses a longer view distance
+    if (window.OM_DESKTOP && !Object.keys(s).length) s = { renderDistance: 10 };
     return Object.assign({}, DEFAULTS, s);
   }
   function saveSettings() { store.set(SETTINGS_KEY, JSON.stringify(G.settings)); }
@@ -844,13 +846,14 @@
     const offer = (v) => {
       for (const b of document.querySelectorAll('.btn-update')) { b.textContent = '⬆ Update to v' + v; b.classList.remove('hidden'); }
       if (G.autoUpdate()) return;
-      toast('Open Meadow v' + v + ' downloaded — it installs by itself when you pause or open the title screen', 4600);
+      toast('Open Meadow v' + v + (U.desktopApp ? ' downloaded — it installs when you go back to the title screen or close the game'
+        : ' downloaded — it installs by itself when you pause or open the title screen'), 4600);
     };
     // auto-update: a newer version from the server installs itself (world saved first) at a calm moment —
     // on the title screen, or when the game is paused. Never in the middle of playing or in a shared room.
     G.autoUpdate = () => {
       if (!U.available || G.mp || G.updating) return false;
-      if (!(G.state === 'menu' || G.state === 'paused' || G.state === 'loading' || G.state === 'boot' || !G.started)) return false;
+      if (!(G.state === 'menu' || (G.state === 'paused' && !U.desktopApp) || G.state === 'loading' || G.state === 'boot' || !G.started)) return false;   // the app restarts to update: never from the pause screen
       G.updating = true;
       toast('Updating to v' + U.available.version + '…', 3000);
       setTimeout(() => U.updateNow(), 900);

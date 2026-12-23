@@ -142,6 +142,19 @@ The **Multiplayer** screen links to the game's own server, [open-meadow.onrender
 
 **Backups.** *Export World* (title menu and pause menu) downloads your whole save — every realm's changes, inventory, furnaces and progress — as a JSON file; *Import World* replaces your world with one.
 
+## The Windows app
+
+Each release also has **`Open-Meadow-Setup-<version>.exe`**, Open Meadow as a normal Windows program:
+
+- **Installer** — a classic setup wizard: welcome, licence, *choose the folder to install to*, install, finish (with "Run Open Meadow"). It installs for your own account, so it needs no administrator rights, and adds Start menu and desktop shortcuts. Uninstall it from Windows Settings → Apps; your worlds stay in `AppData\Roaming\Open Meadow`.
+- **Its own window** — no browser around it, works offline, F11 for fullscreen.
+- **Full power** — it runs on the computer's fastest graphics card (laptops with two GPUs use the strong one), ignores the browser GPU block list, never slows down in the background, gets more memory and a higher priority, and starts with a longer view distance.
+- **Updates itself like a web browser** — when it starts and every half hour it checks this repository's newest release, downloads the new version in the background, and installs it quietly when you close the game (or straight away from the title screen's *Update* button), then opens again.
+
+The installer is not code-signed, so the first time Windows may show "Windows protected your PC": click *More info* → *Run anyway*.
+
+Building it: `node desktop/build.js` (needs Node.js and Python 3; about 1.5 GB of space in `OM_DESKTOP_WORK`, default `desktop/.work`). It works on Linux without Wine. Attach `Open-Meadow-Setup-<version>.exe`, its `.blockmap` and `latest.yml` from the `dist` folder to the release `v<version>`: every release needs them, or installed apps won't see it. `desktop/make_art.py` redraws the icon and installer pictures.
+
 ## Copies that update themselves, and releases
 
 The single-file game (`open-meadow.html`) works from a disk or USB stick. When it has a multiplayer server built in, it keeps itself up to date (engine/updater.js):
@@ -172,6 +185,7 @@ index.html        page structure: loading, title, pause, settings, inventory and
 style.css         all UI styling
 main.js           boot, the game state machine, pointer lock, input, chat commands, HUD, settings, saving, main loop
 inventory.js      inventory model and its UI
+desktop/          the Windows app: main.js (window, GPU, updates), preload.js, build.js (installer), make_art.py + art/
 engine/
   noise.js        seeded random numbers, hashing, simplex noise
   blocks.js       block, plant and item definitions plus fast lookup tables

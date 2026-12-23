@@ -10,7 +10,10 @@
  * If the server is slow to answer (a free Render service can take a minute to wake up), the game starts as it is and
  * an "Update to vX" button appears on the title and pause screens once the download is done.
  * The file on the disk itself is not changed (a web page cannot write to its own file). Add ?noupdate to skip all this.
- * The game itself (main.js) waits for OM.Updater.gate before it starts. */
+ * The game itself (main.js) waits for OM.Updater.gate before it starts.
+ * The Windows app (desktop/, window.OM_DESKTOP) updates differently: the app itself downloads a new installer in the
+ * background and installs it when it closes, like a web browser does; this file only passes that on to the game's
+ * Update buttons, so nothing here talks to the server there. */
 (function () {
   'use strict';
   const OM = (window.OM = window.OM || {});
@@ -66,6 +69,7 @@
     gate: Promise.resolve(),
 
     init() {
+      if (window.OM_DESKTOP) { this.desktop(window.OM_DESKTOP); return; }
       const cfg = window.OPEN_MEADOW_CONFIG || {};
       let s = String(cfg.server || '').trim().replace(/\/+$/, '');
       if (s && !/^https?:\/\//i.test(s)) s = 'https://' + s;
@@ -84,6 +88,24 @@
       if (!this.enabled) return;
       this.status = 'checking';
       this.gate = new Promise((resolve) => { this.run(resolve).catch(() => resolve()); });
+    },
+
+    /** The Windows app: its own updater (desktop/main.js) downloads the new version; "update now" saves the world and
+     *  lets the app close, install it quietly and open again. */
+    desktop(D) {
+      this.enabled = true; this.desktopApp = true; this.status = 'current';
+      D.onUpdate((u) => {
+        if (!u) return;
+        if (u.state === 'downloading') { this.status = 'downloading'; return; }
+        if (u.state === 'ready') {
+          this.status = 'ready'; this.available = { version: u.version };
+          if (this.onAvailable) this.onAvailable(u.version);
+        }
+      });
+      this.updateNow = () => {
+        if (this.onBeforeSwap) { try { this.onBeforeSwap(); } catch (e) { /* save what we can */ } }
+        setTimeout(() => D.installUpdate(), 400);
+      };
     },
 
     /** Decides before the game starts; resolves the gate unless the page is being replaced. */
